@@ -338,6 +338,7 @@ public class CleanupFilter extends TokenFilter
                 else if (pos == Upos.NUMcard && spelledNumber(termAtt, lemmaAtt)) marker = "[nombre]";
                 else marker = NUMBER_MARKER;
             }
+            else if (pos == Upos.NOUNtaxon) marker = "[taxon]";
             else marker = null;
             if (marker != null) {
                 termAtt.setEmpty().append(marker);

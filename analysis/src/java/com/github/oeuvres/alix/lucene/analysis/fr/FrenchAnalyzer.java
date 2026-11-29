@@ -454,15 +454,15 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         protected TokenStreamComponents createComponents(final String fieldName)
         {
             final Tokenizer tokenizer = new MarkupTokenizer(brevidots, markupMode);
-            TokenStream ts = tokenizer;
-            ts = new MarkupZoneFilter(
-                ts,
-                "teiHeader | head | note | listBibl | bibl | table",
+            TokenStream stream = tokenizer;
+            stream = new MarkupZoneFilter(
+                stream,
+                "bibl | formula | head | listBibl | note | table | teiHeader",
                 MarkupZoneFilter.Mode.EXCLUDE
             );
-            ts = canonicChain(ts);
-            ts = new CleanupFilter(ts, fieldName, noisetokens, null); // keep function words
-            return new TokenStreamComponents(tokenizer, ts);
+            stream = canonicChain(stream);
+            stream = new CleanupFilter(stream, fieldName, noisetokens, null); // keep function words
+            return new TokenStreamComponents(tokenizer, stream);
         }
     }
 
@@ -512,7 +512,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             TokenStream stream = tokenizer;
             stream = new MarkupZoneFilter(
                     stream,
-                "teiHeader | head | note | listBibl | bibl | table",
+                "bibl | formula | head | listBibl | note | table | teiHeader",
                 MarkupZoneFilter.Mode.EXCLUDE
             );
             stream = new FrenchCliticSplitFilter(stream);

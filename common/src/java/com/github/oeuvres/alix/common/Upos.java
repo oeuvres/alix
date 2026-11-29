@@ -87,7 +87,7 @@ public enum Upos
     /** Lexical or alphabetic measurement unit, e.g. kilogramme or kg. */
     NOUNunit(NOUN),
     /** Species */
-    NOUNbio(NOUN),
+    NOUNtaxon(NOUN),
 
     /** Numeral. */
     NUM,
