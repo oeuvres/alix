@@ -54,14 +54,16 @@ public class Corpus4vecs
             analyzer.addBrevidots(config.files(BREVIDOTS));
             analyzer.addUcwords(config.files(UCWORDS));
             report.info(config.toString());
-        
-        
-            Path outPath = Path.of(args[1]);
+            
+            // 
+            final String field = "debug";
+            Path outPath = Path.of(args[1] + field + ".txt");
             try (BufferedWriter out = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8)) {
                 for (Path tei : config.teiFiles) {
                     report.info(tei.toString());
+                    if ("debug".equalsIgnoreCase(field)) out.write("\n#" + tei.getFileName() + "\n");
                     try (Reader reader = Files.newBufferedReader(tei, StandardCharsets.UTF_8);
-                         TokenStream tokens = analyzer.tokenStream("word2vec", reader)) {
+                         TokenStream tokens = analyzer.tokenStream(field, reader)) {
 
                         writeSequences(tokens, out);
                     }
@@ -89,25 +91,15 @@ public class Corpus4vecs
         while (tokens.incrementToken()) {
             final Upos pos = Upos.get(posAtt.getPos());
             if (pos == null) throw new IllegalStateException("Invalid POS: " + posAtt.getPos());
-            if (boundary.getBoundary() != BoundaryAttribute.NONE) {
-                if (lexical) {
-                    out.write(line.toString());
-                    out.newLine();
-                }
+            if (boundary.getBoundary() != BoundaryAttribute.NONE && line.length() != 0) {
+                out.write(line.toString());
+                out.newLine();
                 line.setLength(0);
-                lexical = false;
-                previousNumber = null;
             }
-            if (pos == Upos.XML || pos.base() == Upos.PUNCT
-                    || pos.base() == Upos.SYM || term.length() == 0) continue;
-            final String word = term.toString().replace(' ', '_');
-            final boolean numerical = (pos.base() == Upos.NUM || pos == Upos.NOUNage || pos == Upos.NOUNqty)
-                && word.charAt(0) == '[' && word.charAt(word.length() - 1) == ']';
-            if (numerical && word.equals(previousNumber)) continue;
+            if (pos == Upos.XML || pos == Upos.PUNCTpara || pos == Upos.PUNCTsection
+                    || pos == Upos.PUNCTstruct || term.length() == 0) continue;
             if (line.length() != 0) line.append(' ');
-            line.append(word);
-            previousNumber = numerical ? word : null;
-            if (!numerical) lexical = true;
+            line.append(term.toString().replace(' ', '_'));
         }
         tokens.end();
         if (lexical) {

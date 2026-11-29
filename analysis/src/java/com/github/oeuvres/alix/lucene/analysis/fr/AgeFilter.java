@@ -6,6 +6,7 @@ import java.io.IOException;
 
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionLengthAttribute;
 import org.apache.lucene.util.AttributeSource;
@@ -25,12 +26,16 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
  * COMPOUND = SIMPLE [[et] SIMPLE] (descending units)
  * PIAGET   = YEAR ; MONTH [( DAY )] [an(s) | année(s)]
  * AGE      = COMPOUND | PIAGET
- * RANGE    = (NUMBER | AGE) (à | - | –) AGE
- *          | de (NUMBER | AGE) à AGE
- *          | entre (NUMBER | AGE) et AGE
+ * RANGE    = [de] ENDPOINT (à | - | – | ou | et) ENDPOINT [ ... ]
+ *          | entre ENDPOINT et ENDPOINT
+ * ENDPOINT = NUMBER | AGE
  * </pre>
  * <p>YEAR, MONTH and DAY in PIAGET are surface decimal integers, respectively
  * 0–18, 0–11 and 0–31. These bounds cannot disambiguate all numerical lists.
+ * Shared units are resolved from the nearest explicit unit to the right;
+ * an omitted final unit is accepted only in chronological context at a
+ * plausible expression boundary. Bare et is accepted only after a unitless
+ * endpoint; ou and et retain their meaning in the canonical form.
  * Ordinary temporal quantities receive NOUNqty and the duration lemma
  * unless conventional age notation or a local age cue establishes NOUNage.
  * Ordinal periods remain ordinary lexical tokens. An isolated spelled-out
@@ -56,6 +61,8 @@ public final class AgeFilter extends CompoundFilterBase
 {
     /** Maximum buffered tokens, including a failed lookahead. */
     private static final int LOOKAHEAD = 32;
+    /** Maximum endpoints, including alternative limits such as 7-8 à 11-12 ans. */
+    private static final int MAX_ENDPOINTS = 4;
     /** Mean Gregorian month in days, used only for analytical output. */
     private static final double MONTH_DAYS = 365.25 / 12;
 
@@ -88,7 +95,7 @@ public final class AgeFilter extends CompoundFilterBase
     private record Match(int end, String text, boolean chronological) {}
 
     /** Local lexical evidence, recorded only for already emitted tokens. */
-    private enum Cue { OTHER, AGE, DE, A, DURATION, BOUT }
+    private enum Cue { OTHER, AGE, SUBJECT, OPEN, STAGE, EXPLAIN, DE, A, DURATION, BOUT }
 
     private Cue previous = Cue.OTHER;
     private Cue beforePrevious = Cue.OTHER;
@@ -190,7 +197,21 @@ public final class AgeFilter extends CompoundFilterBase
     {
         final var pos = get(posAtt.getPos());
         if (incAtt.getPositionIncrement() != 1 || pos == null || pos == XML
-                || pos.base() == PUNCT || pos.base() == SYM || termAtt.length() == 0) {
+                || termAtt.length() == 0) {
+            previous = beforePrevious = Cue.OTHER;
+            return;
+        }
+        // A clause comma may separate a label or a stage from its explanation.
+        if (pos == PUNCTclause && eq(termAtt, ",")
+                && (previous == Cue.SUBJECT || previous == Cue.STAGE)) return;
+        // Parentheses immediately after a subject label introduce an age.
+        if (pos.base() == PUNCT && eq(termAtt, "(")
+                && (previous == Cue.SUBJECT || previous == Cue.AGE)) {
+            beforePrevious = previous;
+            previous = Cue.OPEN;
+            return;
+        }
+        if (pos.base() == PUNCT || pos.base() == SYM) {
             previous = beforePrevious = Cue.OTHER;
             return;
         }
@@ -211,36 +232,49 @@ public final class AgeFilter extends CompoundFilterBase
             case 'â' -> eq(term, "âge") || eq(term, "âgé") || eq(term, "âgée")
                 || eq(term, "âgés") || eq(term, "âgées") ? Cue.AGE : Cue.OTHER;
             case 'a' -> eq(term, "après") || eq(term, "avant") ? Cue.DURATION
-                : eq(term, "adulte") || eq(term, "adultes") ? Cue.AGE : Cue.OTHER;
+                : eq(term, "adulte") || eq(term, "adultes") || eq(term, "adolescent")
+                || eq(term, "adolescents") || eq(term, "adolescente")
+                || eq(term, "adolescentes") ? Cue.AGE : Cue.OTHER;
             case 'b' -> eq(term, "bébé") || eq(term, "bébés") ? Cue.AGE
                 : eq(term, "bout") ? Cue.BOUT : Cue.OTHER;
+            case 'c' -> eq(term, "c'est-à-dire") ? Cue.EXPLAIN : Cue.OTHER;
             case 'd' -> eq(term, "de") ? Cue.DE
+                : eq(term, "dès") ? Cue.A
                 : eq(term, "depuis") || eq(term, "durant") || eq(term, "dans") ? Cue.DURATION : Cue.OTHER;
             case 'e' -> eq(term, "enfant") || eq(term, "enfants") ? Cue.AGE
                 : eq(term, "en") ? Cue.DURATION : Cue.OTHER;
-            case 'f' -> eq(term, "fille") || eq(term, "filles") ? Cue.AGE : Cue.OTHER;
+            case 'f' -> eq(term, "fille") || eq(term, "filles") || eq(term, "fillette")
+                || eq(term, "fillettes") ? Cue.AGE : Cue.OTHER;
             case 'g' -> eq(term, "garçon") || eq(term, "garçons") ? Cue.AGE : Cue.OTHER;
             case 'n' -> eq(term, "nourrisson") || eq(term, "nourrissons") ? Cue.AGE : Cue.OTHER;
             case 'p' -> eq(term, "pendant") || eq(term, "pour") ? Cue.DURATION : Cue.OTHER;
-            case 's' -> eq(term, "sujet") || eq(term, "sujets") ? Cue.AGE : Cue.OTHER;
+            case 's' -> eq(term, "suj") || eq(term, "suj.") ? Cue.SUBJECT
+                : eq(term, "sujet") || eq(term, "sujets") ? Cue.AGE
+                : eq(term, "stade") || eq(term, "stades") ? Cue.STAGE : Cue.OTHER;
+            case 'v' -> eq(term, "vers") ? Cue.A : Cue.OTHER;
             default -> Cue.OTHER;
         };
     }
 
     /**
-     * Tests explicit age evidence for a span starting at the current head.
-     * The isolated preposition à is accepted only with years or months.
+     * Tests explicit age evidence for an expression at the current head.
      * @param start index of the first endpoint (after a possible range prefix)
-     * @param a first endpoint with a resolved unit
-     * @return true for age notation or local age context
+     * @param a endpoint with a resolved unit
+     * @param end exclusive end of the complete expression
+     * @return true for notation or local age context
      * @throws IOException if lookahead fails
      */
-    private boolean chronological(final int start, final Age a) throws IOException
+    private boolean chronological(final int start, final Age a, final int end) throws IOException
     {
         if (a.notation) return true;
         if (at(0).getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 1) return false;
-        if (previous == Cue.DE && beforePrevious == Cue.AGE) return true;
-        if (start != 0 && is(0, "de") && previous == Cue.AGE) return true;
+        // A re-examination a month later is not the subject's age.
+        if (is(end, "auparavant") || is(end, "après")
+                || (is(end, "plus") && (is(end + 1, "tard") || is(end + 1, "tôt")))) return false;
+        if (previous == Cue.DE && (beforePrevious == Cue.AGE || beforePrevious == Cue.SUBJECT)) return true;
+        if (start != 0 && (previous == Cue.AGE || previous == Cue.SUBJECT)) return true;
+        if (start != 0 && previous == Cue.EXPLAIN && beforePrevious == Cue.STAGE) return true;
+        if (start == 0 && (previous == Cue.SUBJECT || previous == Cue.AGE || previous == Cue.OPEN)) return true;
         return start == 0 && previous == Cue.A && (a.unit == Unit.YEAR || a.unit == Unit.MONTH);
     }
 
@@ -415,9 +449,22 @@ public final class AgeFilter extends CompoundFilterBase
      */
     private Age age(final int start, final boolean compoundAnd) throws IOException
     {
-        final Age piaget = piaget(start);
+        return age(start, compoundAnd, false);
+    }
+
+    /**
+     * Recognizes an endpoint, optionally treating an adjacent leading minus as a range dash.
+     * @param start start index
+     * @param compoundAnd whether et may join components
+     * @param signedDash true if the tokenizer attached the range dash to this number
+     * @return endpoint or null
+     * @throws IOException on stream error
+     */
+    private Age age(final int start, final boolean compoundAnd, final boolean signedDash) throws IOException
+    {
+        final Age piaget = signedDash ? null : piaget(start);
         if (piaget != null) return piaget;
-        final String n = number(start);
+        final String n = signedDash ? dashNumber(start) : number(start);
         if (n == null) return null;
         final Unit u = unit(start + 1);
         if (u == null) return new Age(start + 1, n, n, null, magnitude(n), true, false);
@@ -481,18 +528,23 @@ public final class AgeFilter extends CompoundFilterBase
     }
 
     /**
-     * Recognizes a range connector, respecting an explicit de/entre prefix.
-     * @param index connector index
-     * @param between true after entre
-     * @param from true after de
-     * @return true if the connector is accepted
+     * Reads a signed surface number when its minus is adjacent to the preceding token.
+     * Negative numbers separated by whitespace are not interpreted as ranges.
+     * @param index number index
+     * @return unsigned magnitude or null
      * @throws IOException on stream error
      */
-    private boolean connector(final int index, final boolean between, final boolean from) throws IOException
+    private String dashNumber(final int index) throws IOException
     {
-        if (between) return is(index, "et");
-        if (from) return is(index, "à");
-        return is(index, "à") || is(index, "-") || is(index, "–");
+        if (index == 0) return null;
+        final AttributeSource right = at(index);
+        final AttributeSource left = at(index - 1);
+        if (right == null || left == null) return null;
+        final CharTermAttribute t = right.getAttribute(CharTermAttribute.class);
+        if (t.length() < 2 || t.charAt(0) != '-') return null;
+        if (left.getAttribute(OffsetAttribute.class).endOffset()
+                != right.getAttribute(OffsetAttribute.class).startOffset()) return null;
+        return cardinal(t.subSequence(1, t.length()));
     }
 
     /**
@@ -507,21 +559,132 @@ public final class AgeFilter extends CompoundFilterBase
         final int start = between || from ? 1 : 0;
         final Age a = age(start, !between);
         if (a == null) return null;
-        if (connector(a.end, between, from)) {
-            final Age b = age(a.end + 1, true);
-            if (b != null && b.unit != null) {
-                final Age left = a.unit == null
-                    ? new Age(a.end, a.number + b.unit.suffix, a.number, b.unit,
-                        a.months * b.unit.months, true, false) : a;
-                final boolean age = b.notation || chronological(start, left);
-                return new Match(b.end, range(left, b, age && discretize), age);
-            }
+        if (is(a.end, "à") || is(a.end, "-") || is(a.end, "–") || is(a.end, "−")
+                || is(a.end, "ou") || is(a.end, "et") || dashNumber(a.end) != null) {
+            final Match interval = interval(start, between, a);
+            if (interval != null) return interval;
         }
         if (start != 0 || a.unit == null) return null;
-        final boolean age = chronological(start, a);
+        final boolean age = chronological(start, a, a.end);
         if (!age && a.simple && a.unit == Unit.DAY && "1".equals(a.number)
                 && is(start, "un") && !durationContext()) return null;
         return new Match(a.end, format(a, age && discretize), age);
+    }
+
+    /**
+     * Parses consecutive explicitly connected endpoints. Keeps the longest complete
+     * interval while leaving an incomplete continuation for ordinary analysis.
+     * @param start index of the first endpoint
+     * @param between true after entre
+     * @param first already parsed endpoint
+     * @return longest complete interval or null
+     * @throws IOException on stream error
+     */
+    private Match interval(final int start, final boolean between, final Age first) throws IOException
+    {
+        final Age[] endpoints = new Age[MAX_ENDPOINTS];
+        final String[] links = new String[MAX_ENDPOINTS - 1];
+        endpoints[0] = first;
+        Match best = null;
+        for (int i = 1; i < MAX_ENDPOINTS; i++) {
+            final Age left = endpoints[i - 1];
+            final int connector = left.end;
+            final boolean signed = !(between && i == 1) && dashNumber(connector) != null;
+            final String link;
+            if (between && i == 1) {
+                if (!is(connector, "et")) break;
+                link = "à";
+            }
+            else if (is(connector, "à")) link = "à";
+            else if (signed || is(connector, "-") || is(connector, "–") || is(connector, "−")) link = "-";
+            else if (is(connector, "ou")) link = "ou";
+            else if (left.unit == null && is(connector, "et")) link = "et";
+            else break;
+            final Age right = age(connector + (signed ? 0 : 1), true, signed);
+            if (right == null) break;
+            endpoints[i] = right;
+            links[i - 1] = link;
+            final Match candidate = resolveInterval(start, endpoints, links, i + 1);
+            if (candidate != null) best = candidate;
+        }
+        return best;
+    }
+
+    /**
+     * Resolves omitted units without rewriting the original endpoint records.
+     * @param start index of the first endpoint
+     * @param endpoints parsed endpoint records
+     * @param links explicit connectors
+     * @param count number of endpoints in the candidate
+     * @return complete interval or null when units or context are insufficient
+     * @throws IOException on stream error
+     */
+    private Match resolveInterval(final int start, final Age[] endpoints, final String[] links,
+                                  final int count) throws IOException
+    {
+        final int end = endpoints[count - 1].end;
+        Unit unit = null;
+        boolean age = false;
+        for (int i = count - 1; i >= 0; i--) {
+            if (endpoints[i].unit != null) {
+                if (unit == null) unit = endpoints[i].unit;
+                age |= chronological(start, endpoints[i], end);
+            }
+        }
+        if (unit == null) return null;
+        if (endpoints[count - 1].unit == null && (!age || !terminal(end))) return null;
+        final Age[] resolved = new Age[count];
+        for (int i = count - 1; i >= 0; i--) {
+            final Age a = endpoints[i];
+            if (a.unit != null) {
+                unit = a.unit;
+                resolved[i] = a;
+            }
+            else {
+                resolved[i] = new Age(a.end, a.number + unit.suffix, a.number, unit,
+                    a.months * unit.months, true, false);
+            }
+        }
+        final boolean round = age && discretize;
+        final String text;
+        if (count == 2 && (links[0].equals("à") || links[0].equals("-"))) {
+            text = range(resolved[0], resolved[1], round);
+        }
+        else {
+            final String[] values = new String[count];
+            for (int i = 0; i < count; i++) values[i] = format(resolved[i], round);
+            final StringBuilder buf = new StringBuilder();
+            for (int i = 0; i < count - 1; i++) {
+                String value = values[i];
+                // Suppress a shared unit suffix, but retain each connector.
+                for (Unit u : Unit.values()) {
+                    if (value.endsWith(u.suffix) && values[i + 1].endsWith(u.suffix)
+                            && (round || (resolved[i].simple && resolved[i + 1].simple))) {
+                        value = value.substring(0, value.length() - u.suffix.length());
+                        break;
+                    }
+                }
+                buf.append(value).append(links[i]);
+            }
+            text = buf.append(values[count - 1]).toString();
+        }
+        return new Match(end, text, age);
+    }
+
+    /**
+     * Tests whether an omitted final unit is plausible, rather than absorbing a
+     * different measurement such as 5 mètres or an unrelated following number.
+     * @param index token following the last endpoint
+     * @return true at end, punctuation, or an explicit approximation
+     * @throws IOException on stream error
+     */
+    private boolean terminal(final int index) throws IOException
+    {
+        final AttributeSource token = at(index);
+        if (token == null) return true;
+        final var pos = get(token.getAttribute(PosAttribute.class).getPos());
+        return (pos != null && pos.base() == PUNCT)
+            || is(index, "environ") || is(index, "approximativement");
     }
 
     /**

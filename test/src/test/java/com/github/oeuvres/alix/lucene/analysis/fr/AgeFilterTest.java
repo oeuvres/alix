@@ -199,6 +199,33 @@ public class AgeFilterTest
     }
 
     /**
+     * Tests incomplete ranges, shared units, subject labels and duration contrasts.
+     * @throws IOException on stream error
+     */
+    @Test
+    public void contextualRanges() throws IOException
+    {
+        quantity("Suj 7 ans", "7ans", NOUNage, "");
+        quantity("Suj (7 ans)", "7ans", NOUNage, "");
+        quantity("Suj un mois et demi plus tard", "1½mois", NOUNqty, "#durée");
+        quantity("on a réexaminé Suj 7 ans plus tard", "7ans", NOUNqty, "#durée");
+        quantity("une fillette de sept ans", "7ans", NOUNage, "");
+        quantity("enfant de 7 ou 8 ans", "7ou8ans", NOUNage, "");
+        quantity("enfants de 5 et 6 ans", "5et6ans", NOUNage, "");
+        quantity("vers 7 ou 8 ans", "7ou8ans", NOUNage, "");
+        quantity("pendant 7 ou 8 ans", "7ou8ans", NOUNqty, "#durée");
+        quantity("enfant de 4 à 7 ou 8 ans", "4à7ou8ans", NOUNage, "");
+        quantity("enfant de 4 ans à 5 environ", "4-5ans", NOUNage, "");
+        quantity("enfant de 4 ans à 5-6 environ", "4à5-6ans", NOUNage, "");
+        quantity("enfant de 7-8 à 11-12 ans", "7-8à11-12ans", NOUNage, "");
+        terms(false, "enfant de 4 ans à 5 mètres", "enfant", "de", "4ans", "à", "5", "mètres");
+        terms(false, "depuis 4 ans à 5 mètres", "depuis", "4ans", "à", "5", "mètres");
+        terms(false, "enfants de 4 et 5 personnes", "enfants", "de", "4", "et", "5", "personnes");
+        terms(false, "3 ans et 4 ans", "3ans", "et", "4ans");
+        quantity("stade, c'est-à-dire de 4 ans à 5-6 environ", "4à5-6ans", NOUNage, "");
+    }
+
+    /**
      * Tests numerical lemmas, offsets, POS, gaps and structural boundaries.
      * @throws IOException on stream error
      */
