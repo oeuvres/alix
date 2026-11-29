@@ -50,6 +50,7 @@ import org.apache.lucene.analysis.Tokenizer;
 import com.github.oeuvres.alix.lucene.analysis.CleanupFilter;
 import com.github.oeuvres.alix.lucene.analysis.LemmaFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupBoundaryFilter;
+import com.github.oeuvres.alix.lucene.analysis.MathVariableFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupZoneFilter;
 import com.github.oeuvres.alix.lucene.analysis.MweFilter;
 import com.github.oeuvres.alix.lucene.analysis.NumberFilter;
@@ -101,6 +102,9 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /** Word2vec analyzer. */
     private final Analyzer word2vec;
+
+    /** Surface-token diagnostic analyzer. */
+    private final Analyzer debug;
 
     /** Tsv analyzer. */
     private final Analyzer tsv;
@@ -220,6 +224,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
         canonic = new CanonicAnalyzer();
         word2vec = new Word2vecAnalyzer();
+        debug = new DebugAnalyzer();
         tsv = new TsvAnalyzer();
         observation = new ObservationAnalyzer();
     }
@@ -381,7 +386,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             return word2vec;
         }
         if (fieldName.startsWith("debug")) {
-            return new DebugAnalyzer();
+            return debug;
         }
         return canonic;
     }
@@ -396,6 +401,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     {
         stream = new FrenchCliticSplitFilter(stream);
         stream = new MarkupBoundaryFilter(stream);
+        stream = new MathVariableFilter(stream);
         stream = new ReplaceFilter(stream, normalizer);
         stream = new NumberFilter(stream, numbers);
         stream = new AgeFilter(stream);
@@ -490,8 +496,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     }
 
     /**
-     * Analyzer for word2vec, lemmatize, but keep function words
-     * (useful to separate words by pos)
+     * Surface-token analyzer retaining punctuation and symbols for diagnostics.
      */
     public class DebugAnalyzer extends Analyzer
     {

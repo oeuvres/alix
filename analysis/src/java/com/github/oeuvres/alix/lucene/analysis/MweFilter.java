@@ -42,6 +42,7 @@ import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.apache.lucene.analysis.tokenattributes.TypeAttribute;
 import org.apache.lucene.util.AttributeSource;
 
+import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.util.MweLexicon;
@@ -112,14 +113,14 @@ public final class MweFilter extends CompoundFilterBase
     }
 
     /**
-     * Retains the existing dictionary-driven positional policy for MWEs.
+     * Retains the dictionary-driven positional policy, except for mathematical symbols.
      * @param token buffered token
-     * @return true; the automaton determines whether this component matches
+     * @return true unless this token has been recognized as mathematical notation
      */
     @Override
     protected boolean canJoin(final AttributeSource token)
     {
-        return true;
+        return token.getAttribute(PosAttribute.class).getPos() != Upos.SYMmath.ordinal();
     }
 
     /**
@@ -137,7 +138,7 @@ public final class MweFilter extends CompoundFilterBase
         int matchOrd = -1;
         for (int i = 0; ; i++) {
             final AttributeSource slot = at(i);
-            if (slot == null) break;
+            if (slot == null || !canJoin(slot)) break;
             formState = stepForm(formState, slot);
             lemmaState = stepLemma(lemmaState, slot);
             if (formState < 0 && lemmaState < 0) break;
@@ -169,6 +170,7 @@ public final class MweFilter extends CompoundFilterBase
     @Override
     protected boolean mayStart(final AttributeSource token)
     {
+        if (!canJoin(token)) return false;
         final int root = lexicon.root();
         return stepForm(root, token) >= 0 || stepLemma(root, token) >= 0;
     }

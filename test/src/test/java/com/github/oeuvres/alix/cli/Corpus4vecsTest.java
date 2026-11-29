@@ -23,6 +23,28 @@ public class Corpus4vecsTest
     private record Token(String term, Upos pos, int boundary) {}
 
     /**
+     * Verifies that diagnostic sequences preserve mathematical notation, numeric-only
+     * lines, repeated numbers and the last sentence.
+     * @throws IOException if a stream fails
+     */
+    @Test
+    public void debugSequences() throws IOException
+    {
+        final Token[] input = {
+            new Token("A", TOKEN, NONE), new Token("+", SYMmath, NONE),
+            new Token("A", TOKEN, NONE), new Token("=", SYMmath, NONE),
+            new Token("2", NUM, NONE), new Token("A", TOKEN, NONE),
+            new Token(".", PUNCTsent, NONE),
+            new Token("2", NUM, SENTENCE), new Token("2", NUM, NONE)
+        };
+        final StringWriter buffer = new StringWriter();
+        try (TokenStream tokens = new Fixture(input); BufferedWriter out = new BufferedWriter(buffer)) {
+            Corpus4vecs.writeSequences(tokens, out, true);
+        }
+        assertEquals("A + A = 2 A .\n2 2\n", buffer.toString().replace("\r\n", "\n"));
+    }
+
+    /**
      * Tests numerical-only sequences, adjacent duplicates, boundary isolation,
      * distinct markers, lexical repetitions and the final nonempty sequence.
      * @throws IOException if a stream fails
