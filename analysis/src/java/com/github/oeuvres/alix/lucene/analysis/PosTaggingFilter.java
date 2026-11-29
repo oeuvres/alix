@@ -78,22 +78,8 @@ public class PosTaggingFilter extends TokenFilter
     /** Maximum number of Lucene tokens buffered in one tagging chunk. */
     public static final int SENTMAX = 300;
 
-    /** Current token term; registering it ensures that buffered states contain it. */
-    @SuppressWarnings("unused")
-    private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
-
-    /** Register lexical annotations before creating the state queue. */
-    @SuppressWarnings("unused")
-    private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
-    @SuppressWarnings("unused")
-    private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
-
     /** Current token POS, including authoritative upstream annotations. */
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
-
-    /** Current token tagging probability, registered before queue snapshots. */
-    @SuppressWarnings("unused")
-    private final ProbAttribute probAtt = addAttribute(ProbAttribute.class);
 
     /** Buffered token states for the current sentence or chunk. */
     private TokenStateQueue queue;
@@ -123,6 +109,11 @@ public class PosTaggingFilter extends TokenFilter
             throw new NullPointerException("tagger");
         }
         this.tagger = tagger;
+        // Register attributes before the queue clones the attribute source.
+        addAttribute(CharTermAttribute.class);
+        addAttribute(LemmaAttribute.class);
+        addAttribute(KeywordAttribute.class);
+        addAttribute(ProbAttribute.class);
     }
 
     /**
