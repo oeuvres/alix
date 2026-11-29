@@ -56,19 +56,23 @@
     <xsl:apply-templates select="@*[not($minimal and local-name() = 'type' and (. = 'ordinal' or . = 'century'))]" mode="html-attributes"/>
   </xsl:template>
 
-  <!-- Build CSS classes in one place. Keep existing editorial classes until
-       the CSS is audited; do not make indexing depend on class names. -->
+  <!-- Build CSS classes in one place. For normalized data elements (minimal),
+       the first class is always the exact, case-sensitive TEI local name.
+       Further classes carry explicit source type and rendering information.
+       The tokenizer may use the first class to assign UPOS; other classes
+       remain available to CSS and downstream analysis. -->
   <xsl:template name="class">
     <xsl:param name="rend" select="@rend"/>
     <xsl:param name="class"/>
     <xsl:param name="minimal" select="false()"/>
     <xsl:variable name="name" select="local-name()"/>
     <xsl:variable name="value">
+      <xsl:if test="$minimal"><xsl:value-of select="concat($name, ' ')"/></xsl:if>
       <xsl:value-of select="concat($class, ' ', $rend, ' ')"/>
       <xsl:if test="not($minimal) and not(contains(' abbr add code del emph hi q ref row seg ', concat(' ', $name, ' ')))">
         <xsl:value-of select="$name"/>
       </xsl:if>
-      <xsl:if test="not($minimal and (@type = 'ordinal' or @type = 'century'))"><xsl:value-of select="concat(' ', @type)"/></xsl:if>
+      <xsl:value-of select="concat(' ', @type)"/>
       <xsl:value-of select="concat(' ', @subtype, ' ', @role)"/>
       <xsl:if test="@ana != ''"> ana</xsl:if>
       <xsl:value-of select="concat(' ', @ana, ' ', @evidence, ' ', @place)"/>
