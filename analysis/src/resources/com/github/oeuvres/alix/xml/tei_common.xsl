@@ -17,19 +17,13 @@ Different templates shared among the callers
  * mode for links
 
 -->
-<xsl:transform  version="1.0"
-  xmlns="http://www.w3.org/1999/xhtml" 
+<xsl:transform version="1.0"
+  xmlns="http://www.w3.org/1999/xhtml"
   xmlns:date="http://exslt.org/dates-and-times"
-  xmlns:exslt="http://exslt.org/common"
-  xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" 
-  xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" 
-  xmlns:saxon="http://icl.com/saxon" 
-  xmlns:tei="http://www.tei-c.org/ns/1.0" 
+  xmlns:tei="http://www.tei-c.org/ns/1.0"
   xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
-  
-  exclude-result-prefixes="rdf rdfs tei" 
-  extension-element-prefixes="exslt saxon date" 
-  >
+  exclude-result-prefixes="tei"
+  extension-element-prefixes="date">
   <!-- 
 Gobal TEI parameters and variables are divided in different categories
  * parameters set exclusively by the caller, impossible to guess from TEI file
@@ -52,25 +46,9 @@ Gobal TEI parameters and variables are divided in different categories
   </xsl:param>
   <!-- Generation date, maybe modified by caller -->
   <xsl:param name="date">
-    <xsl:choose>
-      <xsl:when test="function-available('date:date-time')">
-        <xsl:variable name="date">
-          <xsl:value-of select="date:date-time()"/>
-        </xsl:variable>
-        <xsl:choose>
-          <xsl:when test="contains($date, '+')">
-            <xsl:value-of select="substring-before($date, '+')"/>
-          </xsl:when>
-          <xsl:when test="contains($date, '-')">
-            <xsl:value-of select="substring-before($date, '-')"/>
-          </xsl:when>
-          <xsl:otherwise>
-            <xsl:value-of select="$date"/>
-          </xsl:otherwise>
-        </xsl:choose>
-      </xsl:when>
-      <xsl:otherwise/>
-    </xsl:choose>
+    <xsl:if test="function-available('date:date-time')">
+      <xsl:value-of select="substring(date:date-time(), 1, 19)"/>
+    </xsl:if>
   </xsl:param>
   <!-- Name of file, from the caller -->
   <xsl:param name="filename"/>
@@ -98,11 +76,8 @@ Gobal TEI parameters and variables are divided in different categories
               <xsl:when test="@key != ''">
                 <xsl:value-of select="substring-before(concat(substring-before(concat(@key,','), ','), '('), '(')"/>
               </xsl:when>
-              <xsl:when test="contains(., ' ')">
-                <xsl:value-of select="substring-before(., ' ')"/>
-              </xsl:when>
               <xsl:otherwise>
-                <xsl:value-of select="."/>
+                <xsl:value-of select="substring-before(concat(., ' '), ' ')"/>
               </xsl:otherwise>
             </xsl:choose>
           </xsl:variable>
@@ -110,19 +85,8 @@ Gobal TEI parameters and variables are divided in different categories
           <xsl:text>_</xsl:text>
         </xsl:for-each>
         <xsl:for-each select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:titleStmt/tei:title[1]">
-          <xsl:variable name="mot1">
-            <xsl:value-of select="translate(normalize-space(substring-before(concat(.,' '), ' ')), $idfrom, $idto)"/>
-          </xsl:variable>
-          <xsl:variable name="mot2">
-            <xsl:value-of select="
-              translate(
-                normalize-space(
-                  substring-before(
-                    concat(substring-after(., ' '),' '), 
-                  ' ')
-                ), 
-              $idfrom, $idto)"/>
-          </xsl:variable>
+          <xsl:variable name="mot1" select="translate(normalize-space(substring-before(concat(., ' '), ' ')), $idfrom, $idto)"/>
+          <xsl:variable name="mot2" select="translate(normalize-space(substring-before(concat(substring-after(., ' '), ' '), ' ')), $idfrom, $idto)"/>
           <xsl:choose>
             <xsl:when test="contains(' le la les un une des de ', concat(' ',$mot1,' '))">
               <xsl:value-of select="$mot2"/>
@@ -139,6 +103,7 @@ Gobal TEI parameters and variables are divided in different categories
   <xsl:param name="doctitle">
     <xsl:call-template name="doctitle"/>
   </xsl:param>
+  <!-- Extract the document title from header metadata or a source heading. -->
   <xsl:template name="doctitle">
     <xsl:choose>
       <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:titleStmt/tei:title">
@@ -162,17 +127,13 @@ Gobal TEI parameters and variables are divided in different categories
       <xsl:when test="$docid != ''">
         <xsl:copy-of select="$docid"/>
       </xsl:when>
-      <xsl:otherwise>
-        <xsl:call-template name="message">
-          <xsl:with-param name="id">notitle</xsl:with-param>
-        </xsl:call-template>
-      </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
   <!-- The first author -->
   <xsl:param name="author1">
     <xsl:call-template name="author1"/>
   </xsl:param>
+  <!-- Return the key of the first principal contributor or author. -->
   <xsl:template name="author1">
     <xsl:for-each select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:titleStmt[1]">
       <xsl:choose>
@@ -197,29 +158,21 @@ Gobal TEI parameters and variables are divided in different categories
   <xsl:param name="docdate">
     <xsl:call-template name="docdate"/>
   </xsl:param>
+  <!-- Return the creation year, falling back to the publication year. -->
   <xsl:template name="docdate">
     <xsl:choose>
       <xsl:when test="/*/tei:teiHeader/tei:profileDesc/tei:creation/tei:date[concat(.,@when,@notBefore,@notAfter,@from,@to)!='']">
         <xsl:apply-templates mode="year" select="/*/tei:teiHeader/tei:profileDesc/tei:creation[1]/tei:date[1]"/>
       </xsl:when>
-      <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblFull/tei:publicationStmt/tei:date">
-        <xsl:apply-templates mode="year" select="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblFull[1]/tei:publicationStmt[1]/tei:date[1]"/>
-      </xsl:when>
-      <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl[@type='struct']/tei:date">
-        <xsl:apply-templates mode="year" select="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl[@type='struct'][1]/tei:date[1]"/>
-      </xsl:when>
-      <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl/tei:date">
-        <xsl:apply-templates mode="year" select="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl[1]/tei:date[1]"/>
-      </xsl:when>
-      <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:publicationStmt/tei:date">
-        <xsl:apply-templates mode="year" select="/*/tei:teiHeader/tei:fileDesc/tei:publicationStmt/tei:date[1]"/>
-      </xsl:when>
+      <xsl:otherwise>
+        <xsl:copy-of select="$issued"/>
+      </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
   <xsl:param name="bibl">
     <xsl:call-template name="bibl"/>
   </xsl:param>
-  <!-- an html bibliographic line -->
+  <!-- Render a bibliographic line from supplied references or author, title and year. -->
   <xsl:template name="bibl">
     <xsl:choose>
       <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl[@type = 'html:title']">
@@ -289,7 +242,7 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:otherwise>
     </xsl:choose>
   </xsl:param>
-  <!-- Document language (will also be used to choose generated messages) -->
+  <!-- Document language -->
   <xsl:param name="lang">
     <xsl:choose>
       <xsl:when test="/*/@xml:lang">
@@ -304,17 +257,13 @@ Gobal TEI parameters and variables are divided in different categories
       <xsl:otherwise>fr</xsl:otherwise>
     </xsl:choose>
   </xsl:param>
-  <!-- File for generated messages -->
-  <xsl:param name="messages">tei.rdfs</xsl:param>
-  <!--  Load messages, document('') works to resolve relative paths  -->
-  <xsl:variable name="rdf:Property" select="document($messages)/*/rdf:Property"/>
   <!-- A separate page for footnotes (used by epub) -->
   <xsl:param name="fnpage"/>
   <!-- A dest folder for graphics (used by epub) -->
   <xsl:param name="images"/>
   <!-- For link resolution in href template, split mode with different dest file -->
   <xsl:variable name="split"/>
-  <!-- Space separated list of elements names, unique in a TEI document, used for labels -->
+  <!-- Elements normally unique in a TEI document (identifier generation). -->
   <xsl:variable name="els-unique"> editorialDecl licence projectDesc revisionDesc samplingDecl sourceDesc TEI teiHeader </xsl:variable>
   <!-- A bar of non breaking spaces, used for indentation -->
   <xsl:variable name="nbsp">                                                                                         </xsl:variable>
@@ -327,10 +276,10 @@ Gobal TEI parameters and variables are divided in different categories
   <xsl:variable name="tab">
     <xsl:text>&#9;</xsl:text>
   </xsl:variable>
-  <xsl:variable name="apos">"</xsl:variable> 
+  <xsl:variable name="apos">"</xsl:variable>
   <!-- Some constants -->
   <xsl:variable name="html5">html5</xsl:variable>
-  <xsl:variable name="notblock"> anchor cb figure graphic index lb milestone pb </xsl:variable> 
+  <xsl:variable name="notblock"> anchor cb figure graphic index lb milestone pb </xsl:variable>
   <!-- What kind of root element to output ? html, nav… -->
   <xsl:param name="root" select="$html"/>
   <xsl:variable name="html">html</xsl:variable>
@@ -346,13 +295,12 @@ Gobal TEI parameters and variables are divided in different categories
   <xsl:variable name="lc">abcdefghijklmnopqrstuvwxyzæœçàáâãäåèéêëìíîïòóôõöùúûüý</xsl:variable>
   <!-- To produce a normalised id without diacritics translate("Déjà vu, 4", $idfrom, $idto) = "dejavu4"  To produce a normalised id -->
   <xsl:variable name="idfrom">ABCDEFGHIJKLMNOPQRSTUVWXYZÀÂÄÉÈÊÏÎÔÖÛÜÇàâäéèêëïîöôüû_ ,.'’ #</xsl:variable>
-  <xsl:variable name="idto"  >abcdefghijklmnopqrstuvwxyzaaaeeeiioouucaaaeeeeiioouu_</xsl:variable>
-  
+  <xsl:variable name="idto">abcdefghijklmnopqrstuvwxyzaaaeeeiioouucaaaeeeeiioouu_</xsl:variable>
   <!-- A key to handle identified elements -->
   <xsl:key match="*" name="id" use="@xml:id"/>
-  <!-- A key to count elements by name -->
+  <!-- A key to count elements by local name. -->
   <xsl:key match="*" name="qname" use="local-name()"/>
-  <!-- Put a local @xml:lang attribute according to the  -->
+  <!-- Emit the nearest inherited language, falling back to the document language. -->
   <xsl:template name="att-lang">
     <xsl:variable name="lang-loc" select="ancestor-or-self::*[@xml:lang][1]/@xml:lang"/>
     <xsl:choose>
@@ -368,7 +316,7 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:when>
     </xsl:choose>
   </xsl:template>
-  <!-- Get a year from a date tag with different possible attributes (TODO, negative dates) -->
+  <!-- Extract a year from date attributes or the first four consecutive digits in text. -->
   <xsl:template match="*" mode="year" name="year">
     <xsl:choose>
       <xsl:when test="@when">
@@ -382,9 +330,6 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:when>
       <xsl:when test="@notBefore">
         <xsl:value-of select="substring(@notBefore, 1, 4)"/>
-      </xsl:when>
-      <xsl:when test="@to">
-        <xsl:value-of select="substring(@to, 1, 4)"/>
       </xsl:when>
       <xsl:when test="@n">
         <xsl:value-of select="substring(@n, 1, 4)"/>
@@ -402,6 +347,7 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
+  <!-- Render a normalized name or key, separating surname and forename where possible. -->
   <xsl:template name="key" match="*" mode="key">
     <xsl:variable name="string">
       <xsl:choose>
@@ -417,7 +363,6 @@ Gobal TEI parameters and variables are divided in different categories
     <!-- Maybe a value in the form : Surname, Firstname (birth, death) -->
     <xsl:variable name="name" select="normalize-space(substring-before(concat(translate($string, ' ', ' '), '('), '('))"/>
     <xsl:choose>
-      <!-- Name,  -->
       <xsl:when test="contains($name, ',')">
         <span class="surname">
           <xsl:value-of select="normalize-space(substring-before($name, ','))"/>
@@ -430,7 +375,7 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- Produce a hierarchical title for an /html/head/title -->
+  <!-- Compose a hierarchical title from the document and its enclosing sections. -->
   <xsl:template name="titlebranch">
     <xsl:variable name="titlebranch">
       <xsl:for-each select="ancestor-or-self::*">
@@ -438,7 +383,6 @@ Gobal TEI parameters and variables are divided in different categories
         <xsl:variable name="branch">
           <xsl:apply-templates mode="title" select="."/>
         </xsl:variable>
-        <xsl:variable name="branchNorm" select="normalize-space($branch)"/>
         <xsl:choose>
           <xsl:when test="self::tei:TEI"/>
           <xsl:when test="self::tei:text">
@@ -453,30 +397,18 @@ Gobal TEI parameters and variables are divided in different categories
             </xsl:choose>
           </xsl:when>
           <xsl:when test="self::tei:body"/>
-          <!--
-          <xsl:when test="starts-with($branchNorm, '[')"/>
-          -->
-          <!-- end -->
           <xsl:otherwise>
             <xsl:if test="position() != 1"> — </xsl:if>
             <xsl:copy-of select="$branch"/>
-            <!--
-            <xsl:choose>
-              <xsl:when test="contains(';.,', substring($branchNorm, string-length($branchNorm)) )"> </xsl:when>
-              <xsl:when test="position() = last()">.</xsl:when>
-              <xsl:otherwise>. </xsl:otherwise>
-            </xsl:choose>
-            -->
           </xsl:otherwise>
         </xsl:choose>
       </xsl:for-each>
     </xsl:variable>
     <xsl:value-of select="normalize-space($titlebranch)"/>
   </xsl:template>
-  
   <!-- 
     Is given an element and defines whether or not this element is to be rendered inline. 
-    XSLT1 can only return string (no booleans)
+    A named XSLT 1.0 template returns a result tree fragment, not an XPath boolean.
     
     $inline != '' => is inline
     $inline = '' => is block
@@ -497,132 +429,176 @@ Gobal TEI parameters and variables are divided in different categories
             <xsl:when test="../text()[normalize-space(.) != '']">true</xsl:when>
             <!-- Children of <div>, block -->
             <xsl:when test="parent::tei:div"/>
-            <!-- Brother of a block, block -->
-            <xsl:when test="../tei:p|../tei:l|../tei:lg|../tei:list|../tei:table"/>
-            <xsl:when test="parent::tei:cell and self::tei:quote"/>
-            <xsl:when test="not(self::tei:note) and (ancestor::tei:p | ancestor::tei:l | ancestor::tei:bibl)">true</xsl:when>
-            <xsl:when test="parent::tei:titlePage"/>
-            <xsl:when test="parent::tei:body"/>
-            <xsl:when test="parent::tei:front"/>
-            <xsl:when test="parent::tei:back"/>
-            <xsl:when test="parent::tei:list"/>
-            <xsl:when test="parent::tei:figure"/>
-            <xsl:when test="self::tei:body"/>
-            <xsl:when test="self::tei:front"/>
-            <xsl:when test="self::tei:back"/>
-            <xsl:when test="not(self::*)">true</xsl:when>
-            <xsl:when test="parent::tei:bibl/parent::tei:q">true</xsl:when>
-            <xsl:when test="contains(@rend,'inline') and not(tei:p or tei:l)">true</xsl:when>
-            <xsl:when test="self::tei:note[@place='display']"/>
-            <xsl:when test="self::tei:note[@place='block']"/>
+            <!-- Block siblings or a quotation in a table cell. -->
+            <xsl:when test="
+              ../tei:p
+              or ../tei:l
+              or ../tei:lg
+              or ../tei:list
+              or ../tei:table
+              or (parent::tei:cell and self::tei:quote)
+            "/>
+            <!-- In running text, except for notes. -->
+            <xsl:when test="
+              not(self::tei:note)
+              and (
+                ancestor::tei:p
+                or ancestor::tei:l
+                or ancestor::tei:bibl
+              )
+            ">true</xsl:when>
+            <xsl:when test="
+              parent::tei:titlePage
+              or parent::tei:body
+              or parent::tei:front
+              or parent::tei:back
+              or parent::tei:list
+              or parent::tei:figure
+              or self::tei:body
+              or self::tei:front
+              or self::tei:back
+            "/>
+            <xsl:when test="
+              not(self::*)
+              or parent::tei:bibl/parent::tei:q
+              or (contains(@rend,'inline') and not(tei:p or tei:l))
+            ">true</xsl:when>
+            <xsl:when test="
+              self::tei:note[@place='display']
+              or self::tei:note[@place='block']
+            "/>
+            <!-- Notes have their own policy, before generic display and child tests. -->
             <xsl:when test="self::tei:note">true</xsl:when>
-            <xsl:when test="contains(@rend,'display') or contains(@rend,'block')"/>
-            <xsl:when test="@type='display' or @type='block'"/>
-            <xsl:when test="tei:table or tei:figure or tei:list or tei:lg    or tei:q/tei:l or tei:l or tei:p or tei:biblStruct or tei:sp or tei:floatingText"/>
+            <xsl:when test="
+              contains(@rend,'display')
+              or contains(@rend,'block')
+              or @type='display'
+              or @type='block'
+              or tei:table
+              or tei:figure
+              or tei:list
+              or tei:lg
+              or tei:q/tei:l
+              or tei:l
+              or tei:p
+              or tei:biblStruct
+              or tei:sp
+              or tei:floatingText
+            "/>
             <xsl:when test="self::tei:cit[not(@rend)]">true</xsl:when>
-            <xsl:when test="parent::tei:cit[contains(@rend,'display')]"/>
-            <xsl:when test="parent::tei:cit and (tei:p or tei:l)"/>
-            <xsl:when test="parent::tei:cit and parent::cit/tei:bibl"/>
-            <xsl:when test="self::tei:docAuthor and parent::tei:byline">true</xsl:when>
-            <xsl:when test="self::tei:note[tei:cit/tei:bibl]"/>
-            <xsl:when test="self::tei:note[parent::tei:biblStruct]">true</xsl:when>
-            <xsl:when test="self::tei:note[parent::tei:bibl]">true</xsl:when>
-            <xsl:when test="self::tei:note">true</xsl:when>
-            <xsl:when test="self::tei:abbr">true</xsl:when>
-            <xsl:when test="self::tei:affiliation">true</xsl:when>
-            <xsl:when test="self::tei:altIdentifier">true</xsl:when>
-            <xsl:when test="self::tei:analytic">true</xsl:when>
-            <xsl:when test="self::tei:add">true</xsl:when>
-            <xsl:when test="self::tei:am">true</xsl:when>
-            <xsl:when test="self::tei:att">true</xsl:when>
-            <xsl:when test="self::tei:author">true</xsl:when>
-            <xsl:when test="self::tei:bibl and not(parent::tei:listBibl)">true</xsl:when>
-            <xsl:when test="self::tei:biblScope">true</xsl:when>
-            <xsl:when test="self::tei:br">true</xsl:when>
-            <xsl:when test="self::tei:byline">true</xsl:when>
-            <xsl:when test="self::tei:c">true</xsl:when>
-            <xsl:when test="self::tei:caesura">true</xsl:when>
-            <xsl:when test="self::tei:choice">true</xsl:when>
-            <xsl:when test="self::tei:code">true</xsl:when>
-            <xsl:when test="self::tei:collection">true</xsl:when>
-            <xsl:when test="self::tei:country">true</xsl:when>
-            <xsl:when test="self::tei:damage">true</xsl:when>
-            <xsl:when test="self::tei:date">true</xsl:when>
-            <xsl:when test="self::tei:del">true</xsl:when>
-            <xsl:when test="self::tei:depth">true</xsl:when>
-            <xsl:when test="self::tei:dim">true</xsl:when>
-            <xsl:when test="self::tei:dimensions">true</xsl:when>
-            <xsl:when test="self::tei:editor">true</xsl:when>
-            <xsl:when test="self::tei:editionStmt">true</xsl:when>
-            <xsl:when test="self::tei:emph">true</xsl:when>
-            <xsl:when test="self::tei:ex">true</xsl:when>
-            <xsl:when test="self::tei:expan">true</xsl:when>
-            <xsl:when test="self::tei:figure[@place='inline']">true</xsl:when>
-            <xsl:when test="self::tei:figure"/>
-            <xsl:when test="self::tei:floatingText"/>
-            <xsl:when test="self::tei:foreign">true</xsl:when>
-            <xsl:when test="self::tei:forename">true</xsl:when>
-            <xsl:when test="self::tei:g">true</xsl:when>
-            <xsl:when test="self::tei:gap">true</xsl:when>
-            <xsl:when test="self::tei:genName">true</xsl:when>
-            <xsl:when test="self::tei:geogName">true</xsl:when>
-            <xsl:when test="self::tei:gi">true</xsl:when>
-            <xsl:when test="self::tei:gloss">true</xsl:when>
-            <xsl:when test="self::tei:graphic">true</xsl:when>
-            <xsl:when test="self::tei:media">true</xsl:when>
-            <xsl:when test="self::tei:height">true</xsl:when>
-            <xsl:when test="self::tei:ident">true</xsl:when>
-            <xsl:when test="self::tei:idno">true</xsl:when>
-            <xsl:when test="self::tei:imprint">true</xsl:when>
-            <xsl:when test="self::tei:institution">true</xsl:when>
+            <!-- Preserve legacy citation classification until its callers are tested. -->
+            <xsl:when test="
+              parent::tei:cit[contains(@rend,'display')]
+              or (parent::tei:cit and (tei:p or tei:l))
+              or (parent::tei:cit and parent::cit/tei:bibl)
+            "/>
+            <!-- Elements normally rendered inline, unless an earlier context rule applies. -->
+            <xsl:when test="
+              (self::tei:docAuthor and parent::tei:byline)
+              or self::tei:abbr
+              or self::tei:affiliation
+              or self::tei:altIdentifier
+              or self::tei:analytic
+              or self::tei:add
+              or self::tei:am
+              or self::tei:att
+              or self::tei:author
+              or (self::tei:bibl and not(parent::tei:listBibl))
+              or self::tei:biblScope
+              or self::tei:br
+              or self::tei:byline
+              or self::tei:c
+              or self::tei:caesura
+              or self::tei:choice
+              or self::tei:code
+              or self::tei:collection
+              or self::tei:country
+              or self::tei:damage
+              or self::tei:date
+              or self::tei:del
+              or self::tei:depth
+              or self::tei:dim
+              or self::tei:dimensions
+              or self::tei:editor
+              or self::tei:editionStmt
+              or self::tei:emph
+              or self::tei:ex
+              or self::tei:expan
+              or self::tei:figure[@place='inline']
+            ">true</xsl:when>
+            <xsl:when test="
+              self::tei:figure
+              or self::tei:floatingText
+            "/>
+            <xsl:when test="
+              self::tei:foreign
+              or self::tei:forename
+              or self::tei:g
+              or self::tei:gap
+              or self::tei:genName
+              or self::tei:geogName
+              or self::tei:gi
+              or self::tei:gloss
+              or self::tei:graphic
+              or self::tei:media
+              or self::tei:height
+              or self::tei:ident
+              or self::tei:idno
+              or self::tei:imprint
+              or self::tei:institution
+            ">true</xsl:when>
             <xsl:when test="self::tei:label[parent::tei:list]"/>
-            <xsl:when test="self::tei:label">true</xsl:when>
-            <xsl:when test="self::tei:locus">true</xsl:when>
-            <xsl:when test="self::tei:mentioned">true</xsl:when>
-            <xsl:when test="self::tei:monogr">true</xsl:when>
-            <xsl:when test="self::tei:series">true</xsl:when>
-            <xsl:when test="self::tei:msName">true</xsl:when>
-            <xsl:when test="self::tei:name">true</xsl:when>
-            <xsl:when test="self::tei:num">true</xsl:when>
-            <xsl:when test="self::tei:orgName">true</xsl:when>
-            <xsl:when test="self::tei:orig">true</xsl:when>
-            <xsl:when test="self::tei:origDate">true</xsl:when>
-            <xsl:when test="self::tei:origPlace">true</xsl:when>
-            <xsl:when test="self::tei:pc">true</xsl:when>
-            <xsl:when test="self::tei:persName">true</xsl:when>
-            <xsl:when test="self::tei:placeName">true</xsl:when>
-            <xsl:when test="self::tei:ptr">true</xsl:when>
-            <xsl:when test="self::tei:publisher">true</xsl:when>
-            <xsl:when test="self::tei:pubPlace">true</xsl:when>
-            <xsl:when test="self::tei:lb or self::pb">true</xsl:when>
+            <!-- Preserve legacy page-break classification until its callers are tested. -->
+            <xsl:when test="
+              self::tei:label
+              or self::tei:locus
+              or self::tei:mentioned
+              or self::tei:monogr
+              or self::tei:series
+              or self::tei:msName
+              or self::tei:name
+              or self::tei:num
+              or self::tei:orgName
+              or self::tei:orig
+              or self::tei:origDate
+              or self::tei:origPlace
+              or self::tei:pc
+              or self::tei:persName
+              or self::tei:placeName
+              or self::tei:ptr
+              or self::tei:publisher
+              or self::tei:pubPlace
+              or self::tei:lb
+              or self::pb
+            ">true</xsl:when>
             <xsl:when test="self::tei:quote and tei:lb"/>
-            <xsl:when test="self::tei:q">true</xsl:when>
-            <xsl:when test="self::tei:quote">true</xsl:when>
-            <xsl:when test="self::tei:ref">true</xsl:when>
-            <xsl:when test="self::tei:region">true</xsl:when>
-            <xsl:when test="self::tei:repository">true</xsl:when>
-            <xsl:when test="self::tei:roleName">true</xsl:when>
-            <xsl:when test="self::tei:rubric">true</xsl:when>
-            <xsl:when test="self::tei:rs">true</xsl:when>
-            <xsl:when test="self::tei:said">true</xsl:when>
-            <xsl:when test="self::tei:seg">true</xsl:when>
-            <xsl:when test="self::tei:sic">true</xsl:when>
-            <xsl:when test="self::tei:settlement">true</xsl:when>
-            <xsl:when test="self::tei:soCalled">true</xsl:when>
-            <xsl:when test="self::tei:summary">true</xsl:when>
-            <xsl:when test="self::tei:supplied">true</xsl:when>
-            <xsl:when test="self::tei:surname">true</xsl:when>
-            <xsl:when test="self::tei:tag">true</xsl:when>
-            <xsl:when test="self::tei:term">true</xsl:when>
-            <xsl:when test="self::tei:textLang">true</xsl:when>
-            <xsl:when test="self::tei:title">true</xsl:when>
-            <xsl:when test="self::tei:unclear">true</xsl:when>
-            <xsl:when test="self::tei:val">true</xsl:when>
-            <xsl:when test="self::tei:width">true</xsl:when>
-            <xsl:when test="self::tei:dynamicContent">true</xsl:when>
-            <!-- 
-          <xsl:when test="parent::tei:note[tei:isEndNote(.)]"/>
-          -->
+            <xsl:when test="
+              self::tei:q
+              or self::tei:quote
+              or self::tei:ref
+              or self::tei:region
+              or self::tei:repository
+              or self::tei:roleName
+              or self::tei:rubric
+              or self::tei:rs
+              or self::tei:said
+              or self::tei:seg
+              or self::tei:sic
+              or self::tei:settlement
+              or self::tei:soCalled
+              or self::tei:summary
+              or self::tei:supplied
+              or self::tei:surname
+              or self::tei:tag
+              or self::tei:term
+              or self::tei:textLang
+              or self::tei:title
+              or self::tei:unclear
+              or self::tei:val
+              or self::tei:width
+              or self::tei:dynamicContent
+            ">true</xsl:when>
+            <!-- For unclassified elements, inherit the parent context; paragraphs stop recursion. -->
             <xsl:when test="not(self::tei:p)">
               <xsl:call-template name="tei:isInline">
                 <xsl:with-param name="element" select=".."/>
@@ -633,22 +609,18 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  
-  
+  <!-- Return the chain of section titles, excluding document and body wrappers. -->
   <xsl:template name="analytic">
     <xsl:for-each select="ancestor-or-self::*[not(self::tei:TEI)][not(self::tei:text)][not(self::tei:body)]">
       <xsl:if test="position() != 1"> — </xsl:if>
       <xsl:apply-templates select="." mode="title"/>
     </xsl:for-each>
   </xsl:template>
-
+  <!-- Return the page range from the first and last descendant page breaks. -->
   <xsl:template name="pages">
     <xsl:variable name="pb" select=".//tei:pb"/>
     <xsl:if test="$pb">
-      <xsl:choose>
-        <xsl:when test="count($pb) &gt; 1">p. </xsl:when>
-        <xsl:otherwise>p. </xsl:otherwise>
-      </xsl:choose>
+      <xsl:text>p. </xsl:text>
       <xsl:value-of select="$pb[1]/@n"/>
       <xsl:variable name="last" select="$pb[position() != 1][position() = last()]/@n"/>
       <xsl:if test="$last &gt; 1">
@@ -657,12 +629,11 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:if>
     </xsl:if>
   </xsl:template>
-
+  <!-- Dispatch identifier generation for the current node through mode id. -->
   <xsl:template name="id">
     <xsl:apply-templates select="." mode="id"/>
   </xsl:template>
-
-  <!-- slugify -->
+  <!-- Generate a heading anchor from its rendered title. -->
   <xsl:template match="tei:head" mode="id">
     <xsl:call-template name="slugify">
       <xsl:with-param name="text">
@@ -670,7 +641,6 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:with-param>
     </xsl:call-template>
   </xsl:template>
-
   <!-- 
   Generate a slug from the content of an heading.
   If the string provided exceed 50 chars, the slug is truncated at the end of the last word containing the 50st char.
@@ -678,11 +648,12 @@ Gobal TEI parameters and variables are divided in different categories
   Ex input: § 9. La surestimation du petit côté et la sous-estimation du grand côté du trapèze.
     output: #_9-la-surestimation-du-petit-cote-et-la-sous-estimation
   -->
+  <!-- Generate a URL-friendly slug from a title, truncated at a word boundary. -->
   <xsl:template name="slugify">
     <xsl:param name="text"/>
     <xsl:variable name="max-length" select="50"/>
     <xsl:variable name="slugfrom">ABCDEFGHIJKLMNOPQRSTUVWXYZÀÂÄÇÉÈÊÏÎÔÖÛÜàâäçéèêëïîöôüû_-#'’, ;:.?!«»““"§</xsl:variable>
-    <xsl:variable name="slugto"  >abcdefghijklmnopqrstuvwxyzaaaceeeiioouuaaaceeeeiioouu                 </xsl:variable>
+    <xsl:variable name="slugto">abcdefghijklmnopqrstuvwxyzaaaceeeiioouuaaaceeeeiioouu                 </xsl:variable>
     <!-- Lowercase, remove accents, replace delimiters with spaces, in one translate() -->
     <xsl:variable name="lc" select="normalize-space(translate($text, $slugfrom, $slugto))"/>
     <!-- Truncate string before the expensive template of next step -->
@@ -705,33 +676,24 @@ Gobal TEI parameters and variables are divided in different categories
     <xsl:if test="contains('0123456789-', substring($hyphens, 1, 1))">_</xsl:if>
     <xsl:value-of select="$hyphens"/>
   </xsl:template>
-
-
-
+  <!-- Retain lowercase ASCII letters, digits, hyphens and spaces; expand supported ligatures. -->
   <xsl:template name="strip-non-alphanum">
     <xsl:param name="text"/>
-    <xsl:variable name="alphanum">abcdefghijklmnopqrstuvwxyz1234567890- </xsl:variable>
-    <xsl:variable name="length" select="string-length($text)"/>
-    <xsl:variable name="c" select="substring($text, 1, 1)"/>
-    <xsl:choose>
-      <xsl:when test="$length = 0"/>
-      <xsl:otherwise>
-        <xsl:choose>
-          <xsl:when test="$c = 'æ'">ae</xsl:when>
-          <xsl:when test="$c = 'œ'">oe</xsl:when>
-          <xsl:when test="$c = 'Æ'">ae</xsl:when>
-          <xsl:when test="$c = 'Œ'">oe</xsl:when>
-          <xsl:when test="contains($alphanum, $c)">
-            <xsl:value-of select="$c"/>
-          </xsl:when>
-        </xsl:choose>
-        <xsl:call-template name="strip-non-alphanum">
-          <xsl:with-param name="text" select="substring($text, 2)"/>
-        </xsl:call-template>
-      </xsl:otherwise>
-    </xsl:choose>
+    <xsl:if test="string-length($text) != 0">
+      <xsl:variable name="c" select="substring($text, 1, 1)"/>
+      <xsl:choose>
+        <xsl:when test="$c = 'æ' or $c = 'Æ'">ae</xsl:when>
+        <xsl:when test="$c = 'œ' or $c = 'Œ'">oe</xsl:when>
+        <xsl:when test="contains('abcdefghijklmnopqrstuvwxyz1234567890- ', $c)">
+          <xsl:value-of select="$c"/>
+        </xsl:when>
+      </xsl:choose>
+      <xsl:call-template name="strip-non-alphanum">
+        <xsl:with-param name="text" select="substring($text, 2)"/>
+      </xsl:call-template>
+    </xsl:if>
   </xsl:template>
-
+  <!-- Generate a note identifier with the block-note or footnote prefix. -->
   <xsl:template match="tei:note" mode="id">
     <xsl:choose>
       <!-- blocknote -->
@@ -745,10 +707,10 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-    
+  <!-- Use the explicit person identifier or generate a numbered fallback. -->
   <xsl:template match="tei:persName" mode="id">
     <xsl:variable name="id0"> '":,; /\</xsl:variable>
-   <xsl:choose>
+    <xsl:choose>
       <xsl:when test="@xml:id">
         <xsl:value-of select="translate(@xml:id, $id0, '')"/>
       </xsl:when>
@@ -758,18 +720,9 @@ Gobal TEI parameters and variables are divided in different categories
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  
-  <!-- numbering footnotes -->
-
-  <!-- Shared template to get an id -->
+  <!-- Use an explicit identifier or derive one from the element and its position. -->
   <xsl:template match="*" mode="id">
     <xsl:param name="prefix"/>
-    <!-- Idea for a prefix ?
-    <xsl:if test="$docid != ''">
-      <xsl:value-of select="translate($docid, $id0, $id1)"/>
-      <xsl:text>_</xsl:text>
-    </xsl:if>
-    -->
     <xsl:param name="suffix"/>
     <xsl:variable name="id0"> '":,; /\</xsl:variable>
     <xsl:value-of select="$prefix"/>
@@ -815,10 +768,6 @@ Gobal TEI parameters and variables are divided in different categories
         </xsl:choose>
         <xsl:number count="tei:div|tei:div1|tei:div2|tei:div3|tei:div4|tei:div5|tei:div6|tei:div7" format="1-1" level="multiple"/>
       </xsl:when>
-      <!-- Simple hierarchy for <div>  -->
-      <xsl:when test="self::tei:div and not(ancestor::tei:group)">
-        <xsl:number count="tei:div" format="1-1" level="multiple"/>
-      </xsl:when>
       <!-- index.html page -->
       <xsl:when test="/tei:TEI/tei:text and count(.|/tei:TEI/tei:text)=1">index</xsl:when>
       <!-- root element -->
@@ -857,49 +806,21 @@ Gobal TEI parameters and variables are divided in different categories
         <xsl:text>img</xsl:text>
         <xsl:number level="any"/>
       </xsl:when>
-
       <!-- Default -->
-      <xsl:when test="true()">
+      <xsl:otherwise>
         <xsl:value-of select="local-name()"/>
         <xsl:if test="count(key('qname', local-name())) &gt; 1">
           <xsl:number level="any"/>
         </xsl:if>
-      </xsl:when>
-      <!-- Où ?
-      <xsl:when test="@n and ancestor::*[@xml:id][local-name() != local-name(/*)]">
-        <xsl:value-of select="ancestor::*[@xml:id][1]/@xml:id"/>
-        <xsl:text>-</xsl:text>
-        <xsl:value-of select="@n"/>
-      </xsl:when>
-      -->
-      <!-- lien vers une ancre -->
-      <xsl:when test="starts-with(@target, '#') and not(contains(@target, ' '))">
-        <xsl:value-of select="substring(@target, 2)"/>
-      </xsl:when>
-      <!-- Mauvaise solution par défaut -->
-      <xsl:otherwise>
-        <xsl:value-of select="generate-id()"/>
       </xsl:otherwise>
     </xsl:choose>
     <xsl:value-of select="$suffix"/>
   </xsl:template>
-  
-  <!--
-<h3>mode="n" (numéro)</h3>
-
-<p>
-Beaucoup de composants d'un texte peuvent être identifiés par un numéro notamment
-les différents types de notes (apparat critique, glose historique, philologique…), ou les sections hiérarchiques.
-Un tel numéro peut etre très utile pour 
-</p>
-
--->
+  <!-- Dispatch numbering for the current node through mode n. -->
   <xsl:template name="n">
     <xsl:apply-templates select="." mode="n"/>
   </xsl:template>
-  
-
-  <!-- Numéro élément, priorité aux indications de l'auteur (en général) -->
+  <!-- Prefer an explicit number; otherwise derive a structural or sequential number. -->
   <xsl:template match="node()" mode="n">
     <xsl:variable name="id" select="translate((@xml:id | @id), 'abcdefghijklmnopqrstuvwxyz', '')"/>
     <xsl:choose>
@@ -925,16 +846,11 @@ Un tel numéro peut etre très utile pour
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!--
-mode="title"
-
-This mode get a good candidate title for tocs (ex: without notes).
-Some simple formatting is preserved as HTML (italics, superscript…).
-Could be correct for a text only version in <xsl:value-of select=""/>
-  -->
+  <!-- Use the TEI element identifier as the documentation title. -->
   <xsl:template match="tei:elementSpec" mode="title">
     <xsl:value-of select="@ident"/>
   </xsl:template>
+  <!-- Convert a pipe-delimited string to a comma-separated list. -->
   <xsl:template name="pipe-comma">
     <xsl:param name="text" select="."/>
     <xsl:choose>
@@ -951,10 +867,8 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- find a title for a section  -->
+  <!-- Extract a section title using the established priority of headings and metadata. -->
   <xsl:template match="tei:back | tei:body | tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6 | tei:div7 | tei:front | tei:group | tei:TEI | tei:text | tei:titlePage" mode="title" name="title">
-    <!-- Author in a title ? -->
-    <!-- Numérotation construite (?) -->
     <xsl:choose>
       <!-- Short title, not displayed -->
       <xsl:when test="tei:index[@indexName='head'][@n != '']">
@@ -963,156 +877,34 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       <xsl:when test="tei:index/tei:term[@type='head']">
         <xsl:apply-templates mode="title" select="(tei:index/tei:term[@type='head'])[1]"/>
       </xsl:when>
-      <!-- title for a titlePage is "Title page" -->
       <xsl:when test="self::tei:titlePage">
-        <xsl:call-template name="message"/>
+        <xsl:apply-templates select="(tei:docTitle/tei:titlePart | tei:titlePart)[1]" mode="title"/>
       </xsl:when>
       <xsl:when test="tei:head[not(@type='sub')][not(@type='subtitle')][not(@type='kicker')]">
-        <xsl:variable name="byline">
-          <xsl:choose>
-            <xsl:when test="tei:byline">
-              <xsl:apply-templates mode="title" select="tei:byline"/>
-            </xsl:when>
-            <xsl:when test="tei:index[@indexName='author' or @indexName='creator']">
-              <xsl:for-each select="tei:index[@indexName='author' or @indexName='creator']">
-                <xsl:choose>
-                  <xsl:when test="@n">
-                    <xsl:variable name="n" select="translate(@n, '0123456789', '')"/>
-                    <xsl:choose>
-                      <xsl:when test="$n='unknown'"/>
-                      <xsl:when test="contains($n, '|')">
-                        <xsl:call-template name="pipe-comma">
-                          <xsl:with-param name="text" select="$n"/>
-                        </xsl:call-template>
-                      </xsl:when>
-                      <xsl:otherwise>
-                        <xsl:value-of select="normalize-space($n)"/>
-                      </xsl:otherwise>
-                    </xsl:choose>
-                  </xsl:when>
-                  <xsl:otherwise>
-                    <xsl:apply-templates/>
-                  </xsl:otherwise>
-                </xsl:choose>
-                <xsl:choose>
-                  <xsl:when test="position()=1"/>
-                  <xsl:when test="position() = last()"/>
-                  <xsl:otherwise>, </xsl:otherwise>
-                </xsl:choose>
-              </xsl:for-each>
-            </xsl:when>
-          </xsl:choose>
-        </xsl:variable>
-        <xsl:variable name="title">
-          <xsl:choose>
-            <xsl:when test="tei:head">
-              <!-- allow @type='kicker' for toc -->
-              <xsl:for-each select="tei:head[not(@type='sub')][not(@type='subtitle')]">
-                <xsl:apply-templates mode="title" select="."/>
-                <xsl:if test="position() != last()">
-                  <!-- test if title end by ponctuation -->
-                  <xsl:variable name="norm" select="normalize-space(.)"/>
-                  <xsl:variable name="last" select="substring($norm, string-length($norm))"/>
-                  <xsl:choose>
-                    <xsl:when test="translate($last, '.;:?!»', '')!=''">. </xsl:when>
-                    <xsl:otherwise>
-                      <xsl:text> </xsl:text>
-                    </xsl:otherwise>
-                  </xsl:choose>
-                </xsl:if>
-              </xsl:for-each>
-            </xsl:when>
-            <xsl:when test="@n != ''">
-              <xsl:value-of select="normalize-space(@n)"/>
-            </xsl:when>
-          </xsl:choose>
-        </xsl:variable>
-        <xsl:copy-of select="$title"/>
-        <!-- Afficher un Byline en TOC ?
-        <xsl:choose>
-          <xsl:when test="$byline != ''">
-            <xsl:variable name="norm" select="normalize-space($title)"/>
-            <xsl:if test="substring($norm, string-length($norm)) != '.'">
-              <xsl:text>.</xsl:text>
-            </xsl:if>
+        <xsl:for-each select="tei:head[not(@type='sub')][not(@type='subtitle')]">
+          <xsl:apply-templates mode="title" select="."/>
+          <xsl:if test="position() != last()">
+            <xsl:variable name="norm" select="normalize-space(.)"/>
+            <xsl:if test="translate(substring($norm, string-length($norm)), '.;:?!»', '') != ''">.</xsl:if>
             <xsl:text> </xsl:text>
-            <xsl:copy-of select="$byline"/>
-          </xsl:when>
-        </xsl:choose>
-        -->
+          </xsl:if>
+        </xsl:for-each>
       </xsl:when>
-      <!-- titlePage is not the title of a front
-      <xsl:when test="tei:titlePage">
-        <xsl:apply-templates select="(tei:titlePage[1]/tei:docTitle/tei:titlePart|tei:titlePage[1]/tei:titlePart)[1]" mode="title"/>
-      </xsl:when>
-      -->
-      <!-- Front or back with no local title, use a generic label  -->
-      <xsl:when test="self::tei:front|self::tei:back">
-        <xsl:call-template name="message"/>
-      </xsl:when>
-      <!-- Level <text>, get a short title to display, an author maybe nice as a prefix -->
+      <!-- Title of a text or body, preferring its own heading. -->
       <xsl:when test="self::tei:text or self::tei:body ">
-        <xsl:variable name="title">
-          <xsl:choose>
-            <xsl:when test="tei:body/tei:head">
-              <xsl:apply-templates mode="title" select="tei:body/tei:head[1]"/>
-            </xsl:when>
-            <xsl:when test="tei:front/tei:head">
-              <xsl:apply-templates mode="title" select="tei:front/tei:head[1]"/>
-            </xsl:when>
-            <xsl:when test="not(ancestor::tei:group)">
-              <xsl:copy-of select="$doctitle"/>
-            </xsl:when>
-            <!-- title for a titlePage is "Title page" -->
-            <xsl:when test="tei:front/tei:titlePage">
-              <xsl:apply-templates mode="title" select="(.//tei:front/tei:titlePage[1]/tei:docTitle[1]/tei:titlePart[1] | .//tei:front/tei:titlePage[1]/tei:titlePart[1])[1]"/>
-            </xsl:when>
-          </xsl:choose>
-        </xsl:variable>
-        <xsl:variable name="author">
-          <xsl:choose>
-            <!-- search for docDates ? -->
-            <xsl:when test="ancestor::tei:group"/>
-            <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:titleStmt/tei:author">
-              <xsl:for-each select="/*/tei:teiHeader/tei:fileDesc/tei:titleStmt/tei:author[1]">
-                <xsl:choose>
-                  <xsl:when test="contains(@key, '(')">
-                    <xsl:value-of select="normalize-space(substring-before(@key, '('))"/>
-                  </xsl:when>
-                  <xsl:when test="@key">
-                    <xsl:value-of select="@key"/>
-                  </xsl:when>
-                  <xsl:when test="contains(., '(')">
-                    <xsl:value-of select="normalize-space(substring-before(., '('))"/>
-                  </xsl:when>
-                  <xsl:otherwise>
-                    <xsl:value-of select="normalize-space(.)"/>
-                  </xsl:otherwise>
-                </xsl:choose>
-              </xsl:for-each>
-              <xsl:choose>
-                <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:titleStmt/tei:author[2]">… </xsl:when>
-                <xsl:otherwise>. </xsl:otherwise>
-              </xsl:choose>
-            </xsl:when>
-          </xsl:choose>
-        </xsl:variable>
         <xsl:choose>
-          <!-- Juste title, no author ?
-          <xsl:when test="$author != ''">
-            <xsl:copy-of select="$author"/>
-            <i>
-              <xsl:copy-of select="$title"/>
-            </i>
+          <xsl:when test="tei:body/tei:head">
+            <xsl:apply-templates mode="title" select="tei:body/tei:head[1]"/>
           </xsl:when>
-          -->
-          
-          <xsl:when test="$title">
-            <xsl:copy-of select="$title"/>
+          <xsl:when test="tei:front/tei:head">
+            <xsl:apply-templates mode="title" select="tei:front/tei:head[1]"/>
           </xsl:when>
-          <xsl:otherwise>
-            <xsl:call-template name="idpath"/>
-          </xsl:otherwise>
+          <xsl:when test="not(ancestor::tei:group)">
+            <xsl:copy-of select="$doctitle"/>
+          </xsl:when>
+          <xsl:when test="tei:front/tei:titlePage">
+            <xsl:apply-templates mode="title" select="(.//tei:front/tei:titlePage[1]/tei:docTitle[1]/tei:titlePart[1] | .//tei:front/tei:titlePage[1]/tei:titlePart[1])[1]"/>
+          </xsl:when>
         </xsl:choose>
       </xsl:when>
       <xsl:when test="tei:docTitle">
@@ -1140,51 +932,13 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       <xsl:when test="@n">
         <xsl:value-of select="@n"/>
       </xsl:when>
-      <!-- -->
-      <!-- bad TEI generated -->
-      <xsl:when test="false()">
-        <!-- Let’s bet on first non empty block ? be careful of epigraphs, notes or page break… -->
-        <xsl:variable name="first" select="*[self::tei:p or self::tei:dateline or self::tei:byline or self::tei:label][1]"/>
-        <xsl:variable name="norm" select="normalize-space($first)"/>
-        <xsl:variable name="max" select="50"/>
-        <xsl:choose>
-          <!-- Avoid to big title -->
-          <xsl:when test="string-length($norm) &gt; $max">
-            <xsl:value-of select="substring($norm, 1, $max)"/>
-            <xsl:variable name="depunct" select="translate(substring($norm, $max + 1), ',.: ?!', '             ')"/>
-            <xsl:value-of select="substring-before($depunct, ' ')"/>
-            <xsl:text>…</xsl:text>
-          </xsl:when>
-          <xsl:otherwise>
-            <xsl:apply-templates select="$first/node()" mode="title"/>
-          </xsl:otherwise>
-        </xsl:choose>
-      </xsl:when>
-      <!--
-      <xsl:when test="self::tei:div and parent::tei:body">
-        <xsl:text>[</xsl:text>
-        <xsl:call-template name="message">
-          <xsl:with-param name="id">chapter</xsl:with-param>
-        </xsl:call-template>
-        <xsl:text> </xsl:text>
-        <xsl:call-template name="n"/>
-        <xsl:text>]</xsl:text>
-      </xsl:when>
+      <xsl:when test="self::tei:front | self::tei:back"/>
       <xsl:otherwise>
-        <xsl:text>[</xsl:text>
-        <xsl:call-template name="n"/>
-        <xsl:text>]</xsl:text>
-      </xsl:otherwise>
-      -->
-      <xsl:otherwise>
-        <!--
-        <xsl:number count="tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5" level="multiple" format="I.1.a."/>
-        -->
         <xsl:number format="I."/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- title, verify if empty -->
+  <!-- Render a heading, using its enclosing division number when empty. -->
   <xsl:template match="tei:head" mode="title">
     <xsl:variable name="html">
       <xsl:apply-templates mode="title"/>
@@ -1202,40 +956,38 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- titre dans un front -->
+  <!-- Render the title-page title component in title mode. -->
   <xsl:template match="tei:titlePart" mode="title">
     <xsl:apply-templates mode="title"/>
   </xsl:template>
-  <!-- no notes in title mode -->
+  <!-- Exclude notes and index entries from extracted titles. -->
   <xsl:template match="tei:note | tei:index" mode="title"/>
+  <!-- Keep a word separator in place of a page break in a title. -->
   <xsl:template match="tei:pb" mode="title">
     <xsl:text> </xsl:text>
   </xsl:template>
+  <!-- Normalize title text while preserving significant boundary spaces. -->
   <xsl:template match="text()" mode="title">
-    <xsl:variable name="text" select="translate(., '', '')"/>
+    <xsl:variable name="text" select="."/>
     <xsl:if test="translate(substring($text, 1,1), concat(' ', $lf, $cr, $tab), '') = ''">
       <xsl:text> </xsl:text>
     </xsl:if>
     <xsl:value-of select="normalize-space($text)"/>
     <xsl:choose>
       <xsl:when test="following-sibling::node()[1][self::tei:lb]"/>
-      <!--
-      <xsl:when test="ancestor::tei:head and count(.|ancestor::tei:head/node()[position() = last()])"/>
-      -->
       <xsl:when test="translate(substring($text, string-length($text)), concat(' ', $lf, $cr, $tab), '') = ''">
         <xsl:text> </xsl:text>
       </xsl:when>
     </xsl:choose>
   </xsl:template>
-  
+  <!-- Recover preceding verse fragments for the alignment of a continued verse. -->
   <xsl:template name="lspacer">
     <xsl:if test="@part = 'M' or @part = 'm' or @part = 'F' or @part = 'f'  or @part = 'y'  or @part = 'Y'">
       <!-- Rupted verse, get the exact spacer from previous verse -->
       <xsl:apply-templates select="preceding::tei:l[1]" mode="lspacer"/>
     </xsl:if>
-    
   </xsl:template>
-  
+  <!-- Choose punctuation between consecutive heading components. -->
   <xsl:template name="head-pun">
     <xsl:param name="prev">
       <xsl:apply-templates/>
@@ -1254,15 +1006,12 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       <xsl:otherwise>.</xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  
+  <!-- Collect the text of preceding fragments of a broken verse. -->
   <xsl:template match="tei:l" mode="lspacer">
     <xsl:variable name="txt">
       <xsl:apply-templates mode="title"/>
     </xsl:variable>
     <xsl:choose>
-      <!-- encoding may have problem for ex @part="F"
-      <xsl:when test="not(@part)"/>
-      -->
       <xsl:when test="not(ancestor::tei:body)"/>
       <xsl:when test="@part = 'F'">
         <xsl:apply-templates select="preceding::tei:l[1]" mode="lspacer"/>
@@ -1289,8 +1038,7 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  
-  
+  <!-- Convert a line break in a title to context-sensitive punctuation and spacing. -->
   <xsl:template match="tei:lb" mode="title">
     <xsl:variable name="prev" select="preceding-sibling::node()[1]"/>
     <xsl:variable name="next" select="following-sibling::node()[1]"/>
@@ -1307,19 +1055,13 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       <xsl:when test="not(contains(concat($prev, $next), ','))">
         <xsl:text>, </xsl:text>
       </xsl:when>
-      <!-- last char should be a letter and not a space if we append a dot -->
-      <xsl:when test="string-length($prev) = string-length($norm)">
-        <xsl:text>. </xsl:text>
-      </xsl:when>
       <xsl:otherwise>
         <xsl:text>. </xsl:text>
-        <!--
-        <xsl:text> – </xsl:text>
-        -->
       </xsl:otherwise>
     </xsl:choose>
     <xsl:text> </xsl:text>
   </xsl:template>
+  <!-- Choose the regularized, expanded or corrected reading for a title. -->
   <xsl:template match="tei:choice" mode="title">
     <xsl:choose>
       <xsl:when test="tei:reg">
@@ -1339,12 +1081,11 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- default, cross all, keep only text -->
+  <!-- Default title rule: recurse through children without adding a wrapper. -->
   <xsl:template match="*" mode="title" priority="-2">
     <xsl:apply-templates mode="title"/>
   </xsl:template>
-
-  <!-- Keep text from some element with possible values in attributes -->
+  <!-- Render a date as text in a title, using the default rendering rules. -->
   <xsl:template match="tei:date | tei:docDate | tei:origDate" mode="title">
     <xsl:variable name="text">
       <xsl:apply-templates select="."/>
@@ -1353,7 +1094,7 @@ Could be correct for a text only version in <xsl:value-of select=""/>
     <xsl:value-of select="$text"/>
     <xsl:text> </xsl:text>
   </xsl:template>
-  <!-- normalization of space in title has lots of bad side effects, do not -->
+  <!-- Construct a title from the header author, title and creation date. -->
   <xsl:template match="tei:teiHeader" mode="title">
     <xsl:if test="tei:fileDesc/tei:titleStmt/tei:author">
       <xsl:apply-templates mode="title" select="tei:fileDesc/tei:titleStmt/tei:author[1]"/>
@@ -1369,7 +1110,7 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       <xsl:text>)</xsl:text>
     </xsl:if>
   </xsl:template>
-  <!-- Keep some rendering in title TOC -->
+  <!-- Preserve selected typographic highlighting in extracted titles. -->
   <xsl:template match="tei:hi" mode="title">
     <xsl:choose>
       <xsl:when test=". =''"/>
@@ -1392,16 +1133,19 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
+  <!-- Preserve emphasis in extracted titles. -->
   <xsl:template match="tei:emph" mode="title">
     <em>
       <xsl:apply-templates mode="title"/>
     </em>
   </xsl:template>
+  <!-- Preserve name and number markup in extracted titles. -->
   <xsl:template match="tei:name | tei:num | tei:surname" mode="title">
     <span class="{local-name()}">
       <xsl:apply-templates mode="title"/>
     </span>
   </xsl:template>
+  <!-- Preserve an embedded title as emphasis when it is nonempty. -->
   <xsl:template match="tei:title" mode="title">
     <xsl:variable name="cont">
       <xsl:apply-templates mode="title"/>
@@ -1415,12 +1159,7 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- Good idea ?  -->
-  <!--
-  <xsl:template match="tei:num/text() | tei:surname/text()" mode="title">
-    <xsl:value-of select="translate(., $mins, $caps)"/>
-  </xsl:template>
-  -->
+  <!-- Use the extracted title as the default short label. -->
   <xsl:template match="*" mode="label">
     <xsl:apply-templates mode="title" select="."/>
   </xsl:template>
@@ -1429,6 +1168,7 @@ Could be correct for a text only version in <xsl:value-of select=""/>
     This template will choose if link should stay an anchor or will be rewritten according to the split
     policy.
   -->
+  <!-- Resolve a link to the document root using its document identifier. -->
   <xsl:template match="/" mode="href">
     <xsl:call-template name="href">
       <xsl:with-param name="id">
@@ -1443,9 +1183,11 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       </xsl:with-param>
     </xsl:call-template>
   </xsl:template>
+  <!-- Resolve a link to the current node through the shared href template. -->
   <xsl:template match="node()" mode="href">
     <xsl:call-template name="href"/>
   </xsl:template>
+  <!-- Resolve the target URL according to the single-page or split-document policy. -->
   <xsl:template name="href">
     <xsl:param name="base" select="$base"/>
     <xsl:param name="class"/>
@@ -1471,17 +1213,12 @@ Could be correct for a text only version in <xsl:value-of select=""/>
         <xsl:value-of select="$anchor"/>
       </xsl:when>
       <!-- is a splitted section -->
-      <xsl:when test="self::*[key('split', generate-id())]">
+      <xsl:when test="self::*[key('split', generate-id())] | descendant::*[key('split', generate-id())]">
         <xsl:value-of select="$base"/>
         <xsl:value-of select="$id"/>
         <xsl:value-of select="$_ext"/>
       </xsl:when>
       <!-- parent of a split section -->
-      <xsl:when test="descendant::*[key('split', generate-id())]">
-        <xsl:value-of select="$base"/>
-        <xsl:value-of select="$id"/>
-        <xsl:value-of select="$_ext"/>
-      </xsl:when>
       <!-- Child of a split section -->
       <xsl:when test="ancestor::*[key('split', generate-id())]">
         <xsl:value-of select="$base"/>
@@ -1492,24 +1229,6 @@ Could be correct for a text only version in <xsl:value-of select=""/>
         <xsl:text>#</xsl:text>
         <xsl:value-of select="$anchor"/>
       </xsl:when>
-      <!-- ??
-      <xsl:when test="ancestor-or-self::tei:body[count(.| /*/tei:text/tei:body) = 1]">
-        <xsl:value-of select="$base"/>
-        <xsl:choose>
-          <xsl:when test="$_html = ''">.</xsl:when>
-          <xsl:otherwise>index<xsl:value-of select="$_html"/></xsl:otherwise>
-        </xsl:choose>
-        <xsl:if test="not(self::tei:body)">
-          <xsl:text>#</xsl:text>
-          <xsl:value-of select="$id"/>
-        </xsl:if>
-      </xsl:when>
-      <xsl:when test="count(../.. | /*) = 1">
-        <xsl:value-of select="$base"/>
-        <xsl:value-of select="$id"/>
-        <xsl:value-of select="$_html"/>
-      </xsl:when>
-      -->
       <!-- No split, just anchor -->
       <xsl:otherwise>
         <xsl:text>#</xsl:text>
@@ -1517,30 +1236,7 @@ Could be correct for a text only version in <xsl:value-of select=""/>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!--
-<h3>mode="label" (titre court)</h3>
-
-<p>
-Le mode label génère un intitulé court obtenu par une liste de valeurs localisés (./tei.rdfs).
-</p>
-  -->
-  <!-- Message, intitulé court d'un élément TEI lorsque disponible -->
-  <xsl:template name="message">
-    <xsl:param name="id" select="local-name()"/>
-    <xsl:choose>
-      <xsl:when test="$rdf:Property[@xml:id = $id]/rdfs:label[starts-with( $lang, @xml:lang)]">
-        <xsl:copy-of select="$rdf:Property[@xml:id = $id]/rdfs:label[starts-with( $lang, @xml:lang)][1]/node()"/>
-      </xsl:when>
-      <xsl:when test="$rdf:Property[@xml:id = $id]/rdfs:label">
-        <xsl:copy-of select="$rdf:Property[@xml:id = $id]/rdfs:label[1]/node()"/>
-      </xsl:when>
-      <xsl:otherwise>
-        <xsl:value-of select="$id"/>
-      </xsl:otherwise>
-    </xsl:choose>
-  </xsl:template>
-  
-  <!-- Is <p> noindent ? -->
+  <!-- Determine whether the current paragraph should suppress indentation. -->
   <xsl:template name="noindent">
     <xsl:variable name="rend" select="concat(' ', normalize-space(@rend), ' ')"/>
     <!-- first non space char -->
@@ -1548,10 +1244,6 @@ Le mode label génère un intitulé court obtenu par une liste de valeurs locali
     <xsl:variable name="firstnode" select="node()[1][normalize-space(.) != '']"/>
     <!-- previous sibling block -->
     <xsl:variable name="prevblock" select="preceding-sibling::*[not(contains($notblock, concat(' ', local-name(), ' ')))][1]"/>
-    <!-- previous <p> -->
-    <!--
-    <xsl:variable name="prevp" select="preceding-sibling::tei:p[1]"/>
-    -->
     <xsl:variable name="txt">
       <xsl:apply-templates select="." mode="title"/>
     </xsl:variable>
@@ -1570,7 +1262,7 @@ Le mode label génère un intitulé court obtenu par une liste de valeurs locali
       <!-- theater, first <p> of a series -->
       <xsl:when test="name($prevblock) != 'p' and (parent::tei:sp or parent::tei:quote)">noindent</xsl:when>
       <!-- first <p> of a series, smaller than 2 “line”, let indent -->
-      <xsl:when test="not($prevblock) and $len &lt; 80"/> 
+      <xsl:when test="not($prevblock) and $len &lt; 80"/>
       <!-- first <p> of a series (> 2 lines), noindent -->
       <xsl:when test="not($prevblock)">noindent</xsl:when>
       <!-- if preceded by an empty <p> -->
@@ -1581,13 +1273,9 @@ Le mode label génère un intitulé court obtenu par une liste de valeurs locali
       <xsl:when test="contains($rend, ' center ') or contains($rend, ' right ')">noindent</xsl:when>
       <!-- prev block (maybe <p>) is center or right align -->
       <xsl:when test="contains($prevblock/@rend, 'right')  or contains($prevblock/@rend, 'center')">noindent</xsl:when>
-      <!-- bad
-      -->
     </xsl:choose>
-    
   </xsl:template>
-  
-  <!-- In case of direct XSLT transformation in browser, get the folder -->
+  <!-- Derive the stylesheet directory from the XML stylesheet processing instruction. -->
   <xsl:template name="xslbase">
     <xsl:param name="path" select="/processing-instruction('xml-stylesheet')[contains(., '.xsl')]"/>
     <xsl:choose>
@@ -1627,16 +1315,13 @@ Le mode label génère un intitulé court obtenu par une liste de valeurs locali
       </xsl:when>
     </xsl:choose>
   </xsl:template>
-
-  <!--
-    Xslt 1 has no replace function, a workaround
-  -->
+  <!-- Replace all occurrences of a nonempty substring recursively. -->
   <xsl:template name="replace">
     <xsl:param name="text"/>
     <xsl:param name="search"/>
     <xsl:param name="replace"/>
     <xsl:choose>
-      <xsl:when test="contains($text,$search)">
+      <xsl:when test="$search != '' and contains($text,$search)">
         <xsl:value-of select="substring-before($text,$search)"/>
         <xsl:value-of select="$replace"/>
         <xsl:call-template name="replace">
@@ -1650,8 +1335,7 @@ Le mode label génère un intitulé court obtenu par une liste de valeurs locali
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- attribut de dates en fonctions de la valeur courant,
-dégrossi le travail, mais du reste à faire  -->
+  <!-- Infer or normalize TEI date attributes from date ranges or textual dates. -->
   <xsl:template name="date">
     <!-- arondir dates inventées -->
     <xsl:choose>
@@ -1670,9 +1354,8 @@ dégrossi le travail, mais du reste à faire  -->
       <xsl:when test="@notBefore|@notAfter|@when">
         <xsl:copy-of select="@*"/>
       </xsl:when>
-      <!-- deux dates, problème -->
       <xsl:when test="contains(., ')(')">
-        <!-- xsl:message>Acte <xsl:value-of select="ancestor::text[1]/@n"/>, 2 dates <xsl:value-of select="."/></xsl:message --> </xsl:when>
+        </xsl:when>
       <!-- que des chiffres, année ? -->
       <xsl:when test="translate(., '()1234567890.', '') = ''">
         <xsl:attribute name="when">
@@ -1706,12 +1389,11 @@ dégrossi le travail, mais du reste à faire  -->
           <xsl:value-of select="translate( substring-before(substring-after(., 'et '), ')') , '(). ', '')"/>
         </xsl:attribute>
       </xsl:when>
-      <!-- cas non pris en compte, à remplir ensuite -->
       <xsl:otherwise>
-        <!-- xsl:message>Acte <xsl:value-of select="ancestor::text[1]/@n"/>, date non prise en charge <xsl:value-of select="."/></xsl:message --> </xsl:otherwise>
+        </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- For debug, a linear xpath for an element -->
+  <!-- Produce a readable structural path for debugging. -->
   <xsl:template name="idpath">
     <xsl:for-each select="ancestor-or-self::*">
       <xsl:text>/</xsl:text>
@@ -1723,21 +1405,18 @@ dégrossi le travail, mais du reste à faire  -->
       </xsl:if>
     </xsl:for-each>
   </xsl:template>
-  <!-- Add un final as a separator -->
+  <!-- Append a period and space unless the text already ends in punctuation. -->
   <xsl:template name="dot">
     <xsl:param name="current" select="."/>
     <xsl:variable name="lastChar" select="substring($current, string-length($current))"/>
     <xsl:if test="translate($lastChar, '.?!,;:', '') != ''">. </xsl:if>
   </xsl:template>
-  <!-- Loop on a space separated list of URIs, to display links -->
+  <!-- Render a space-separated list of references, resolving known internal anchors. -->
   <xsl:template name="anchors" match="node()|@*" mode="anchors">
     <!-- String to loop on -->
     <xsl:param name="anchors" select="."/>
     <!-- First id of the list -->
-    <xsl:variable name="id" select="
-      substring-before(
-      concat($anchors, ' ') , ' '
-      )"/>
+    <xsl:variable name="id" select="       substring-before(       concat($anchors, ' ') , ' '       )"/>
     <xsl:choose>
       <!-- nothing more, finish -->
       <xsl:when test="normalize-space($anchors) = ''"/>
@@ -1767,9 +1446,8 @@ dégrossi le travail, mais du reste à faire  -->
       </xsl:call-template>
     </xsl:if>
   </xsl:template>
-  
-  
-    <xsl:template name="truncate">
+  <!-- Truncate text at a word boundary and append the requested ellipsis. -->
+  <xsl:template name="truncate">
     <xsl:param name="string"/>
     <xsl:param name="len" select="150"/>
     <xsl:param name="ellipsis">…</xsl:param>
@@ -1783,11 +1461,10 @@ dégrossi le travail, mais du reste à faire  -->
           <xsl:variable name="after-last-space">
             <xsl:call-template name="last-token">
               <xsl:with-param name="string" select="$substring"/>
-              <xsl:with-param name="sep"    select="' '"/>
+              <xsl:with-param name="sep" select="' '"/>
             </xsl:call-template>
           </xsl:variable>
-          <xsl:value-of select="substring($substring, 1,
-    string-length($substring) - string-length($after-last-space) - 1)"/>
+          <xsl:value-of select="substring($substring, 1,     string-length($substring) - string-length($after-last-space) - 1)"/>
         </xsl:variable>
         <xsl:call-template name="rtrim-nonletter">
           <xsl:with-param name="string" select="$before-last-space"/>
@@ -1796,16 +1473,15 @@ dégrossi le travail, mais du reste à faire  -->
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-
-
+  <!-- Return the last token of a string separated by a nonempty delimiter. -->
   <xsl:template name="last-token">
     <xsl:param name="string"/>
     <xsl:param name="sep"/>
     <xsl:choose>
-      <xsl:when test="contains($string, $sep)">
+      <xsl:when test="$sep != '' and contains($string, $sep)">
         <xsl:call-template name="last-token">
           <xsl:with-param name="string" select="substring-after($string, $sep)"/>
-          <xsl:with-param name="sep"    select="$sep"/>
+          <xsl:with-param name="sep" select="$sep"/>
         </xsl:call-template>
       </xsl:when>
       <xsl:otherwise>
@@ -1813,8 +1489,7 @@ dégrossi le travail, mais du reste à faire  -->
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  
-
+  <!-- Remove trailing spaces and selected punctuation from a string. -->
   <xsl:template name="rtrim-nonletter">
     <xsl:param name="string"/>
     <xsl:variable name="last" select="substring($string, string-length($string), 1)"/>
@@ -1831,9 +1506,9 @@ dégrossi le travail, mais du reste à faire  -->
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  
-  <!-- Get a short byline from different contexts -->
+  <!-- Default byline rule: omit unsupported elements. -->
   <xsl:template match="*" mode="byline"/>
+  <!-- Extract the byline from the analytic or monographic bibliography component. -->
   <xsl:template match="tei:biblStruct" mode="byline">
     <xsl:choose>
       <xsl:when test="tei:analytic[tei:author|tei:editor]">
@@ -1844,7 +1519,7 @@ dégrossi le travail, mais du reste à faire  -->
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  
+  <!-- Format a short byline: one author, two authors, or first author plus et al. -->
   <xsl:template match="tei:titleStmt | tei:analytic | tei:monogr" mode="byline">
     <xsl:variable name="names" select="tei:author|tei:principal"/>
     <xsl:choose>
@@ -1863,12 +1538,12 @@ dégrossi le travail, mais du reste à faire  -->
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  
+  <!-- Return the normalized surname or name of a contributor. -->
   <xsl:template match="tei:author|tei:editor" mode="byline">
     <xsl:variable name="name">
       <xsl:choose>
         <xsl:when test="tei:surname">
-            <xsl:apply-templates select="tei:surname"/>
+          <xsl:apply-templates select="tei:surname"/>
         </xsl:when>
         <xsl:otherwise>
           <xsl:apply-templates/>
@@ -1877,5 +1552,4 @@ dégrossi le travail, mais du reste à faire  -->
     </xsl:variable>
     <xsl:value-of select="normalize-space($name)"/>
   </xsl:template>
-  
 </xsl:transform>
