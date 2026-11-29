@@ -1073,20 +1073,41 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
        Numbers, dates, words, names and analytical annotations.
        ======================================================== -->
 
-  <!-- Semantic inline contract for HTML and MarkupTokenizer:
-       data/@value = normalized lexical value, data content = displayed surface.
-       The first token of @class is the exact TEI element local name, including
-       case (num, date, docDate, persName, orgName, w, measure, choice, etc.).
-       Further classes convey explicit source type and rendering, not inferred UPOS.
-       Names/terms use @key; words use @lemma or @norm; quantities use @quantity
-       and @unit. An abbr/expan choice uses the abbreviation as its value.
-       Ordinary ordinals normalize to Arabic numeral + e; Roman ordinal dates
-       retain Roman numeral + e. A Roman date does not imply a century.
-       Only explicit @type='century' supplies the century class.
-       Preserve surface spelling and markup. Title mode emits no data annotation.
-       One data element is one atomic lexical token; the outer value takes
-       precedence over nested values. Do not wrap excluded content or notes.
-       data-noindex excludes a subtree independently of lexical normalization. -->
+  <!-- Normalized inline values: TEI to HTML
+
+       <date>XVIIe</date>
+         <data class="date" value="XVIIe">XVII<sup>e</sup></data>
+       <date type="century">XVIIe</date>
+         <data class="date century" value="XVIIe">XVII<sup>e</sup></data>
+       <date type="dynasty">XVIIe</date>
+         <data class="date dynasty" value="XVIIe">XVII<sup>e</sup></data>
+       <date when="1874-05-12">12 mai 1874</date>
+         <data class="date" value="1874-05-12">12 mai 1874</data>
+       <date from="1914" to="1918">1914–1918</date>
+         <data class="date" value="1914/1918">1914–1918</data>
+       <num>XVIIe</num>
+         <data class="num" value="17e">XVII<sup>e</sup></data>
+       <num type="ordinal">3e</num>
+         <data class="num ordinal" value="3e">3<sup>e</sup></data>
+       <num value="42">quarante-deux</num>
+         <data class="num" value="42">quarante-deux</data>
+       <persName key="Jean-Jacques Rousseau">J.-J. Rousseau</persName>
+         <data class="persName" value="Jean-Jacques Rousseau">J.-J. Rousseau</data>
+       <orgName key="BIE">Bureau international d’éducation</orgName>
+         <data class="orgName" value="BIE">Bureau international d’éducation</data>
+       <w lemma="aller">vais</w>
+         <data class="w" value="aller">vais</data>
+       <measure quantity="12" unit="kg">douze kilogrammes</measure>
+         <data class="measure" value="12 kg">douze kilogrammes</data>
+       <choice><abbr>BIE</abbr><expan>Bureau international d’éducation</expan></choice>
+         <data class="choice" value="BIE">Bureau international d’éducation</data>
+
+       Contract: one data element with a nonempty value = one lexical token.
+       First class identifies the source TEI element; subsequent classes qualify it.
+       Keep the displayed spelling and markup, including markup events in analysis.
+       A Roman ordinal date does not imply a century. The outer annotation wins
+       over nested values. Do not combine notes or excluded subtrees into a token.
+       Titles are independent of lexical annotation. -->
   <xsl:template name="semantic-data">
     <xsl:param name="value"/>
     <xsl:param name="class"/>
