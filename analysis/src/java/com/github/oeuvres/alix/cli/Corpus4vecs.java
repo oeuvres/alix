@@ -55,7 +55,9 @@ public final class Corpus4vecs
             analyzer.addBrevidots(config.files(BREVIDOTS));
             analyzer.addUcwords(config.files(UCWORDS));
             report.info(config.toString());
-            try (BufferedWriter out = Files.newBufferedWriter(Path.of(args[1]), StandardCharsets.UTF_8)) {
+            
+            Path outPath = Path.of(args[1] + field + ".txt");
+            try (BufferedWriter out = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8)) {
                 for (Path tei : config.teiFiles) {
                     report.info(tei.toString());
                     if (debug) {
