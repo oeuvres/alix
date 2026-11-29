@@ -101,8 +101,31 @@ public class AgeFilterTest
     }
 
     /**
-     * Tests that the one-argument constructor rounds ages, while the
-     * explicit false argument preserves exact precision.
+     * Tests contextual age recognition, exact durations, ordinary idioms and
+     * the loss of contextual evidence across structural boundaries.
+     * @throws IOException on stream error
+     */
+    @Test
+    public void context() throws IOException
+    {
+        quantity("enfant de sept ans", "7ans", NOUNage, "");
+        quantity("âgée de trois mois", "3mois", NOUNage, "");
+        quantity("à 7 ans", "7ans", NOUNage, "");
+        quantity("enfants de sept à huit ans", "7-8ans", NOUNage, "");
+        quantity("7 ; 3", "7ans", NOUNage, "");
+        quantity("pendant deux mois", "2mois", NOUNqty, "#durée");
+        quantity("après sept jours", "7jours", NOUNqty, "#durée");
+        quantity("après un jour", "1jours", NOUNqty, "#durée");
+        quantity("au bout de un jour", "1jours", NOUNqty, "#durée");
+        quantity("7 ans 2 mois", "7ans2mois", NOUNqty, "#durée");
+        quantity("enfant de. Sept ans", "7ans", NOUNqty, "#durée");
+        terms(true, "sous un jour particulier", "sous", "un", "jour", "particulier");
+        terms(true, "blanc un jour et noir", "blanc", "un", "jour", "et", "noir");
+        terms(true, "un jour", "un", "jour");
+    }
+
+    /**
+     * Tests that durations retain exact precision regardless of age discretization.
      * @throws IOException on stream error
      */
     @Test
@@ -111,17 +134,17 @@ public class AgeFilterTest
         final Token number = new Token("18", "18", NUMcard.ordinal(), 0, 2, 1, 1);
         final Token unit = new Token("mois", "", TOKEN.ordinal(), 3, 7, 1, 1);
         try (AgeFilter f = new AgeFilter(new Fixture(number, unit))) {
-            assertEquals(List.of(new Token("18mois", "", NOUNage.ordinal(), 0, 7, 1, 1)), read(f));
+            assertEquals(List.of(new Token("18mois", "#durée", NOUNqty.ordinal(), 0, 7, 1, 1)), read(f));
         }
         final Token years = new Token("7", "7", NUMcard.ordinal(), 0, 1, 1, 1);
         final Token yearUnit = new Token("ans", "", TOKEN.ordinal(), 2, 5, 1, 1);
         final Token months = new Token("2", "2", NUMcard.ordinal(), 6, 7, 1, 1);
         final Token monthUnit = new Token("mois", "", TOKEN.ordinal(), 8, 12, 1, 1);
         try (AgeFilter f = new AgeFilter(new Fixture(years, yearUnit, months, monthUnit))) {
-            assertEquals(List.of(new Token("7ans", "", NOUNage.ordinal(), 0, 12, 1, 1)), read(f));
+            assertEquals(List.of(new Token("7ans2mois", "#durée", NOUNqty.ordinal(), 0, 12, 1, 1)), read(f));
         }
         try (AgeFilter f = new AgeFilter(new Fixture(years, yearUnit, months, monthUnit), false)) {
-            assertEquals(List.of(new Token("7ans2mois", "", NOUNage.ordinal(), 0, 12, 1, 1)), read(f));
+            assertEquals(List.of(new Token("7ans2mois", "#durée", NOUNqty.ordinal(), 0, 12, 1, 1)), read(f));
         }
     }
 
@@ -135,7 +158,8 @@ public class AgeFilterTest
         terms(true, "0 ; 0 (9)", "1semaines");
         terms(true, "0 ; 3 (13)", "3½mois");
         terms(true, "0 ; 7 (13)", "7mois");
-        terms(true, "1,5 ans", "18mois");
+        terms(true, "1,5 ans", "1.5ans");
+        terms(true, "enfant de 1,5 ans", "enfant", "de", "18mois");
         terms(true, "1 ; 4", "15mois");
         terms(true, "2 ; 6", "2½ans");
         terms(true, "4 ; 8", "5ans");
@@ -185,8 +209,8 @@ public class AgeFilterTest
         final Token ans = new Token("ans", "", TOKEN.ordinal(), 5, 8, 1, 1);
         final Token noun = new Token("enfant", "", TOKEN.ordinal(), 9, 15, 1, 1);
         try (AgeFilter f = new AgeFilter(new Fixture(neuf, ans, noun))) {
-            assertEquals(List.of(new Token("9ans", "", NOUNage.ordinal(), 0, 8, 1, 1), noun), read(f));
-            assertEquals(List.of(new Token("9ans", "", NOUNage.ordinal(), 0, 8, 1, 1), noun), read(f));
+            assertEquals(List.of(new Token("9ans", "#durée", NOUNqty.ordinal(), 0, 8, 1, 1), noun), read(f));
+            assertEquals(List.of(new Token("9ans", "#durée", NOUNqty.ordinal(), 0, 8, 1, 1), noun), read(f));
         }
         final Token gap = new Token("ans", "", TOKEN.ordinal(), 5, 8, 2, 1);
         try (AgeFilter f = new AgeFilter(new Fixture(neuf, gap))) {
@@ -214,7 +238,7 @@ public class AgeFilterTest
         }
         final Token sept = new Token("sept", "7", NUMcard.ordinal(), 0, 4, 1, 1);
         try (AgeFilter f = new AgeFilter(new Fixture(sept, ans))) {
-            assertEquals(List.of(new Token("7ans", "", NOUNage.ordinal(), 0, 8, 1, 1)), read(f));
+            assertEquals(List.of(new Token("7ans", "#durée", NOUNqty.ordinal(), 0, 8, 1, 1)), read(f));
         }
     }
 
@@ -225,11 +249,11 @@ public class AgeFilterTest
     @Test
     public void ordinals() throws IOException
     {
-        terms(false, "troisième mois", "3emois");
-        terms(true, "première année", "1erannée");
-        terms(false, "seconde semaine", "2esemaine");
-        assertEquals(List.of(new Token("3emois", "", NOUNage.ordinal(), 0, 14, 1, 1)),
-            analyze("troisième mois", false));
+        terms(false, "troisième mois", "troisième", "mois");
+        terms(true, "première année", "première", "année");
+        terms(false, "seconde semaine", "seconde", "semaine");
+        assertEquals(List.of(new Token("troisième", "3e", ADJord.ordinal(), 0, 9, 1, 1),
+            new Token("mois", "", TOKEN.ordinal(), 10, 14, 1, 1)), analyze("troisième mois", false));
         assertEquals(List.of(new Token("troisième", "3e", ADJord.ordinal(), 0, 9, 1, 1)),
             analyze("troisième", false));
     }
@@ -284,6 +308,25 @@ public class AgeFilterTest
                 NUMBERS), discretize)) {
             return read(stream);
         }
+    }
+
+    /**
+     * Checks the only aggregated temporal quantity in a short sentence.
+     * @param text source sentence
+     * @param term expected canonical term
+     * @param pos expected grammatical class
+     * @param lemma expected dimension or empty age lemma
+     * @throws IOException on stream error
+     */
+    private static void quantity(final String text, final String term, final Upos pos,
+        final String lemma) throws IOException
+    {
+        final List<Token> tokens = analyze(text, true).stream()
+            .filter(t -> t.pos == NOUNage.ordinal() || t.pos == NOUNqty.ordinal()).toList();
+        assertEquals(1, tokens.size(), text);
+        assertEquals(term, tokens.get(0).term, text);
+        assertEquals(pos.ordinal(), tokens.get(0).pos, text);
+        assertEquals(lemma, tokens.get(0).lemma, text);
     }
 
     /**

@@ -57,9 +57,10 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
  *
  * <p>Lexical exclusion sets are consulted on the resolved lemma, when present,
  * or on the surface term otherwise. Output uses the same canonical form by
- * default. Fields beginning with {@code word2vec} replace NUM-family tokens
- * with {@code #}; other fields retain numerical values. Ordinals and aggregated
- * ages are not NUM-family tokens and retain their canonical values.</p>
+ * default. Fields beginning with {@code word2vec} project confirmed numerical
+ * expressions to a small vocabulary of semantic markers. Spelled-out cardinals
+ * and numerical notation remain distinct. Probable calendar years are recognized
+ * only at projection time. Other fields retain their existing canonical values.</p>
  *
  * <p>All grammatical interpretation belongs to upstream filters. This filter
  * does not assign POS or recognize language-specific forms.</p>
@@ -88,8 +89,12 @@ public class CleanupFilter extends TokenFilter
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
     /** Whether the field is a Word2Vec training field. */
     private final boolean word2vec;
-    /** Cardinal-number marker for Word2Vec training. */
-    protected static final String NUMBER_MARKER = "#";
+    /** Generic numerical notation marker for Word2Vec training. */
+    protected static final String NUMBER_MARKER = "[chiffre]";
+    /** Inclusive lower bound of the calendar-year projection heuristic. */
+    private static final int YEAR_MIN = 1800;
+    /** Inclusive upper bound of the calendar-year projection heuristic. */
+    private static final int YEAR_MAX = 2099;
 
     /**
      * Creates a field-aware cleanup filter.
@@ -178,7 +183,8 @@ public class CleanupFilter extends TokenFilter
     protected boolean accept(final Upos pos)
     {
         final Upos base = pos.base();
-        return base != Upos.PUNCT && base != Upos.SYM && !contains(rejected);
+        return (!word2vec || pos != Upos.NUMref)
+            && base != Upos.PUNCT && base != Upos.SYM && !contains(rejected);
     }
 
     /**
@@ -235,15 +241,110 @@ public class CleanupFilter extends TokenFilter
     }
 
     /**
+     * Recognizes a probable calendar year from four literal ASCII digits.
+     * Measurements and references have already been classified upstream.
+     * @param term original numerical form
+     * @return true for a value in the configured historical interval
+     */
+    private static boolean probableYear(final CharSequence term)
+    {
+        if (term.length() != 4) return false;
+        int year = 0;
+        for (int i = 0; i < 4; i++) {
+            final char c = term.charAt(i);
+            if (c < '0' || c > '9') return false;
+            year = year * 10 + c - '0';
+        }
+        return year >= YEAR_MIN && year <= YEAR_MAX;
+    }
+
+    /**
+     * Distinguishes cardinal words from digit, fraction and Roman notation.
+     * A mixed expression such as 2 millions belongs to numerical notation.
+     * @param term original form retained by NumberFilter
+     * @param lemma canonical numerical value
+     * @return true if the expression is written in words
+     */
+    private static boolean spelledNumber(final CharSequence term, final CharSequence lemma)
+    {
+        boolean letter = false;
+        boolean roman = true;
+        int romanValue = 0;
+        int previous = 0;
+        for (int i = 0; i < term.length();) {
+            final int cp = Character.codePointAt(term, i);
+            i += Character.charCount(cp);
+            final int type = Character.getType(cp);
+            if (Character.isDigit(cp) || type == Character.LETTER_NUMBER
+                    || type == Character.OTHER_NUMBER) return false;
+            if (Character.isLetter(cp)) {
+                letter = true;
+                if (roman) {
+                    final int value = switch (cp) {
+                        case 'I' -> 1;
+                        case 'V' -> 5;
+                        case 'X' -> 10;
+                        case 'L' -> 50;
+                        case 'C' -> 100;
+                        case 'D' -> 500;
+                        case 'M' -> 1000;
+                        default -> 0;
+                    };
+                    if (value == 0) roman = false;
+                    else {
+                        romanValue += value > previous ? value - 2 * previous : value;
+                        previous = value;
+                    }
+                }
+            }
+        }
+        // A lexical match takes priority over Roman parsing in NumberFilter:
+        // DIX, for instance, has numerical lemma 10, not 509.
+        return letter && (!roman || !Integer.toString(romanValue).contentEquals(lemma));
+    }
+
+    /**
+     * Projects recognized quantities to the selected training dimensions.
+     * Unknown and deliberately disabled dimensions become numerical notation.
+     * @return training marker
+     */
+    private String quantityMarker()
+    {
+        return switch (lemmaAtt.value()) {
+            case "#proportion" -> "[%]";
+            case "#distance" -> "[distance]";
+            case "#durée" -> "[durée]";
+            case "#masse" -> "[masse]";
+            case "#prix" -> "[prix]";
+            case "#surface" -> "[surface]";
+            case "#vitesse" -> "[vitesse]";
+            case "#volume" -> "[volume]";
+            default -> NUMBER_MARKER;
+        };
+    }
+
+    /**
      * Projects the field-specific output without altering POS or lemma.
      * @param pos upstream grammatical annotation
      */
     private void rewriteTerm(final Upos pos)
     {
-        if (word2vec && pos.base() == Upos.NUM) {
-            termAtt.setEmpty().append(NUMBER_MARKER);
+        if (word2vec) {
+            final String marker;
+            if (pos == Upos.NOUNage) marker = "[âge]";
+            else if (pos == Upos.NOUNqty) marker = quantityMarker();
+            else if (pos.base() == Upos.NUM) {
+                if (probableYear(termAtt)) marker = "[année]";
+                else if (pos == Upos.NUMcard && spelledNumber(termAtt, lemmaAtt)) marker = "[nombre]";
+                else marker = NUMBER_MARKER;
+            }
+            else marker = null;
+            if (marker != null) {
+                termAtt.setEmpty().append(marker);
+                return;
+            }
         }
-        else if (lemmaAtt.length() != 0 && (!word2vec || useLemma(pos.ordinal()))) {
+        if (lemmaAtt.length() != 0 && (!word2vec || useLemma(pos.ordinal()))) {
             termAtt.copyBuffer(lemmaAtt.buffer(), 0, lemmaAtt.length());
         }
     }

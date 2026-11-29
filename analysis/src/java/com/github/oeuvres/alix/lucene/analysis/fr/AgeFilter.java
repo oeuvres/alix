@@ -20,7 +20,6 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
  * <p>Grammar (brackets indicate optional components):</p>
  * <pre>
  * NUMBER   = non-negative cardinal, normalized by NumberFilter
- * ORDINAL  = normalized ordinal
  * UNIT     = an(s) | année(s) | mois | semaine(s) | jour(s)
  * SIMPLE   = NUMBER UNIT [et demi(e)]
  * COMPOUND = SIMPLE [[et] SIMPLE] (descending units)
@@ -29,30 +28,29 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
  * RANGE    = (NUMBER | AGE) (à | - | –) AGE
  *          | de (NUMBER | AGE) à AGE
  *          | entre (NUMBER | AGE) et AGE
- * PERIOD   = ORDINAL UNIT
  * </pre>
  * <p>YEAR, MONTH and DAY in PIAGET are surface decimal integers, respectively
  * 0–18, 0–11 and 0–31. These bounds cannot disambiguate all numerical lists.
- * Ordinary quantities in time units may also denote durations; this filter is
- * intended for corpora where treating them as ages is useful. All recognized
- * expressions receive NOUNage, including ordinal age periods, which retain
- * their ordinal spelling and are never rounded.</p>
+ * Ordinary temporal quantities receive NOUNqty and the duration lemma
+ * unless conventional age notation or a local age cue establishes NOUNage.
+ * Ordinal periods remain ordinary lexical tokens. An isolated spelled-out
+ * "un jour" requires an explicit temporal cue.</p>
  * <p>Run after NumberFilter and before contextual POS tagging. Numbers are
  * read preferentially from the lemma, otherwise from the term.
  * Ambiguous numerical lemma candidates supplied by NumberFilter are confirmed
- * only when a complete age or period matches. No ordinary token is changed.
+ * only when a complete temporal quantity matches. No ordinary token is changed.
  * Matches do not cross structural boundaries or position gaps; punctuation
  * explicitly present in the grammar is allowed. Only the longest accepted
  * expression at the current position is emitted, with the first position
- * increment, the full source offsets, position length one and an empty lemma.</p>
+ * increment, the full source offsets, position length one and either an empty age lemma or the duration dimension.</p>
  * <p>The default analytical mode rounds to weeks below one month, half months
  * below six months, months below twelve months, quarters below two years,
  * half years below four years and years thereafter. Conversion between days
  * and months uses the mean Gregorian month (365.25 / 12 days). Nonzero ages
  * below one month receive at least one week. Ranges round
  * their endpoints independently and collapse when the rounded endpoints
- * coincide. Exact output is available explicitly. No rounding is applied to
- * ordinal periods. Cardinal unit suffixes are invariant plural forms.</p>
+ * coincide. Durations are always exact. Cardinal unit suffixes are invariant
+ * plural forms.</p>
  */
 public final class AgeFilter extends CompoundFilterBase
 {
@@ -64,40 +62,44 @@ public final class AgeFilter extends CompoundFilterBase
     /** Age units in descending size. */
     private enum Unit
     {
-        YEAR("ans", "année", 12), MONTH("mois", "mois", 1),
-        WEEK("semaines", "semaine", 7 / MONTH_DAYS), DAY("jours", "jour", 1 / MONTH_DAYS);
+        YEAR("ans", 12), MONTH("mois", 1),
+        WEEK("semaines", 7 / MONTH_DAYS), DAY("jours", 1 / MONTH_DAYS);
 
         final String suffix;
-        final String period;
         final double months;
 
         /**
          * Creates a unit and its conversion factor.
          * @param suffix canonical cardinal suffix
-         * @param period canonical ordinal suffix
          * @param months unit duration in mean months
          */
-        Unit(final String suffix, final String period, final double months)
+        Unit(final String suffix, final double months)
         {
             this.suffix = suffix;
-            this.period = period;
             this.months = months;
         }
     }
 
     /** Parsed endpoint; a null unit denotes a number awaiting a shared unit. */
     private record Age(int end, String text, String number, Unit unit, double months,
-                       boolean simple, boolean ordinal) {}
+                       boolean simple, boolean notation) {}
 
     /** A complete replacement, with an exclusive end index. */
-    private record Match(int end, String text) {}
+    private record Match(int end, String text, boolean chronological) {}
+
+    /** Local lexical evidence, recorded only for already emitted tokens. */
+    private enum Cue { OTHER, AGE, DE, A, DURATION, BOUT }
+
+    private Cue previous = Cue.OTHER;
+    private Cue beforePrevious = Cue.OTHER;
+    private final PositionIncrementAttribute incAtt = addAttribute(PositionIncrementAttribute.class);
 
     private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final boolean discretize;
 
     /**
-     * Creates a filter using analytical age discretization.
+     * Creates a filter using analytical discretization of recognized ages.
      * @param input upstream numeric token stream
      */
     public AgeFilter(final TokenStream input)
@@ -117,6 +119,17 @@ public final class AgeFilter extends CompoundFilterBase
     }
 
     /**
+     * Clears the contextual evidence when the stream is reused.
+     * @throws IOException if the input cannot reset
+     */
+    @Override
+    public void reset() throws IOException
+    {
+        super.reset();
+        previous = beforePrevious = Cue.OTHER;
+    }
+
+    /**
      * Allows age notation punctuation but not structural events or gaps.
      * @param token buffered token
      * @return true if the token may extend an age expression
@@ -130,7 +143,7 @@ public final class AgeFilter extends CompoundFilterBase
     }
 
     /**
-     * Recognizes and emits an age at the buffered head.
+     * Recognizes and emits an age or duration at the buffered head.
      * @return true if an age is emitted
      * @throws IOException if lookahead fails
      */
@@ -143,7 +156,14 @@ public final class AgeFilter extends CompoundFilterBase
         merge(match.end, false);
         termAtt.setEmpty().append(match.text);
         lemmaAtt.setEmpty();
-        posAtt.setPos(NOUNage.ordinal());
+        if (match.chronological) {
+            posAtt.setPos(NOUNage.ordinal());
+        }
+        else {
+            posAtt.setPos(NOUNqty.ordinal());
+            lemmaAtt.append("#durée");
+        }
+        previous = beforePrevious = Cue.OTHER;
         lenAtt.setPositionLength(1);
         return true;
     }
@@ -159,6 +179,80 @@ public final class AgeFilter extends CompoundFilterBase
         return token.getAttribute(PositionLengthAttribute.class).getPositionLength() == 1
             && token.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 0
             && mayStart(token.getAttribute(CharTermAttribute.class), token.getAttribute(LemmaAttribute.class));
+    }
+
+    /**
+     * Records local context only after an unmatched token has been emitted.
+     * @param attempted whether a match was attempted
+     */
+    @Override
+    protected void unmatched(final boolean attempted)
+    {
+        final var pos = get(posAtt.getPos());
+        if (incAtt.getPositionIncrement() != 1 || pos == null || pos == XML
+                || pos.base() == PUNCT || pos.base() == SYM || termAtt.length() == 0) {
+            previous = beforePrevious = Cue.OTHER;
+            return;
+        }
+        beforePrevious = previous;
+        previous = cue(termAtt);
+    }
+
+    /**
+     * Recognizes a small set of explicit temporal cues without copying tokens.
+     * @param term original lexical form
+     * @return cue or OTHER
+     */
+    private static Cue cue(final CharSequence term)
+    {
+        if (term.length() == 0) return Cue.OTHER;
+        return switch (Character.toLowerCase(term.charAt(0))) {
+            case 'à' -> eq(term, "à") ? Cue.A : Cue.OTHER;
+            case 'â' -> eq(term, "âge") || eq(term, "âgé") || eq(term, "âgée")
+                || eq(term, "âgés") || eq(term, "âgées") ? Cue.AGE : Cue.OTHER;
+            case 'a' -> eq(term, "après") || eq(term, "avant") ? Cue.DURATION
+                : eq(term, "adulte") || eq(term, "adultes") ? Cue.AGE : Cue.OTHER;
+            case 'b' -> eq(term, "bébé") || eq(term, "bébés") ? Cue.AGE
+                : eq(term, "bout") ? Cue.BOUT : Cue.OTHER;
+            case 'd' -> eq(term, "de") ? Cue.DE
+                : eq(term, "depuis") || eq(term, "durant") || eq(term, "dans") ? Cue.DURATION : Cue.OTHER;
+            case 'e' -> eq(term, "enfant") || eq(term, "enfants") ? Cue.AGE
+                : eq(term, "en") ? Cue.DURATION : Cue.OTHER;
+            case 'f' -> eq(term, "fille") || eq(term, "filles") ? Cue.AGE : Cue.OTHER;
+            case 'g' -> eq(term, "garçon") || eq(term, "garçons") ? Cue.AGE : Cue.OTHER;
+            case 'n' -> eq(term, "nourrisson") || eq(term, "nourrissons") ? Cue.AGE : Cue.OTHER;
+            case 'p' -> eq(term, "pendant") || eq(term, "pour") ? Cue.DURATION : Cue.OTHER;
+            case 's' -> eq(term, "sujet") || eq(term, "sujets") ? Cue.AGE : Cue.OTHER;
+            default -> Cue.OTHER;
+        };
+    }
+
+    /**
+     * Tests explicit age evidence for a span starting at the current head.
+     * The isolated preposition à is accepted only with years or months.
+     * @param start index of the first endpoint (after a possible range prefix)
+     * @param a first endpoint with a resolved unit
+     * @return true for age notation or local age context
+     * @throws IOException if lookahead fails
+     */
+    private boolean chronological(final int start, final Age a) throws IOException
+    {
+        if (a.notation) return true;
+        if (at(0).getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 1) return false;
+        if (previous == Cue.DE && beforePrevious == Cue.AGE) return true;
+        if (start != 0 && is(0, "de") && previous == Cue.AGE) return true;
+        return start == 0 && previous == Cue.A && (a.unit == Unit.YEAR || a.unit == Unit.MONTH);
+    }
+
+    /**
+     * Tests a preceding duration cue for an otherwise ambiguous single day.
+     * @return true if local context supports a temporal quantity
+     * @throws IOException if lookahead fails
+     */
+    private boolean durationContext() throws IOException
+    {
+        return at(0).getAttribute(PositionIncrementAttribute.class).getPositionIncrement() == 1
+            && (previous == Cue.DURATION || (previous == Cue.DE && beforePrevious == Cue.BOUT));
     }
 
     /**
@@ -313,41 +407,7 @@ public final class AgeFilter extends CompoundFilterBase
     }
 
     /**
-     * Recognizes a canonical ordinal, including a numerical lemma candidate.
-     * @param index lookahead index
-     * @return normalized ordinal or null
-     * @throws IOException on stream error
-     */
-    private String ordinal(final int index) throws IOException
-    {
-        final AttributeSource token = at(index);
-        if (token == null) return null;
-        final LemmaAttribute lemma = token.getAttribute(LemmaAttribute.class);
-        final CharTermAttribute term = token.getAttribute(CharTermAttribute.class);
-        final String l = ordinalForm(lemma);
-        if (l != null) return l;
-        return ordinalForm(term);
-    }
-
-    /**
-     * Validates the canonical suffixes e and er.
-     * @param text candidate ordinal
-     * @return canonical ordinal or null
-     */
-    private static String ordinalForm(final CharSequence text)
-    {
-        if (!digitStart(text) || text.length() < 2) return null;
-        int end = text.length() - 1;
-        if (text.charAt(end) == 'r' && end > 0) end--;
-        if (text.charAt(end) != 'e' || end == 0) return null;
-        for (int i = 0; i < end; i++) {
-            if (text.charAt(i) < '0' || text.charAt(i) > '9') return null;
-        }
-        return text.toString();
-    }
-
-    /**
-     * Recognizes an ordinal period, a Piaget endpoint, or an ordinary age/number.
+     * Recognizes an age-notation endpoint or an ordinary temporal quantity/number.
      * @param start start index
      * @param compoundAnd whether et may join components
      * @return endpoint or null
@@ -357,11 +417,6 @@ public final class AgeFilter extends CompoundFilterBase
     {
         final Age piaget = piaget(start);
         if (piaget != null) return piaget;
-        final String ord = ordinal(start);
-        if (ord != null) {
-            final Unit u = unit(start + 1);
-            return u == null ? null : new Age(start + 2, ord + u.period, ord, u, 0, true, true);
-        }
         final String n = number(start);
         if (n == null) return null;
         final Unit u = unit(start + 1);
@@ -422,7 +477,7 @@ public final class AgeFilter extends CompoundFilterBase
         }
         if (unit(end) == Unit.YEAR) end++;
         final String text = y + "ans" + m + "mois" + (d < 0 ? "" : d + "jours");
-        return new Age(end, text, null, Unit.YEAR, y * 12 + m + Math.max(0, d) / MONTH_DAYS, false, false);
+        return new Age(end, text, null, Unit.YEAR, y * 12 + m + Math.max(0, d) / MONTH_DAYS, false, true);
     }
 
     /**
@@ -452,31 +507,35 @@ public final class AgeFilter extends CompoundFilterBase
         final int start = between || from ? 1 : 0;
         final Age a = age(start, !between);
         if (a == null) return null;
-        if (a.ordinal) return start == 0 ? new Match(a.end, a.text) : null;
         if (connector(a.end, between, from)) {
             final Age b = age(a.end + 1, true);
-            if (b != null && !b.ordinal && b.unit != null) {
+            if (b != null && b.unit != null) {
                 final Age left = a.unit == null
                     ? new Age(a.end, a.number + b.unit.suffix, a.number, b.unit,
                         a.months * b.unit.months, true, false) : a;
-                return new Match(b.end, range(left, b));
+                final boolean age = b.notation || chronological(start, left);
+                return new Match(b.end, range(left, b, age && discretize), age);
             }
         }
         if (start != 0 || a.unit == null) return null;
-        return new Match(a.end, format(a));
+        final boolean age = chronological(start, a);
+        if (!age && a.simple && a.unit == Unit.DAY && "1".equals(a.number)
+                && is(start, "un") && !durationContext()) return null;
+        return new Match(a.end, format(a, age && discretize), age);
     }
 
     /**
      * Formats a range without changing the order of its endpoints.
      * @param a first endpoint
      * @param b second endpoint
+     * @param round whether developmental rounding applies
      * @return canonical interval
      */
-    private String range(final Age a, final Age b)
+    private String range(final Age a, final Age b, final boolean round)
     {
-        if (discretize) {
-            final String left = format(a);
-            final String right = format(b);
+        if (round) {
+            final String left = format(a, true);
+            final String right = format(b, true);
             if (left.equals(right)) return left;
             for (Unit u : Unit.values()) {
                 if (left.endsWith(u.suffix) && right.endsWith(u.suffix)) {
@@ -492,11 +551,12 @@ public final class AgeFilter extends CompoundFilterBase
     /**
      * Selects exact or rounded output, retaining exact values outside the rounding range.
      * @param a endpoint
+     * @param round whether developmental rounding applies
      * @return selected representation
      */
-    private String format(final Age a)
+    private String format(final Age a, final boolean round)
     {
-        if (!discretize || !Double.isFinite(a.months) || a.months >= Long.MAX_VALUE / 24.0) return a.text;
+        if (!round || !Double.isFinite(a.months) || a.months >= Long.MAX_VALUE / 24.0) return a.text;
         return rounded(a.months);
     }
 

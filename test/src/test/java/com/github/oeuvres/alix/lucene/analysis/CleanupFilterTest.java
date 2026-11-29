@@ -5,6 +5,7 @@ import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAt
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,6 +16,8 @@ import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.junit.jupiter.api.Test;
 
 import com.github.oeuvres.alix.common.Upos;
+import com.github.oeuvres.alix.lucene.analysis.fr.FrenchLexicons;
+import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
@@ -81,7 +84,68 @@ public class CleanupFilterTest
         }
         try (TokenStream stream = new CleanupFilter(new Fixture(number),
                 "word2vec-lemma", null, new CharArraySet(0, false))) {
-            assertEquals(List.of(new Token("#", "7", NUMcard)), read(stream).tokens());
+            assertEquals(List.of(new Token("[nombre]", "7", NUMcard)), read(stream).tokens());
+        }
+    }
+
+    /**
+     * Checks word/figure distinctions, chronological heuristics, quantity
+     * dimensions and the priority of authoritative upstream annotation.
+     * @throws IOException if a token stream fails
+     */
+    @Test
+    public void numericalProjection() throws IOException
+    {
+        final Token[] input = {
+            new Token("vingt-trois", "23", NUMcard),
+            new Token("23", "23", NUMcard),
+            new Token("2 millions", "2000000", NUMcard),
+            new Token("III", "3", NUMcard),
+            new Token("Ⅲ", "3", NUMcard),
+            new Token("½", "0.5", NUMcard),
+            new Token("1936", "1936", NUMcard),
+            new Token("1799", "1799", NUMcard),
+            new Token("2100", "2100", NUMcard),
+            new Token("1900 m.", "#distance", NOUNqty),
+            new Token("50%", "#proportion", NOUNqty),
+            new Token("5‰", "#proportion", NOUNqty),
+            new Token("30 tr/min", "#vitesse", NOUNqty),
+            new Token("100 Hz", "#fréquence", NOUNqty),
+            new Token("1°", "#angle", NOUNqty),
+            new Token("20°C", "#température", NOUNqty),
+            new Token("7ans", "", NOUNage),
+            new Token("2mois", "#durée", NOUNqty),
+            new Token("chapitre 1900", "{REF}", NUMref),
+            new Token("DIX", "10", NUMcard),
+            new Token("enfant", "", NOUN)
+        };
+        try (TokenStream stream = new CleanupFilter(new Fixture(input), "word2vec", null, null)) {
+            assertEquals(List.of("[nombre]", "[chiffre]", "[chiffre]", "[chiffre]", "[chiffre]",
+                "[chiffre]", "[année]", "[chiffre]", "[chiffre]", "[distance]", "[%]", "[%]",
+                "[vitesse]", "[chiffre]", "[chiffre]", "[chiffre]", "[âge]", "[durée]", "[nombre]", "enfant"),
+                read(stream).tokens().stream().map(Token::term).toList());
+        }
+        try (TokenStream stream = new CleanupFilter(new Fixture(input), "content", null, null)) {
+            assertEquals("1936", read(stream).tokens().get(6).term());
+        }
+    }
+
+    /**
+     * Checks that percent and per-mille symbols survive tokenization and are
+     * consumed by the quantity grammar before symbol removal in cleanup.
+     * @throws IOException if a token stream fails
+     */
+    @Test
+    public void percentages() throws IOException
+    {
+        final MarkupTokenizer tokenizer = new MarkupTokenizer();
+        tokenizer.setReader(new StringReader("50% 25 % 5‰ 30 tr/min 100 Hz"));
+        final FrenchLexicons lexicons = new FrenchLexicons(new Report.ReportConsole());
+        try (TokenStream stream = new CleanupFilter(new QuantityFilter(new NumberFilter(
+                new MarkupBoundaryFilter(tokenizer), lexicons.buildNumberLexicon()), lexicons.buildQuantities()),
+                "word2vec", null, null)) {
+            assertEquals(List.of("[%]", "[%]", "[%]", "[vitesse]", "[chiffre]"),
+                read(stream).tokens().stream().map(Token::term).toList());
         }
     }
 
@@ -131,20 +195,20 @@ public class CleanupFilterTest
                 new Token("12", "", NUM),
                 new Token("16ème", "16e", ADJord),
                 new Token("6ans", "", NOUNage),
-                new Token("25kg", "", NOUNqty),
+                new Token("25kg", "#masse", NOUNqty),
                 new Token("enfants", "enfant", NOUN),
                 new Token("prendre conscience", "", VERB),
                 new Token("κόσμος", "", NOUN)), "word2vec", skipped, null)) {
             assertEquals(List.of(
                 new Token("de", "de", ADP),
-                new Token("#", "1", NUMcard),
+                new Token("[nombre]", "1", NUMcard),
                 new Token("un", "", DET),
-                new Token("#", "9", NUMcard),
+                new Token("[nombre]", "9", NUMcard),
                 new Token("neuf", "", ADJ),
-                new Token("#", "", NUM),
+                new Token("[chiffre]", "", NUM),
                 new Token("16e", "16e", ADJord),
-                new Token("6ans", "", NOUNage),
-                new Token("25kg", "", NOUNqty),
+                new Token("[âge]", "", NOUNage),
+                new Token("[masse]", "#masse", NOUNqty),
                 new Token("enfant", "enfant", NOUN),
                 new Token("prendre conscience", "", VERB),
                 new Token("κόσμος", "", NOUN)), read(stream).tokens());
