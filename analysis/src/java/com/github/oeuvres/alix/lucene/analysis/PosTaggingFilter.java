@@ -50,9 +50,11 @@ import java.util.Locale;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 import org.apache.lucene.util.AttributeSource;
 
 import com.github.oeuvres.alix.common.Upos;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ProbAttribute;
 
@@ -79,6 +81,12 @@ public class PosTaggingFilter extends TokenFilter
     /** Current token term; registering it ensures that buffered states contain it. */
     @SuppressWarnings("unused")
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
+
+    /** Register lexical annotations before creating the state queue. */
+    @SuppressWarnings("unused")
+    private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
+    @SuppressWarnings("unused")
+    private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
 
     /** Current token POS, including authoritative upstream annotations. */
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
@@ -240,7 +248,10 @@ public class PosTaggingFilter extends TokenFilter
 
             final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
             if (term.length() == 0) continue;
-            String word = term.toString();
+            // The model must see a lexical value, not the preserved XML serialization.
+            final LemmaAttribute lemma = slot.getAttribute(LemmaAttribute.class);
+            String word = slot.getAttribute(KeywordAttribute.class).isKeyword() && lemma.length() != 0
+                ? lemma.value() : term.toString();
             if (base != PUNCT) {
                 if (sentenceStart && tag == TOKEN && !tagger.hasTag(word, PROPN.name())) {
                     final String lower = word.toLowerCase(Locale.ROOT);

@@ -35,6 +35,7 @@
 package com.github.oeuvres.alix.lucene.analysis;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 
 import org.apache.lucene.analysis.CharArraySet;
@@ -42,6 +43,7 @@ import org.apache.lucene.analysis.CharacterUtils;
 import org.apache.lucene.analysis.Tokenizer;
 import org.apache.lucene.analysis.CharacterUtils.CharacterBuffer;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionLengthAttribute;
@@ -49,7 +51,9 @@ import org.apache.lucene.util.AttributeSource;
 
 import static com.github.oeuvres.alix.common.Upos.*;
 
+import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.TokenStateQueue.OverflowPolicy;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.util.Char;
 import com.github.oeuvres.alix.util.Char.Prop;
@@ -91,6 +95,22 @@ import com.github.oeuvres.alix.util.Char.Prop;
  * {@code &amp;gt;}, {@code &amp;lt;}, and {@code &amp;quot;}) are decoded as character data.
  * The decoded character is then classified normally instead of being appended blindly to the
  * current term. For example, {@code B’&amp;gt;} produces {@code B'} rather than {@code B'>}.</p>
+ *
+ * <p>Explicit lexical annotations are atomic. Examples (term, lemma, POS):</p>
+ * <ul>
+ *   <li>{@code <data class="date" value="XVIIe">XVII<sup>e</sup></data>}: XVIIe, NUMdate.</li>
+ *   <li>{@code <data class="num ordinal" value="17e">XVII<sup>e</sup></data>}: 17e, ADJord.</li>
+ *   <li>{@code <data class="persName" value="Jean Piaget">J. Piaget</data>}: Jean Piaget, PROPNpers.</li>
+ *   <li>{@code <data class="orgName" value="BIE">Bureau international d’éducation</data>}: BIE, PROPNorg.</li>
+ *   <li>{@code <num value="42">quarante-deux</num>}: 42, NUMcard.</li>
+ * </ul>
+ * <p>The term is the complete, unchanged XML element, the lemma is the decoded
+ * nonblank value attribute, and the offsets cover the whole element. The keyword
+ * flag protects this editorial normalization. The first HTML class identifies
+ * the source TEI element; native TEI tags use their local name. Other tags or
+ * missing values retain ordinary tokenization. Exclusion zones must surround,
+ * not occur inside, an atomic element. An excluded root remains ordinary markup.
+ * Atomic input must be balanced XML (including self-closing empty children).</p>
  *
  * <p>Implementation: {@link #readToken()} is a dispatcher over the first significant character;
  * one small method per token kind reads the rest through the {@link #peek()}/{@link #skip()}
@@ -154,6 +174,8 @@ public class MarkupTokenizer extends Tokenizer
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
     private final OffsetAttribute offsetAtt = addAttribute(OffsetAttribute.class);
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
+    private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
+    private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
 
     private final CharacterBuffer buffer = CharacterUtils.newCharacterBuffer(IO_BUFFER_SIZE);
 
@@ -520,7 +542,7 @@ public class MarkupTokenizer extends Tokenizer
     private boolean isUnknownDotted()
     {
         final int length = termAtt.length();
-        return length > 1
+        return !keywordAtt.isKeyword() && length > 1
             && termAtt.charAt(length - 1) == '.'
             && Char.isLetter(termAtt.charAt(length - 2))
             && !isBrevidot(termAtt.buffer(), length);
@@ -858,6 +880,270 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
+     * Reads a tag, promoting explicitly normalized inline elements to lexical tokens.
+     * Ordinary markup, including excluded roots and empty elements, is unchanged.
+     * @return true when a token was produced
+     * @throws IOException if the input cannot be read or an atomic element is malformed
+     */
+    private boolean readTag() throws IOException
+    {
+        final int start = offset;
+        readMarkupTag();
+        final int end = termAtt.length();
+        if (posAtt.getPos() != XML.ordinal() || end < 3 || isSelfClosing(termAtt, 0, end)) return true;
+        final char first = termAtt.charAt(1);
+        if (first == '/' || first == '!' || first == '?') return true;
+        final int nameEnd = tagNameEnd(termAtt, 1, end);
+        final String qname = termAtt.subSequence(1, nameEnd).toString();
+        final String name = qname.substring(qname.lastIndexOf(':') + 1);
+        if (!isAtomicName(name)) return true;
+        final String rawValue = attributeValue(termAtt, nameEnd, end, "value");
+        if (rawValue == null || attributeValue(termAtt, nameEnd, end, "data-noindex") != null) return true;
+        final String value = decodeAttribute(rawValue);
+        if (value.isBlank()) return true;
+        final String classes = attributeValue(termAtt, nameEnd, end, "class");
+        final String[] words = classes == null ? new String[0] : classes.strip().split("\\s+");
+        final String semantic = name.equals("data") && words.length != 0 ? words[0] : name;
+        final boolean ordinal = "ordinal".equals(attributeValue(termAtt, nameEnd, end, "type"))
+            || Arrays.asList(words).contains("ordinal");
+        readAtomic(qname, start, value, atomicPos(semantic, value, ordinal));
+        return true;
+    }
+
+    /**
+     * Restricts native atomic elements to lexical annotations; generic HTML data
+     * is already an explicit lexical annotation in the Alix interchange format.
+     * A value on a form control or list item is not a lemma.
+     * @param name local element name
+     * @return true for an element eligible for atomic reading
+     */
+    private static boolean isAtomicName(final String name)
+    {
+        return switch (name) {
+            case "data", "date", "docDate", "origDate", "time", "num", "measure",
+                 "name", "persName", "forename", "surname", "addName", "genName", "author",
+                 "placeName", "geogName", "geogFeat", "country", "settlement", "origPlace",
+                 "orgName", "affiliation", "authority", "repository", "roleName",
+                 "w", "term", "rs", "foreign", "tech", "choice", "abbr", "expan" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Assigns only POS justified by the source annotation. Unknown grammatical
+     * categories remain TOKEN even when their lemma is authoritative.
+     * @param name native TEI name or first class of HTML data
+     * @param value normalized lexical value
+     * @param ordinal whether the source explicitly declares an ordinal
+     * @return initial grammatical category
+     */
+    private static Upos atomicPos(final String name, final String value, final boolean ordinal)
+    {
+        return switch (name) {
+            case "date", "docDate", "origDate", "time" -> NUMdate;
+            case "num" -> ordinal || isOrdinalValue(value) ? ADJord : NUMcard;
+            case "measure" -> NOUNqty;
+            case "persName", "forename", "surname", "addName", "genName" -> PROPNpers;
+            case "placeName", "geogName", "country", "settlement", "origPlace" -> PROPNplace;
+            case "orgName" -> PROPNorg;
+            case "name" -> PROPN;
+            default -> TOKEN;
+        };
+    }
+
+    /**
+     * Recognizes the canonical Arabic ordinal convention used by the XSLT.
+     * @param value normalized value
+     * @return true for digits followed by e, er or re
+     */
+    private static boolean isOrdinalValue(final String value)
+    {
+        int i = 0;
+        while (i < value.length() && value.charAt(i) >= '0' && value.charAt(i) <= '9') i++;
+        if (i == 0) return false;
+        return switch (value.substring(i)) {
+            case "e", "er", "re" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Reads a balanced inline subtree as one lexical token, including every
+     * original character of its tags, entities, comments and text. A nested
+     * exclusion marker cannot be hidden from the zone filter: reject it rather
+     * than silently indexing excluded text. The outer lexical value wins.
+     * @param qname qualified name of the opening tag
+     * @param start original source offset of the opening tag
+     * @param value decoded authoritative lemma
+     * @param pos initial UPOS
+     * @throws IOException on malformed atomic markup or input failure
+     */
+    private void readAtomic(final String qname, final int start, final String value, final Upos pos)
+        throws IOException
+    {
+        final ArrayDeque<String> elements = new ArrayDeque<>();
+        elements.push(qname);
+        while (!elements.isEmpty()) {
+            final int c = peek();
+            if (c < 0) throw new IOException("Unclosed atomic element " + qname + " at " + start);
+            if (c != '<') {
+                termAtt.append((char) c);
+                skip();
+                continue;
+            }
+            // CDATA contents may contain literal angle brackets.
+            if (rawStartsWith("<![CDATA[")) {
+                if (!appendThrough("]]>")) throw new IOException("Unclosed CDATA in " + qname);
+                continue;
+            }
+            final int from = termAtt.length();
+            readMarkupTag();
+            final int end = termAtt.length();
+            if (end <= from + 2 || termAtt.charAt(end - 1) != '>') {
+                throw new IOException("Malformed tag inside atomic element " + qname + " at " + start);
+            }
+            final char first = termAtt.charAt(from + 1);
+            if (first == '!' || first == '?') continue;
+            final boolean close = first == '/';
+            final int nameStart = from + (close ? 2 : 1);
+            final int nameEnd = tagNameEnd(termAtt, nameStart, end);
+            final String name = termAtt.subSequence(nameStart, nameEnd).toString();
+            if (close) {
+                if (!elements.pop().equals(name)) {
+                    throw new IOException("Unbalanced atomic element " + qname + " at " + start);
+                }
+            }
+            else {
+                if (attributeValue(termAtt, nameEnd, end, "data-noindex") != null) {
+                    throw new IOException("Exclusion zone inside atomic element " + qname + " at " + start);
+                }
+                if (!isSelfClosing(termAtt, from, end)) elements.push(name);
+            }
+        }
+        lemmaAtt.append(value);
+        keywordAtt.setKeyword(true);
+        posAtt.setPos(pos.ordinal());
+        offsetAtt.setOffset(correctOffset(start), correctOffset(offset));
+    }
+
+    /**
+     * Finds the end of a qualified tag name.
+     * @param tag source term buffer
+     * @param from first character of the name
+     * @param end end of the tag
+     * @return exclusive name end
+     */
+    private static int tagNameEnd(final CharSequence tag, int from, final int end)
+    {
+        while (from < end) {
+            final char c = tag.charAt(from);
+            if (Char.isSpace(c) || c == '/' || c == '>') break;
+            from++;
+        }
+        return from;
+    }
+
+    /**
+     * Tests for an XML empty-element terminator.
+     * @param tag source term buffer
+     * @param from start of the tag
+     * @param end exclusive end of the tag
+     * @return true for a tag ending in slash and greater-than
+     */
+    private static boolean isSelfClosing(final CharSequence tag, final int from, final int end)
+    {
+        return end - from >= 3 && tag.charAt(end - 2) == '/' && tag.charAt(end - 1) == '>';
+    }
+
+    /**
+     * Reads one exact, unqualified attribute name, respecting quoted values.
+     * A valueless attribute is treated as present with an empty value, for HTML
+     * exclusion markers; a missing attribute returns null.
+     * @param tag complete opening tag within the term buffer
+     * @param from index after the element name
+     * @param end exclusive tag end
+     * @param wanted attribute name
+     * @return raw value, or null when absent
+     */
+    private static String attributeValue(final CharSequence tag, int from, final int end, final String wanted)
+    {
+        while (from < end) {
+            while (from < end && Char.isSpace(tag.charAt(from))) from++;
+            if (from >= end || tag.charAt(from) == '>' || tag.charAt(from) == '/') break;
+            final int nameStart = from;
+            while (from < end) {
+                final char c = tag.charAt(from);
+                if (Char.isSpace(c) || c == '=' || c == '/' || c == '>') break;
+                from++;
+            }
+            if (from == nameStart) break;
+            final boolean match = wanted.contentEquals(tag.subSequence(nameStart, from));
+            while (from < end && Char.isSpace(tag.charAt(from))) from++;
+            if (from >= end || tag.charAt(from) != '=') {
+                if (match) return "";
+                continue;
+            }
+            from++;
+            while (from < end && Char.isSpace(tag.charAt(from))) from++;
+            if (from >= end) break;
+            final char quote = tag.charAt(from);
+            if (quote != '\'' && quote != '"') {
+                // XML values are quoted. Tolerate unquoted HTML attribute values.
+                final int valueStart = from;
+                while (from < end && !Char.isSpace(tag.charAt(from)) && tag.charAt(from) != '>') from++;
+                if (match) return tag.subSequence(valueStart, from).toString();
+                continue;
+            }
+            final int valueStart = ++from;
+            while (from < end && tag.charAt(from) != quote) from++;
+            if (from >= end) break;
+            if (match) return tag.subSequence(valueStart, from).toString();
+            from++;
+        }
+        return null;
+    }
+
+    /**
+     * Decodes the five XML entities and numeric character references in a lemma.
+     * Unknown entities remain literal, as in ordinary word tokenization.
+     * @param value raw attribute value
+     * @return decoded lexical value
+     */
+    private static String decodeAttribute(final String value)
+    {
+        if (value.indexOf('&') < 0) return value;
+        final char[] chars = value.toCharArray();
+        final StringBuilder decoded = new StringBuilder(value.length());
+        for (int i = 0; i < chars.length; i++) {
+            if (chars[i] != '&') {
+                decoded.append(chars[i]);
+                continue;
+            }
+            final int end = value.indexOf(';', i + 1);
+            if (end < 0) {
+                decoded.append('&');
+                continue;
+            }
+            int cp = decodeXmlEntity(chars, i, end + 1);
+            if (cp == 0 && i + 2 < end && chars[i + 1] == '#') {
+                final boolean hex = chars[i + 2] == 'x';
+                try {
+                    cp = Integer.parseInt(value.substring(i + (hex ? 3 : 2), end), hex ? 16 : 10);
+                }
+                catch (NumberFormatException ignored) {
+                    cp = 0;
+                }
+            }
+            if (cp > 0 && Character.isValidCodePoint(cp) && !(cp >= 0xD800 && cp <= 0xDFFF)) {
+                decoded.appendCodePoint(cp);
+                i = end;
+            }
+            else decoded.append('&');
+        }
+        return decoded.toString();
+    }
+
+    /**
      * Reads an XML markup event. Quoted attribute values, comments, processing
      * instructions and DOCTYPE internal subsets do not end at an embedded '>'.
      * CDATA delimiters are markup events; the enclosed text remains visible.
@@ -865,7 +1151,7 @@ public class MarkupTokenizer extends Tokenizer
      * @return true when a token was produced
      * @throws IOException if the input cannot be read
      */
-    private boolean readTag() throws IOException
+    private boolean readMarkupTag() throws IOException
     {
         final int start = offset;
         if (rawStartsWith("<![CDATA[")) {
@@ -1003,7 +1289,8 @@ public class MarkupTokenizer extends Tokenizer
     private boolean readToken() throws IOException
     {
         final boolean found = readRawToken();
-        afterNumber = found && (posAtt.getPos() == NUM.ordinal() || posAtt.getPos() == ADJord.ordinal());
+        afterNumber = found && (posAtt.getPos() == NUM.ordinal() || posAtt.getPos() == NUMcard.ordinal()
+            || posAtt.getPos() == NUMdate.ordinal() || posAtt.getPos() == ADJord.ordinal());
         return found;
     }
 
@@ -1376,7 +1663,8 @@ public class MarkupTokenizer extends Tokenizer
      */
     private static boolean startsSentence(final AttributeSource source)
     {
-        final CharTermAttribute term = source.getAttribute(CharTermAttribute.class);
+        final CharSequence term = source.getAttribute(KeywordAttribute.class).isKeyword()
+            ? source.getAttribute(LemmaAttribute.class) : source.getAttribute(CharTermAttribute.class);
         final int length = term.length();
         if (length == 0) return false;
 

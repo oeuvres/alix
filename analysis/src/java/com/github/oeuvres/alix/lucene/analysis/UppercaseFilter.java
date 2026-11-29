@@ -7,6 +7,7 @@ import org.apache.lucene.analysis.CharArraySet;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
@@ -23,6 +24,7 @@ import com.github.oeuvres.alix.util.Char;
 public final class UppercaseFilter extends TokenFilter
 {
     private final CharArraySet ucWords;
+    private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final int minUcLetters;
@@ -56,6 +58,7 @@ public final class UppercaseFilter extends TokenFilter
         if (!input.incrementToken()) {
             return false;
         }
+        if (keywordAtt.isKeyword()) return true;
         final Upos pos = Upos.get(posAtt.getPos());
         if (pos != null && pos.base() != null) return true;
         final int len = termAtt.length();

@@ -159,8 +159,11 @@ public final class LemmaFilter extends TokenFilter
         final boolean atSentenceStart = sentenceStart;
         sentenceStart = false;
 
+        // An editorial lemma is authoritative, even if it looks like a provisional number.
+        if (keywordAtt.isKeyword()) return true;
+
         // These annotations have already been resolved by upstream rules.
-        if (pos == Upos.NUMcard || pos == Upos.ADJord
+        if (pos == Upos.NUMcard || pos == Upos.NUMdate || pos == Upos.ADJord
                 || pos == Upos.NOUNage || pos == Upos.NOUNqty || base == Upos.SYM) {
             return true;
         }
@@ -168,15 +171,14 @@ public final class LemmaFilter extends TokenFilter
         // Only unresolved numerical candidates need contextual validation.
         final Upos candidate = numericCandidate(lemmaAtt);
         if (candidate != null) {
-            if (!keywordAtt.isKeyword() && (base == Upos.NUM
-                    || (candidate == Upos.ADJord && base == Upos.ADJ))) {
+            if (base == Upos.NUM || (candidate == Upos.ADJord && base == Upos.ADJ)) {
                 posAtt.setPos(candidate.ordinal());
                 return true;
             }
             lemmaAtt.setEmpty();
         }
         // Retain other upstream lemmas and canonical expressions.
-        if (lemmaAtt.length() != 0 || keywordAtt.isKeyword() || base == Upos.NUM
+        if (lemmaAtt.length() != 0 || base == Upos.NUM
                 || base == Upos.PROPN || MweFilter.TYPE_MWE.equals(typeAtt.type())) {
             return true;
         }

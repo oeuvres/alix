@@ -5,6 +5,7 @@ import java.io.IOException;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionLengthAttribute;
@@ -17,7 +18,8 @@ import org.apache.lucene.util.AttributeSource;
  * using {@link #merge(int, boolean)}. Failed lookahead is replayed unchanged;
  * ordinary tokens that cannot start a match do not enter the queue. The
  * subclass owns grammatical eligibility and all linguistic output annotations.
- * No boundary attribute is required.</p>
+ * No boundary attribute is required. Keywords are hard barriers, even for
+ * subclasses that override positional continuity.</p>
  *
  * <p>The queue is initialized lazily, after the analysis chain has registered
  * its attributes. Buffered states are internal, read-only views valid until
@@ -27,6 +29,7 @@ import org.apache.lucene.util.AttributeSource;
 public abstract class CompoundFilterBase extends TokenFilter
 {
     private final int lookahead;
+    private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
     private final OffsetAttribute offsetAtt = addAttribute(OffsetAttribute.class);
     protected final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
     protected final PositionLengthAttribute lenAtt = addAttribute(PositionLengthAttribute.class);
@@ -60,12 +63,18 @@ public abstract class CompoundFilterBase extends TokenFilter
                 exhausted = true;
                 return false;
             }
-            if (!mayStart(this)) {
+            if (keywordAtt.isKeyword() || !mayStart(this)) {
                 unmatched(false);
                 return true;
             }
             if (queue == null) queue = new TokenStateQueue(lookahead, this);
             queue.addLast(this);
+        }
+        // A protected token may have been buffered as a barrier during a failed match.
+        if (queue.peekFirst().getAttribute(KeywordAttribute.class).isKeyword()) {
+            queue.removeFirst(this);
+            unmatched(false);
+            return true;
         }
         if (compound()) return true;
         queue.removeFirst(this);
@@ -97,16 +106,26 @@ public abstract class CompoundFilterBase extends TokenFilter
     {
         if (index < 0 || index >= lookahead) return null;
         if (index > 0 && queue.size() > 1 && index >= queue.size() - 1
-                && !canJoin(queue.peekLast())) return null;
+                && !joinable(queue.peekLast())) return null;
         while (queue.size() <= index) {
             if (exhausted || !input.incrementToken()) {
                 exhausted = true;
                 return null;
             }
             queue.addLast(this);
-            if (!canJoin(queue.peekLast())) return null;
+            if (!joinable(queue.peekLast())) return null;
         }
         return queue.get(index);
+    }
+
+    /**
+     * Enforces the keyword barrier independently of subclass joining policies.
+     * @param token buffered state following the head
+     * @return true if the token may extend the current span
+     */
+    private boolean joinable(final AttributeSource token)
+    {
+        return !token.getAttribute(KeywordAttribute.class).isKeyword() && canJoin(token);
     }
 
     /**
@@ -167,7 +186,8 @@ public abstract class CompoundFilterBase extends TokenFilter
 
     /**
      * Optional contextual processing of an unmatched live token, after replay.
-     * The default is to leave it unchanged.
+     * The default is to leave it unchanged. Keywords are passed with attempted=false
+     * so subclasses can update context but must not alter their annotation.
      * @param attempted true if compounding was attempted at the buffered head
      */
     protected void unmatched(final boolean attempted) {}
