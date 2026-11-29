@@ -15,7 +15,9 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
 XSLT 1.0 is compatible browser, PHP, Python, Java…
 -->
 <xsl:transform  version="1.0"
-  exclude-result-prefixes="eg tei"
+  exclude-result-prefixes="eg tei exsl h"
+  xmlns:exsl="http://exslt.org/common"
+  xmlns:h="http://www.w3.org/1999/xhtml"
   xmlns="http://www.w3.org/1999/xhtml"
   xmlns:eg="http://www.tei-c.org/ns/Examples"
   xmlns:tei="http://www.tei-c.org/ns/1.0"
@@ -1029,7 +1031,7 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
   </xsl:template>
 
   <!-- Create an html5 inline element, differents tests done to ensure quality of output -->
-  <xsl:template match="tei:actor | tei:c | tei:caes | tei:castGroup/tei:head | tei:code | tei:distinct | tei:emph | tei:fw | tei:ident | tei:institution | tei:heraldry | tei:locus | tei:mentioned | tei:metamark | tei:nameLink | tei:num | tei:phr | tei:biblFull/tei:publicationStmt/tei:date | tei:biblFull/tei:publicationStmt/tei:pubPlace | tei:role | tei:roleDesc | tei:seg[@rend] | tei:seg[@type] | tei:sic | tei:soCalled | tei:u | tei:seg[@ana]" name="span">
+  <xsl:template match="tei:actor | tei:c | tei:caes | tei:castGroup/tei:head | tei:code | tei:distinct | tei:emph | tei:fw | tei:ident | tei:institution | tei:heraldry | tei:locus | tei:mentioned | tei:metamark | tei:nameLink | tei:phr | tei:biblFull/tei:publicationStmt/tei:pubPlace | tei:role | tei:roleDesc | tei:seg[@rend] | tei:seg[@type] | tei:sic | tei:soCalled | tei:u | tei:seg[@ana]" name="span">
 
     <xsl:param name="el">
       <xsl:choose>
@@ -1071,132 +1073,240 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
        Numbers, dates, words, names and analytical annotations.
        ======================================================== -->
 
-  <!-- Render an ordinal's compact suffix without a language-specific suffix list.
-       Leave separated, prefixed, punctuated and already marked forms intact. -->
-  <xsl:template match="tei:num[@type='ordinal']" name="ordinal">
-    <xsl:param name="title" select="false()"/>
-    <xsl:variable name="text" select="string(.)"/>
-    <xsl:variable name="digits">0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹０１２３４５６７８９</xsl:variable>
-    <xsl:variable name="alphabet">
-      <xsl:choose>
-        <xsl:when test="contains($digits, substring($text, 1, 1))">
-          <xsl:value-of select="$digits"/>
-        </xsl:when>
-        <xsl:otherwise>IVXLCDMⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫⅬⅭⅮⅯ</xsl:otherwise>
-      </xsl:choose>
-    </xsl:variable>
-    <xsl:variable name="suffix" select="translate($text, $alphabet, '')"/>
-    <xsl:variable name="base" select="substring($text, 1, string-length($text) - string-length($suffix))"/>
-    <xsl:variable name="content">
-      <xsl:choose>
-        <xsl:when test="* or comment() or processing-instruction()">
-          <xsl:choose>
-            <xsl:when test="$title"><xsl:apply-templates mode="title"/></xsl:when>
-            <xsl:otherwise><xsl:apply-templates/></xsl:otherwise>
-          </xsl:choose>
-        </xsl:when>
-        <xsl:when test="
-          $base != '' and $suffix != ''
-          and concat($base, $suffix) = $text
-          and translate($suffix, ' &#x9;&#xA;&#xD;&#xA0;&#x202F;', '') = $suffix
-          and not(contains('.·,;:!?-–—/()[]°ºª⁰¹²³⁴⁵⁶⁷⁸⁹ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ', substring($suffix, 1, 1)))
-        ">
-          <xsl:value-of select="$base"/><sup><xsl:value-of select="$suffix"/></sup>
-        </xsl:when>
-        <xsl:otherwise><xsl:value-of select="$text"/></xsl:otherwise>
-      </xsl:choose>
-    </xsl:variable>
-    <!-- Only wrap when source attributes have a purpose in HTML. -->
+  <!-- Emit one lexical unit. Keep source typography separate from the normalized value.
+       Do not make a subtree containing excluded material into an atomic token. -->
+  <xsl:template name="semantic-data">
+    <xsl:param name="value"/>
+    <xsl:param name="class"/>
+    <xsl:param name="attributes" select="true()"/>
+    <xsl:param name="content"><xsl:apply-templates/></xsl:param>
+    <xsl:variable name="nodes" select="exsl:node-set($content)/node()"/>
+    <xsl:variable name="excluded" select="descendant::tei:note or $nodes/descendant-or-self::*[@data-noindex]"/>
     <xsl:choose>
-      <xsl:when test="not($title) and (@xml:id or @xml:lang or @xml:base or @rend or @rendition or @style or @ana or @subtype or @role or @evidence or @place)">
+      <xsl:when test="normalize-space($value) != '' and normalize-space($content) != '' and not($excluded)">
+        <data value="{$value}">
+          <xsl:choose>
+            <xsl:when test="$attributes">
+              <xsl:call-template name="atts">
+                <xsl:with-param name="class" select="$class"/>
+                <xsl:with-param name="minimal" select="true()"/>
+              </xsl:call-template>
+            </xsl:when>
+            <xsl:when test="$class != ''"><xsl:attribute name="class"><xsl:value-of select="$class"/></xsl:attribute></xsl:when>
+          </xsl:choose>
+          <xsl:choose>
+            <xsl:when test="$nodes/descendant-or-self::h:data"><xsl:apply-templates select="$nodes" mode="atomic-content"/></xsl:when>
+            <xsl:otherwise><xsl:copy-of select="$content"/></xsl:otherwise>
+          </xsl:choose>
+        </data>
+      </xsl:when>
+      <xsl:when test="$attributes and ($class != '' or @xml:id or @xml:lang or @xml:base or @rend or @rendition or @style or @ana or @subtype or @role or @evidence or @place)">
         <span>
-          <xsl:call-template name="atts"/>
+          <xsl:call-template name="atts">
+            <xsl:with-param name="class" select="$class"/>
+            <xsl:with-param name="minimal" select="true()"/>
+          </xsl:call-template>
           <xsl:copy-of select="$content"/>
         </span>
       </xsl:when>
       <xsl:otherwise><xsl:copy-of select="$content"/></xsl:otherwise>
     </xsl:choose>
   </xsl:template>
-  <!-- Use the same ordinal typography in extracted HTML titles and TOCs. -->
-  <xsl:template match="tei:num[@type='ordinal']" mode="title">
-    <xsl:call-template name="ordinal">
-      <xsl:with-param name="title" select="true()"/>
-    </xsl:call-template>
+
+  <!-- Preserve rendered markup inside a lexical unit. -->
+  <xsl:template match="@* | node()" mode="atomic-content">
+    <xsl:copy><xsl:apply-templates select="@* | node()" mode="atomic-content"/></xsl:copy>
   </xsl:template>
 
-  <!-- dates -->
-  <xsl:template match="tei:date | tei:publicationStmt/tei:date | tei:docDate | tei:origDate">
+  <!-- The outer normalized value wins; retain any useful inner HTML attributes. -->
+  <xsl:template match="h:data" mode="atomic-content">
+    <xsl:choose>
+      <xsl:when test="@*[name() != 'value']">
+        <span><xsl:copy-of select="@*[name() != 'value']"/><xsl:apply-templates mode="atomic-content"/></span>
+      </xsl:when>
+      <xsl:otherwise><xsl:apply-templates mode="atomic-content"/></xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
 
-    <xsl:variable name="el">
+  <!-- Evaluate a Roman numeral; the caller checks its canonical spelling. -->
+  <xsl:template name="roman-value">
+    <xsl:param name="roman"/>
+    <xsl:param name="total" select="0"/>
+    <xsl:param name="previous" select="0"/>
+    <xsl:choose>
+      <xsl:when test="$roman = ''"><xsl:value-of select="$total"/></xsl:when>
+      <xsl:otherwise>
+        <xsl:variable name="digit" select="substring($roman, string-length($roman))"/>
+        <xsl:variable name="value">
+          <xsl:choose>
+            <xsl:when test="$digit = 'I'">1</xsl:when>
+            <xsl:when test="$digit = 'V'">5</xsl:when>
+            <xsl:when test="$digit = 'X'">10</xsl:when>
+            <xsl:when test="$digit = 'L'">50</xsl:when>
+            <xsl:when test="$digit = 'C'">100</xsl:when>
+            <xsl:when test="$digit = 'D'">500</xsl:when>
+            <xsl:when test="$digit = 'M'">1000</xsl:when>
+          </xsl:choose>
+        </xsl:variable>
+        <xsl:call-template name="roman-value">
+          <xsl:with-param name="roman" select="substring($roman, 1, string-length($roman) - 1)"/>
+          <xsl:with-param name="total" select="$total + $value * (1 - 2 * (number($value) &lt; $previous))"/>
+          <xsl:with-param name="previous" select="number($value)"/>
+        </xsl:call-template>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <!-- Extract the leading Arabic or Roman numeral, stopping at the first other character. -->
+  <xsl:template name="ordinal-base">
+    <xsl:param name="text" select="string(.)"/>
+    <xsl:param name="alphabet">
       <xsl:choose>
-        <xsl:when test="parent::tei:div">div</xsl:when>
-        <xsl:when test="parent::tei:titlePage">p</xsl:when>
-        <xsl:when test="parent::tei:front">p</xsl:when>
-        <xsl:otherwise>time</xsl:otherwise>
+        <xsl:when test="contains('0123456789', substring($text, 1, 1))">0123456789</xsl:when>
+        <xsl:otherwise>IVXLCDMivxlcdm</xsl:otherwise>
+      </xsl:choose>
+    </xsl:param>
+    <xsl:if test="$text != '' and contains($alphabet, substring($text, 1, 1))">
+      <xsl:value-of select="substring($text, 1, 1)"/>
+      <xsl:call-template name="ordinal-base">
+        <xsl:with-param name="text" select="substring($text, 2)"/>
+        <xsl:with-param name="alphabet" select="$alphabet"/>
+      </xsl:call-template>
+    </xsl:if>
+  </xsl:template>
+
+  <!-- Render an unmarked compact alphabetic suffix as superscript. Preserve explicit markup. -->
+  <xsl:template name="ordinal-content">
+    <xsl:param name="base"/>
+    <xsl:variable name="suffix" select="substring(., string-length($base) + 1)"/>
+    <xsl:choose>
+      <xsl:when test="not(*) and $base != '' and $suffix != ''
+        and translate($suffix, '0123456789 &#x9;&#xA;&#xD;&#xA0;&#x202F;.,:;!?/–—-()[]°ºªᵉʳᵈᵗʰˢⁿ', '') = $suffix">
+        <xsl:value-of select="$base"/><sup><xsl:value-of select="$suffix"/></sup>
+      </xsl:when>
+      <xsl:otherwise><xsl:apply-templates/></xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <!-- Ordinary ordinals have an Arabic canonical value; other numbers use @value. -->
+  <xsl:template match="tei:num">
+    <xsl:variable name="base"><xsl:if test="@type = 'ordinal'"><xsl:call-template name="ordinal-base"/></xsl:if></xsl:variable>
+    <xsl:variable name="roman" select="translate($base, 'ivxlcdm', 'IVXLCDM')"/>
+    <xsl:variable name="suffix" select="substring(., string-length($base) + 1)"/>
+    <xsl:variable name="compact" select="$base != '' and (
+      $suffix = '' or $suffix = '.' or $suffix = '.º' or $suffix = '.ª'
+      or translate($suffix, '0123456789 &#x9;&#xA;&#xD;&#xA0;&#x202F;.,:;!?/–—-()[]', '') = $suffix)"/>
+    <xsl:variable name="number">
+      <xsl:choose>
+        <xsl:when test="number(@value) = number(@value)"><xsl:value-of select="number(@value)"/></xsl:when>
+        <xsl:when test="$compact and number($base) = number($base)"><xsl:value-of select="number($base)"/></xsl:when>
+        <xsl:when test="$compact and $roman != '' and translate($roman, 'IVXLCDM', '') = ''">
+          <xsl:variable name="n"><xsl:call-template name="roman-value"><xsl:with-param name="roman" select="$roman"/></xsl:call-template></xsl:variable>
+          <xsl:if test="number($n) &gt; 0 and number($n) &lt; 4000">
+            <xsl:variable name="canonical"><xsl:number value="$n" format="I"/></xsl:variable>
+            <xsl:if test="$canonical = $roman"><xsl:value-of select="$n"/></xsl:if>
+          </xsl:if>
+        </xsl:when>
       </xsl:choose>
     </xsl:variable>
     <xsl:variable name="value">
-      <xsl:if test="@cert">~</xsl:if>
-      <xsl:if test="@scope">~</xsl:if>
-      <xsl:variable name="notBefore">
-        <xsl:value-of select="number(substring(@notBefore, 1, 4))"/>
-      </xsl:variable>
-      <xsl:variable name="notAfter">
-        <xsl:value-of select="number(substring(@notAfter, 1, 4))"/>
-      </xsl:variable>
-      <xsl:variable name="when">
-        <xsl:value-of select="number(substring(@when, 1, 4))"/>
-      </xsl:variable>
       <xsl:choose>
-        <xsl:when test="$when != 'NaN'">
-          <xsl:value-of select="$when"/>
-        </xsl:when>
-        <xsl:when test="$notAfter = $notBefore and $notAfter != 'NaN'">
-          <xsl:value-of select="$notAfter"/>
-        </xsl:when>
-        <xsl:when test="$notBefore != 'NaN' and $notAfter != 'NaN'">
-          <xsl:value-of select="$notBefore"/>
-          <xsl:text>/</xsl:text>
-          <xsl:value-of select="$notAfter"/>
-        </xsl:when>
-        <xsl:when test="$notBefore != 'NaN'">
-          <xsl:value-of select="$notBefore"/>
-          <xsl:text>/…</xsl:text>
-        </xsl:when>
-        <xsl:when test="$notAfter != 'NaN'">
-          <xsl:text>…–</xsl:text>
-          <xsl:value-of select="$notAfter"/>
-        </xsl:when>
+        <xsl:when test="@type = 'ordinal' and number($number) &gt; 0 and number($number) = floor(number($number))"><xsl:value-of select="concat($number, 'e')"/></xsl:when>
+        <xsl:when test="@value"><xsl:value-of select="normalize-space(@value)"/></xsl:when>
       </xsl:choose>
     </xsl:variable>
+    <xsl:call-template name="semantic-data">
+      <xsl:with-param name="value" select="$value"/>
+      <xsl:with-param name="content"><xsl:call-template name="ordinal-content"><xsl:with-param name="base" select="$base"/></xsl:call-template></xsl:with-param>
+    </xsl:call-template>
+  </xsl:template>
+
+  <!-- Normalize a conventional CE century, an explicit date or an exact interval.
+       Uncertain bounds are not equivalent to the duration of a period. -->
+  <xsl:template name="date-value">
+    <xsl:variable name="text" select="normalize-space(.)"/>
+    <xsl:variable name="roman" select="translate(substring($text, 1, string-length($text) - 1), 'ivxlcdm', 'IVXLCDM')"/>
+    <xsl:variable name="suffix" select="substring($text, string-length($text))"/>
     <xsl:choose>
-      <xsl:when test=". = '' and $value = ''"/>
-      <xsl:when test=". = '' and $value != ''">
-        <xsl:element name="{$el}" namespace="http://www.w3.org/1999/xhtml">
-          <xsl:call-template name="atts"/>
-          <xsl:attribute name="datetime">
-            <xsl:value-of select="$value"/>
-          </xsl:attribute>
-          <xsl:value-of select="$value"/>
-        </xsl:element>
+      <xsl:when test="@when != ''"><xsl:value-of select="normalize-space(@when)"/></xsl:when>
+      <xsl:when test="@from and @to and number(@from) &gt; 0 and number(@to) mod 100 = 0
+        and number(@to) - number(@from) = 99 and number(@to) div 100 &lt; 4000">
+        <xsl:number value="number(@to) div 100" format="I"/><xsl:text>e</xsl:text>
       </xsl:when>
-      <xsl:otherwise>
-        <xsl:element name="{$el}" namespace="http://www.w3.org/1999/xhtml">
-          <xsl:call-template name="atts"/>
-          <xsl:if test="$value != ''">
-            <xsl:attribute name="datetime">
-              <xsl:value-of select="$value"/>
-            </xsl:attribute>
-          </xsl:if>
-          <xsl:apply-templates/>
-        </xsl:element>
-      </xsl:otherwise>
+      <xsl:when test="@from or @to"><xsl:value-of select="concat(normalize-space(@from), '/', normalize-space(@to))"/></xsl:when>
+      <xsl:when test="@notBefore or @notAfter"/>
+      <xsl:when test="$roman != '' and translate($roman, 'IVXLCDM', '') = '' and contains('eEᵉ', $suffix)">
+        <xsl:variable name="n"><xsl:call-template name="roman-value"><xsl:with-param name="roman" select="$roman"/></xsl:call-template></xsl:variable>
+        <xsl:if test="number($n) &gt; 0 and number($n) &lt; 4000">
+          <xsl:variable name="canonical"><xsl:number value="$n" format="I"/></xsl:variable>
+          <xsl:if test="$canonical = $roman"><xsl:value-of select="concat($roman, 'e')"/></xsl:if>
+        </xsl:if>
+      </xsl:when>
+      <xsl:when test="string-length($text) = 4 and translate($text, '0123456789', '') = ''"><xsl:value-of select="$text"/></xsl:when>
+      <xsl:when test="(string-length($text) = 7 or string-length($text) = 10)
+        and substring($text, 5, 1) = '-'
+        and (string-length($text) = 7 or substring($text, 8, 1) = '-')
+        and translate(concat(substring($text, 1, 4), substring($text, 6, 2), substring($text, 9)), '0123456789', '') = ''
+        and number(substring($text, 6, 2)) &gt;= 1 and number(substring($text, 6, 2)) &lt;= 12
+        and (string-length($text) = 7 or (number(substring($text, 9, 2)) &gt;= 1 and number(substring($text, 9, 2)) &lt;= 31))">
+        <xsl:value-of select="$text"/>
+      </xsl:when>
     </xsl:choose>
+  </xsl:template>
+
+  <!-- Dates use data, including dates for which HTML time cannot express the value. -->
+  <xsl:template match="tei:date | tei:docDate | tei:origDate">
+    <xsl:variable name="value"><xsl:call-template name="date-value"/></xsl:variable>
+    <xsl:variable name="century" select="string-length($value) &gt; 1 and substring($value, string-length($value)) = 'e'
+      and translate(substring($value, 1, string-length($value) - 1), 'IVXLCDM', '') = ''"/>
+    <xsl:variable name="base"><xsl:if test="$century and translate(., 'ivxlcdmEᵉ', 'IVXLCDMee') = $value"><xsl:value-of select="substring(., 1, string-length(.) - 1)"/></xsl:if></xsl:variable>
+    <xsl:variable name="class"><xsl:if test="$base != ''">century</xsl:if></xsl:variable>
+    <xsl:variable name="data">
+      <xsl:call-template name="semantic-data">
+        <xsl:with-param name="value" select="$value"/>
+        <xsl:with-param name="class" select="$class"/>
+        <xsl:with-param name="content"><xsl:call-template name="ordinal-content"><xsl:with-param name="base" select="$base"/></xsl:call-template></xsl:with-param>
+      </xsl:call-template>
+    </xsl:variable>
+    <xsl:choose>
+      <xsl:when test="parent::tei:div"><div class="date"><xsl:copy-of select="$data"/></div></xsl:when>
+      <xsl:when test="parent::tei:titlePage or parent::tei:front"><p class="date"><xsl:copy-of select="$data"/></p></xsl:when>
+      <xsl:otherwise><xsl:copy-of select="$data"/></xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <!-- Compact centuries have a readable plain-text title, independent of HTML markup. -->
+  <xsl:template match="tei:date | tei:docDate | tei:origDate" mode="title">
+    <xsl:variable name="value"><xsl:call-template name="date-value"/></xsl:variable>
+    <xsl:choose>
+      <xsl:when test="$value != '' and substring($value, string-length($value)) = 'e'
+        and translate(substring($value, 1, string-length($value) - 1), 'IVXLCDM', '') = ''
+        and translate(normalize-space(.), 'ivxlcdmEᵉ', 'IVXLCDMee') = $value">
+        <xsl:value-of select="concat(substring($value, 1, string-length($value) - 1), 'ᵉ')"/>
+      </xsl:when>
+      <xsl:otherwise><xsl:apply-templates mode="title"/></xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <!-- Title extraction must not duplicate the lexical annotation. -->
+  <xsl:template match="tei:num" mode="title"><xsl:apply-templates mode="title"/></xsl:template>
+
+  <!-- An explicitly normalized quantity and unit form one lexical value. -->
+  <xsl:template match="tei:measure[@quantity]">
+    <xsl:call-template name="semantic-data">
+      <xsl:with-param name="value" select="normalize-space(concat(@quantity, ' ', @unit))"/>
+    </xsl:call-template>
   </xsl:template>
 
   <!-- <w>, word, avec possible définition -->
   <xsl:template match="tei:w">
 
+    <xsl:variable name="value">
+      <xsl:choose>
+        <xsl:when test="normalize-space(@lemma) != ''"><xsl:value-of select="normalize-space(@lemma)"/></xsl:when>
+        <xsl:otherwise><xsl:value-of select="normalize-space(@norm)"/></xsl:otherwise>
+      </xsl:choose>
+    </xsl:variable>
     <xsl:variable name="def" select="key('id', substring(@lemmaRef, 2))"/>
     <xsl:variable name="lastW" select="preceding-sibling::tei:w[1]"/>
     <xsl:variable name="lastChar" select="substring($lastW, string-length($lastW))"/>
@@ -1215,7 +1325,10 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
               </xsl:choose>
             </xsl:for-each>
           </xsl:attribute>
-          <xsl:apply-templates/>
+          <xsl:call-template name="semantic-data">
+            <xsl:with-param name="value" select="$value"/>
+            <xsl:with-param name="attributes" select="not($def) and $value != ''"/>
+          </xsl:call-template>
         </a>
       </xsl:when>
       <!-- french PUNCT ? -->
@@ -1233,7 +1346,10 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
         <xsl:if test="$pos!=1 and $lastChar!='’' and $lastChar!=$apos">
           <xsl:text> </xsl:text>
         </xsl:if>
-        <xsl:apply-templates/>
+        <xsl:call-template name="semantic-data">
+            <xsl:with-param name="value" select="$value"/>
+            <xsl:with-param name="attributes" select="not($def) and $value != ''"/>
+          </xsl:call-template>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
@@ -1241,6 +1357,7 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
   <!-- Termes with possible normal form -->
   <xsl:template match="tei:addName | tei:affiliation | tei:author | tei:authority | tei:country | tei:foreign | tei:forename | tei:genName | tei:geogFeat | tei:geogName | tei:name | tei:origPlace | tei:orgName | tei:persName | tei:placeName | tei:repository | tei:roleName | tei:rs | tei:settlement | tei:surname | tei:term | tei:tech">
 
+    <xsl:variable name="value" select="normalize-space(@key)"/>
     <xsl:choose>
       <!-- empty -->
       <xsl:when test="normalize-space(.) = ''">
@@ -1273,8 +1390,16 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
               <xsl:attribute name="property">dbo:place</xsl:attribute>
             </xsl:when>
           </xsl:choose>
-          <xsl:apply-templates/>
+          <xsl:call-template name="semantic-data">
+            <xsl:with-param name="value" select="$value"/>
+            <xsl:with-param name="attributes" select="false()"/>
+          </xsl:call-template>
         </a>
+      </xsl:when>
+      <xsl:when test="$value != ''">
+        <xsl:call-template name="semantic-data">
+          <xsl:with-param name="value" select="$value"/>
+        </xsl:call-template>
       </xsl:when>
       <xsl:otherwise>
         <span>
@@ -1988,11 +2113,11 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
     </xsl:variable>
     <xsl:choose>
       <xsl:when test="$year != ''">
-        <time class="year">
+        <data class="year" value="{$year}">
           <xsl:text>(</xsl:text>
           <xsl:value-of select="$year"/>
           <xsl:text>)</xsl:text>
-        </time>
+        </data>
       </xsl:when>
     </xsl:choose>
   </xsl:template>

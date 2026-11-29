@@ -28,6 +28,7 @@
     </xsl:param>
     <xsl:param name="style" select="@style"/>
     <xsl:param name="noindex" select="false()"/>
+    <xsl:param name="minimal" select="false()"/>
     <xsl:variable name="ana" select="concat(' ', normalize-space(@ana), ' ')"/>
 
     <xsl:if test="normalize-space($id) != ''">
@@ -36,6 +37,7 @@
     <xsl:call-template name="class">
       <xsl:with-param name="rend" select="$rend"/>
       <xsl:with-param name="class" select="$class"/>
+      <xsl:with-param name="minimal" select="$minimal"/>
     </xsl:call-template>
     <xsl:if test="normalize-space($style) != ''">
       <xsl:attribute name="style"><xsl:value-of select="$style"/></xsl:attribute>
@@ -51,7 +53,7 @@
     ">
       <xsl:attribute name="data-noindex"/>
     </xsl:if>
-    <xsl:apply-templates select="@*" mode="html-attributes"/>
+    <xsl:apply-templates select="@*[not($minimal and local-name() = 'type' and (. = 'ordinal' or . = 'century'))]" mode="html-attributes"/>
   </xsl:template>
 
   <!-- Build CSS classes in one place. Keep existing editorial classes until
@@ -59,13 +61,15 @@
   <xsl:template name="class">
     <xsl:param name="rend" select="@rend"/>
     <xsl:param name="class"/>
+    <xsl:param name="minimal" select="false()"/>
     <xsl:variable name="name" select="local-name()"/>
     <xsl:variable name="value">
       <xsl:value-of select="concat($class, ' ', $rend, ' ')"/>
-      <xsl:if test="not(contains(' abbr add code del emph hi q ref row seg ', concat(' ', $name, ' ')))">
+      <xsl:if test="not($minimal) and not(contains(' abbr add code del emph hi q ref row seg ', concat(' ', $name, ' ')))">
         <xsl:value-of select="$name"/>
       </xsl:if>
-      <xsl:value-of select="concat(' ', @type, ' ', @subtype, ' ', @role)"/>
+      <xsl:if test="not($minimal and (@type = 'ordinal' or @type = 'century'))"><xsl:value-of select="concat(' ', @type)"/></xsl:if>
+      <xsl:value-of select="concat(' ', @subtype, ' ', @role)"/>
       <xsl:if test="@ana != ''"> ana</xsl:if>
       <xsl:value-of select="concat(' ', @ana, ' ', @evidence, ' ', @place)"/>
       <xsl:if test="self::tei:note and @place">

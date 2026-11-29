@@ -875,17 +875,10 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
         </span>
       </xsl:when>
       <xsl:when test="tei:abbr and tei:expan">
-        <span>
-          <xsl:call-template name="atts"/>
-          <xsl:attribute name="title">
-            <xsl:if test="*/@source">
-              <xsl:value-of select="*/@source"/>
-              <xsl:text> : </xsl:text>
-            </xsl:if>
-            <xsl:apply-templates mode="title" select="tei:abbr"/>
-          </xsl:attribute>
-          <xsl:apply-templates select="tei:expan/node()"/>
-        </span>
+        <xsl:call-template name="semantic-data">
+          <xsl:with-param name="value" select="normalize-space(tei:abbr[1])"/>
+          <xsl:with-param name="content"><xsl:apply-templates select="tei:expan/node()"/></xsl:with-param>
+        </xsl:call-template>
       </xsl:when>
       <xsl:otherwise>
         <span>
