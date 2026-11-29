@@ -341,16 +341,6 @@
   </xsl:template>
   <!-- no output -->
   <xsl:template match="tei:trailer" priority="1"/>
-  <!-- hide speaker from indexation -->
-  <xsl:template match="tei:speaker" priority="1">
-    <xsl:processing-instruction name="index_off"/>
-    <xsl:value-of select="$lf"/>
-    <p class="speaker">
-      <xsl:apply-templates/>
-    </p>
-    <xsl:value-of select="$lf"/>
-    <xsl:processing-instruction name="index_on"/>
-  </xsl:template>
 
   <xsl:template mode="alix" match="
     tei:text | tei:group | tei:body |

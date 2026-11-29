@@ -22,6 +22,7 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
   xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
   <!-- Import shared templates -->
   <xsl:import href="../tei_common.xsl"/>
+  <xsl:include href="tei_atts_html.xsl"/>
   <!-- What kind of root element to output ? html, div, article -->
   <xsl:param name="root" select="$html"/>
   <xsl:key match="/" name="split" use="'root'"/>
@@ -38,10 +39,11 @@ Sections
   <xsl:template match="tei:elementSpec">
     <xsl:param name="from"/>
     <article role="article">
-      <xsl:attribute name="id">
-        <xsl:call-template name="id"/>
-      </xsl:attribute>
-      <xsl:call-template name="atts"/>
+      <xsl:call-template name="atts">
+        <xsl:with-param name="id">
+          <xsl:call-template name="id"/>
+        </xsl:with-param>
+      </xsl:call-template>
       <h1>
         <xsl:text>&lt;</xsl:text>
         <xsl:value-of select="@ident"/>
@@ -305,10 +307,10 @@ Sections
               <xsl:value-of select="concat(../@type, '-head')"/>
             </xsl:if>
           </xsl:with-param>
+          <xsl:with-param name="id">
+            <xsl:value-of select="$id"/>
+          </xsl:with-param>
         </xsl:call-template>
-        <xsl:attribute name="id">
-          <xsl:value-of select="$id"/>
-        </xsl:attribute>
         <xsl:attribute name="tabindex">-1</xsl:attribute>
         <xsl:for-each select="preceding-sibling::tei:head[1][@type = 'kicker']">
           <xsl:apply-templates/>
@@ -317,7 +319,7 @@ Sections
         <xsl:apply-templates select="node()[not(self::tei:pb)]">
           <xsl:with-param name="from" select="$from"/>
         </xsl:apply-templates>
-        <a class="bookmark" aria-hidden="true" href="#{$id}">🔗</a>
+        <a class="bookmark" aria-hidden="true" href="#{$id}" data-noindex="">🔗</a>
       </xsl:element>
     </xsl:if>
   </xsl:template>
@@ -350,11 +352,6 @@ Sections
     <xsl:param name="from"/>
     <fieldset>
       <xsl:call-template name="atts"/>
-      <legend>
-        <xsl:call-template name="message">
-          <xsl:with-param name="id" select="local-name()"/>
-        </xsl:call-template>
-      </legend>
       <xsl:apply-templates>
         <xsl:with-param name="from" select="$from"/>
       </xsl:apply-templates>
@@ -383,10 +380,11 @@ Sections
   <xsl:template match="tei:sp">
     <xsl:param name="from"/>
     <div>
-      <xsl:attribute name="id">
-        <xsl:call-template name="id"/>
-      </xsl:attribute>
-      <xsl:call-template name="atts"/>
+      <xsl:call-template name="atts">
+        <xsl:with-param name="id">
+          <xsl:call-template name="id"/>
+        </xsl:with-param>
+      </xsl:call-template>
       <xsl:apply-templates>
         <xsl:with-param name="from" select="$from"/>
       </xsl:apply-templates>
@@ -399,12 +397,13 @@ Sections
   <xsl:template match="tei:sp[@rend='float'][tei:l|tei:p]">
     <xsl:param name="from"/>
     <div>
-      <xsl:attribute name="id">
-        <xsl:call-template name="id"/>
-      </xsl:attribute>
-      <xsl:call-template name="atts"/>
+      <xsl:call-template name="atts">
+        <xsl:with-param name="id">
+          <xsl:call-template name="id"/>
+        </xsl:with-param>
+      </xsl:call-template>
       <xsl:variable name="prefix">
-        <span class="speaker">
+        <span class="speaker" data-noindex="">
           <xsl:apply-templates select="tei:speaker/node()"/>
           <span class="sep"> — </span>
         </span>
@@ -605,32 +604,16 @@ Sections
   </xsl:template>
   <xsl:template match="tei:listBibl | tei:listPerson">
     <xsl:param name="from"/>
-    <xsl:if test="$index">
-      <xsl:processing-instruction name="index_off"/>
-    </xsl:if>
     <div>
-      <xsl:call-template name="atts"/>
+      <xsl:call-template name="atts">
+        <xsl:with-param name="noindex" select="true()"/>
+      </xsl:call-template>
       <xsl:apply-templates/>
     </div>
-    <xsl:if test="$index">
-      <xsl:processing-instruction name="index_on"/>
-    </xsl:if>
   </xsl:template>
   <!-- Pseudo-listes  -->
   <xsl:template match="tei:respStmt">
     <xsl:param name="from"/>
-    <xsl:variable name="name" select="name()"/>
-    <!-- Plus de 2 item du même nom, voir s'il y a un titre dans le fichier de messages -->
-    <xsl:if test="../*[name() = $name][2] and count(../*[name() = $name][1]|.) = 1">
-      <xsl:variable name="message">
-        <xsl:call-template name="message"/>
-      </xsl:variable>
-      <xsl:if test="string($message) != ''">
-        <p class="{local-name()}">
-          <xsl:value-of select="$message"/>
-        </p>
-      </xsl:if>
-    </xsl:if>
     <div>
       <xsl:call-template name="atts"/>
       <xsl:if test="*/@from|*/@to">
@@ -768,8 +751,10 @@ Sections
           <xsl:apply-templates select="tei:head">
             <xsl:with-param name="from" select="$from"/>
           </xsl:apply-templates>
-          <dl class="dl">
-            <xsl:call-template name="atts"/>
+          <dl>
+            <xsl:call-template name="atts">
+              <xsl:with-param name="class">dl</xsl:with-param>
+            </xsl:call-template>
             <xsl:apply-templates select="*[local-name() != 'head']">
               <xsl:with-param name="from" select="$from"/>
             </xsl:apply-templates>
@@ -807,10 +792,11 @@ Sections
   <xsl:template match="tei:castList">
     <xsl:param name="from"/>
     <div>
-      <xsl:attribute name="id">
-        <xsl:call-template name="id"/>
-      </xsl:attribute>
-      <xsl:call-template name="atts"/>
+      <xsl:call-template name="atts">
+        <xsl:with-param name="id">
+          <xsl:call-template name="id"/>
+        </xsl:with-param>
+      </xsl:call-template>
       <xsl:apply-templates select="tei:head | tei:p">
         <xsl:with-param name="from" select="$from"/>
       </xsl:apply-templates>
@@ -1157,8 +1143,10 @@ Tables
           <xsl:if test="string-length($after) = 6 and translate(substring($after, 1, 1), '0123456789abcdefABCDEF', '') = ''">#</xsl:if>
           <xsl:value-of select="$after"/>
         </xsl:variable>
-        <span style="background-color:{$color};">
-          <xsl:call-template name="atts"/>
+        <span>
+          <xsl:call-template name="atts">
+            <xsl:with-param name="style" select="concat('background-color:', $color, ';')"/>
+          </xsl:call-template>
           <xsl:apply-templates>
             <xsl:with-param name="from" select="$from"/>
           </xsl:apply-templates>
@@ -1166,8 +1154,9 @@ Tables
       </xsl:when>
       <xsl:when test="starts-with($rend, 'sc')">
         <span>
-          <xsl:call-template name="atts"/>
-          <xsl:attribute name="style">font-variant:small-caps;</xsl:attribute>
+          <xsl:call-template name="atts">
+            <xsl:with-param name="style">font-variant:small-caps;</xsl:with-param>
+          </xsl:call-template>
           <xsl:apply-templates>
             <xsl:with-param name="from" select="$from"/>
           </xsl:apply-templates>
@@ -1446,7 +1435,7 @@ Tables
     <xsl:apply-templates/>
   </xsl:template>
   <!-- Create an html5 inline element, differents tests done to ensure quality of output -->
-  <xsl:template match="tei:actor | tei:c | tei:caes | tei:castGroup/tei:head | tei:code | tei:distinct | tei:emph | tei:fw | tei:ident | tei:institution | tei:heraldry | tei:locus | tei:mentioned | tei:metamark | tei:nameLink | tei:num | tei:phr | tei:biblFull/tei:publicationStmt/tei:date | tei:biblFull/tei:publicationStmt/tei:pubPlace | tei:repository | tei:role | tei:roleDesc | tei:seg[@rend] | tei:seg[@type] | tei:settlement| tei:sic | tei:soCalled | tei:u" name="span">
+  <xsl:template match="tei:actor | tei:c | tei:caes | tei:castGroup/tei:head | tei:code | tei:distinct | tei:emph | tei:fw | tei:ident | tei:institution | tei:heraldry | tei:locus | tei:mentioned | tei:metamark | tei:nameLink | tei:num | tei:phr | tei:biblFull/tei:publicationStmt/tei:date | tei:biblFull/tei:publicationStmt/tei:pubPlace | tei:repository | tei:role | tei:roleDesc | tei:seg[@rend] | tei:seg[@type] | tei:settlement| tei:sic | tei:soCalled | tei:u | tei:seg[@ana]" name="span">
     <xsl:param name="from"/>
     <xsl:param name="el">
       <xsl:choose>
@@ -1583,6 +1572,7 @@ Tables
               <xsl:if test="starts-with(@target, 'http')"> external</xsl:if>
             </xsl:with-param>
           </xsl:call-template>
+          <xsl:call-template name="linking"/>
           <xsl:copy-of select="$html"/>
         </a>
       </xsl:otherwise>
@@ -1595,24 +1585,17 @@ Tables
   </xsl:template>
   <!-- email -->
   <xsl:template match="tei:email">
-    <!-- hide email for publication on web -->
-    <xsl:variable name="string">
-      <xsl:value-of select="substring-before(., '@')"/>
-      <xsl:text>'+'\x40'+'</xsl:text>
-      <xsl:value-of select="substring-after(., '@')"/>
-    </xsl:variable>
+    <!-- Use a normal mailto link without JavaScript. -->
     <xsl:text>&lt;</xsl:text>
-    <a>
+    <a href="mailto:{normalize-space(.)}">
       <xsl:call-template name="atts"/>
-      <xsl:attribute name="href">#</xsl:attribute>
-      <xsl:attribute name="onmouseover">if(this.ok) return; this.href='mailto:<xsl:value-of select="$string"/>'; this.ok=true; </xsl:attribute>
-      <xsl:text>&#x200c;</xsl:text>
+      <xsl:text>‌</xsl:text>
       <xsl:value-of select="substring-before(., '@')"/>
-      <xsl:text>&#x200c;</xsl:text>
+      <xsl:text>‌</xsl:text>
       <xsl:text>＠</xsl:text>
-      <xsl:text>&#x200c;</xsl:text>
+      <xsl:text>‌</xsl:text>
       <xsl:value-of select="substring-after(., '@')"/>
-      <xsl:text>&#x200c;</xsl:text>
+      <xsl:text>‌</xsl:text>
     </a>
     <xsl:text>&gt;</xsl:text>
   </xsl:template>
@@ -1620,9 +1603,7 @@ Tables
   <xsl:template match="tei:ptr">
     <a>
       <xsl:call-template name="atts"/>
-      <xsl:attribute name="href">
-        <xsl:value-of select="@target"/>
-      </xsl:attribute>
+      <xsl:call-template name="linking"/>
       <xsl:value-of select="@target"/>
     </a>
   </xsl:template>
@@ -1645,10 +1626,11 @@ Tables
   <xsl:template match="tei:figure | tei:facsimile">
     <xsl:param name="from"/>
     <figure>
-      <xsl:attribute name="id">
-        <xsl:call-template name="id"/>
-      </xsl:attribute>
-      <xsl:call-template name="atts"/>
+      <xsl:call-template name="atts">
+        <xsl:with-param name="id">
+          <xsl:call-template name="id"/>
+        </xsl:with-param>
+      </xsl:call-template>
       <xsl:apply-templates>
         <xsl:with-param name="from" select="$from"/>
       </xsl:apply-templates>
@@ -1705,6 +1687,7 @@ Tables
       <xsl:when test="$def">
         <a>
           <xsl:call-template name="atts"/>
+          <xsl:call-template name="linking"/>
           <xsl:attribute name="title">
             <xsl:for-each select="$def/ancestor-or-self::tei:entry[1]//tei:def">
               <xsl:value-of select="normalize-space(.)"/>
@@ -1838,9 +1821,6 @@ Tables
         <xsl:when test="@xml:id">
           <xsl:call-template name="witid"/>
         </xsl:when>
-        <xsl:otherwise>
-          <xsl:call-template name="message"/>
-        </xsl:otherwise>
       </xsl:choose>
     </a>
   </xsl:template>
@@ -1875,8 +1855,9 @@ Tables
     <xsl:choose>
       <xsl:when test="@ref">
         <!-- ?? resolve links ? -->
-        <a href="{@ref}">
+        <a>
           <xsl:call-template name="atts"/>
+          <xsl:call-template name="linking"/>
           <xsl:apply-templates>
             <xsl:with-param name="from" select="$from"/>
           </xsl:apply-templates>
@@ -1992,18 +1973,6 @@ Tables
     <xsl:param name="from"/>
     <span>
       <xsl:call-template name="atts"/>
-      <xsl:variable name="message">
-        <xsl:call-template name="message">
-          <xsl:with-param name="id">
-            <xsl:value-of select="@type"/>
-          </xsl:with-param>
-        </xsl:call-template>
-      </xsl:variable>
-      <xsl:if test="$message != ''">
-        <xsl:value-of select="translate(substring($message, 1, 1), $lc, $uc)"/>
-        <xsl:value-of select="substring($message, 2)"/>
-        <xsl:text> : </xsl:text>
-      </xsl:if>
       <xsl:for-each select="*">
         <xsl:apply-templates select=".">
           <xsl:with-param name="from" select="$from"/>
@@ -2024,30 +1993,21 @@ Tables
     <xsl:param name="from"/>
     <div>
       <xsl:call-template name="atts"/>
-      <xsl:choose>
-        <xsl:when test="@columns and number(@columns) &gt; 1"> &lt;TODO&gt; </xsl:when>
-        <xsl:when test="@ruledLines">
+      <xsl:if test="@writtenLines">
+        <xsl:attribute name="data-written-lines">
+          <xsl:value-of select="@writtenLines"/>
+        </xsl:attribute>
+      </xsl:if>
+      <xsl:if test="@ruledLines">
+        <xsl:attribute name="data-ruled-lines">
           <xsl:value-of select="@ruledLines"/>
-          <xsl:text> </xsl:text>
-          <xsl:call-template name="message">
-            <xsl:with-param name="id">ruledLines</xsl:with-param>
-          </xsl:call-template>
-          <xsl:text>, </xsl:text>
-          <xsl:value-of select="@writtenLines"/>
-          <xsl:call-template name="message">
-            <xsl:with-param name="id">writtenLines</xsl:with-param>
-          </xsl:call-template>
-          <xsl:text>, </xsl:text>
-        </xsl:when>
-        <xsl:when test="@writtenLines">
-          <xsl:value-of select="@writtenLines"/>
-          <xsl:text> </xsl:text>
-          <xsl:call-template name="message">
-            <xsl:with-param name="id">lines</xsl:with-param>
-          </xsl:call-template>
-          <xsl:text>, </xsl:text>
-        </xsl:when>
-      </xsl:choose>
+        </xsl:attribute>
+      </xsl:if>
+      <xsl:if test="@columns">
+        <xsl:attribute name="data-columns">
+          <xsl:value-of select="@columns"/>
+        </xsl:attribute>
+      </xsl:if>
       <xsl:variable name="text">
         <xsl:apply-templates>
           <xsl:with-param name="from" select="$from"/>
@@ -2290,8 +2250,21 @@ Elements block or inline level
       -->
       <xsl:when test="@ref or @xml:base">
         <a>
-          <!-- linking policy will be resolved from the "linking" template, matched by @ref attribute -->
-          <xsl:call-template name="atts"/>
+          <!-- Resolve the link explicitly on the anchor. -->
+          <xsl:call-template name="atts">
+            <xsl:with-param name="id">
+              <xsl:call-template name="id"/>
+            </xsl:with-param>
+            <xsl:with-param name="style">
+              <xsl:choose>
+                <xsl:when test="self::tei:surname">font-variant:small-caps;</xsl:when>
+                <xsl:otherwise>
+                  <xsl:value-of select="@style"/>
+                </xsl:otherwise>
+              </xsl:choose>
+            </xsl:with-param>
+          </xsl:call-template>
+          <xsl:call-template name="linking"/>
           <!-- Make an exception here for @xml:base ? -->
           <xsl:choose>
             <xsl:when test="self::tei:persName">
@@ -2301,12 +2274,6 @@ Elements block or inline level
               <xsl:attribute name="property">dbo:place</xsl:attribute>
             </xsl:when>
           </xsl:choose>
-          <xsl:attribute name="id">
-            <xsl:call-template name="id"/>
-          </xsl:attribute>
-          <xsl:if test="self::tei:surname">
-            <xsl:attribute name="style">font-variant:small-caps;</xsl:attribute>
-          </xsl:if>
           <xsl:apply-templates>
             <xsl:with-param name="from" select="$from"/>
           </xsl:apply-templates>
@@ -2332,10 +2299,15 @@ Elements block or inline level
             <xsl:with-param name="rend">
               <xsl:value-of select="@rend"/>
             </xsl:with-param>
+            <xsl:with-param name="style">
+              <xsl:choose>
+                <xsl:when test="self::tei:surname">font-variant:small-caps;</xsl:when>
+                <xsl:otherwise>
+                  <xsl:value-of select="@style"/>
+                </xsl:otherwise>
+              </xsl:choose>
+            </xsl:with-param>
           </xsl:call-template>
-          <xsl:if test="self::tei:surname">
-            <xsl:attribute name="style">font-variant:small-caps;</xsl:attribute>
-          </xsl:if>
           <xsl:apply-templates/>
         </span>
       </xsl:otherwise>
@@ -2527,165 +2499,5 @@ Elements block or inline level
         </xsl:choose>
       </xsl:with-param>
     </xsl:call-template>
-  </xsl:template>
-  <!--
-Attributes
-
-Centralize some html attribute policy, especially for id, and class
-  -->
-  <xsl:template name="atts">
-    <!-- Add some html classes to the automatic ones -->
-    <xsl:param name="rend" select="@rend"/>
-    <!-- Ddelegate class attribution to another template -->
-    <xsl:call-template name="class">
-      <xsl:with-param name="rend" select="$rend"/>
-    </xsl:call-template>
-    <!-- Shall we identify element ? -->
-    <xsl:choose>
-      <!--
-      <xsl:when test="normalize-space(@id) != ''">
-        <xsl:attribute name="id">
-          <xsl:value-of select="translate(normalize-space(@id), ' ', '')"/>
-        </xsl:attribute>
-      </xsl:when>
-      -->
-      <xsl:when test="normalize-space(@xml:id) != ''">
-        <xsl:attribute name="id">
-          <xsl:value-of select="translate(normalize-space(@xml:id), ' ', '')"/>
-        </xsl:attribute>
-      </xsl:when>
-      <xsl:when test="generate-id(..) = generate-id(/*/tei:text)">
-        <xsl:attribute name="id">
-          <xsl:call-template name="id"/>
-        </xsl:attribute>
-      </xsl:when>
-      <xsl:when test="@ana">
-        <xsl:attribute name="id">
-          <xsl:call-template name="id"/>
-        </xsl:attribute>
-      </xsl:when>
-    </xsl:choose>
-    <!-- Process other know attributes -->
-    <xsl:apply-templates select="@*"/>
-  </xsl:template>
-  
-  <!-- Provide automatic classes from TEI names -->
-  <xsl:template name="class">
-    <xsl:param name="rend" select="@rend"/>
-    <!-- @rend may be used as a free text attribute, be careful -->
-    <xsl:variable name="value">
-      <xsl:value-of select="$rend"/>
-      <!-- Name of the element (except from a list where TEI info will be redundant with HTML name) -->
-      <xsl:if test="not(contains( ' abbr add code del emph hi q ref row seg ' , concat(' ', local-name(), ' ')))">
-        <xsl:text> </xsl:text>
-        <xsl:value-of select="local-name()"/>
-      </xsl:if>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@type"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@subtype"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@role"/>
-      <xsl:if test="@ana != ''"> ana</xsl:if>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@ana"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@evidence"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@place"/>
-      <xsl:text> </xsl:text>
-      <!-- lang is a useful class for some rendering (ex: greek fonts) -->
-      <xsl:value-of select="@xml:lang"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="translate(@rendition, '#', '')"/>
-    </xsl:variable>
-    <xsl:variable name="norm" select="normalize-space($value)"/>
-    <xsl:if test="$norm != ''">
-      <xsl:attribute name="class">
-        <xsl:value-of select="$norm"/>
-      </xsl:attribute>
-    </xsl:if>
-  </xsl:template>
-  <!-- by default, do nothing on attribute -->
-  <xsl:template match="tei:*/@*" priority="-2"/>
-  <!-- Genererate html attributes from  à target attribute -->
-  <xsl:template match="@ref | @target | @lemmaRef" name="linking">
-    <xsl:param name="path" select="."/>
-    <xsl:choose>
-      <!-- Que faire avec witDetail/@target ? -->
-      <xsl:when test="../@wit"/>
-      <!-- Hide mail adress -->
-      <xsl:when test="contains($path, '@')">
-        <xsl:attribute name="href">#</xsl:attribute>
-        <xsl:attribute name="onmouseover">
-          <xsl:text>this.href='mailto:</xsl:text>
-          <xsl:value-of select="substring-before($path, '@')"/>
-          <xsl:text>'+'\x40'+'</xsl:text>
-          <xsl:value-of select="substring-after($path, '@')"/>
-          <xsl:text>'</xsl:text>
-        </xsl:attribute>
-      </xsl:when>
-      <!-- internal link, should point an existing element (maybe not) -->
-      <xsl:when test="starts-with($path, '#') and key('id', substring($path, 2))">
-        <xsl:for-each select="key('id', substring($path, 2))[1]">
-          <xsl:attribute name="href">
-            <xsl:call-template name="href"/>
-          </xsl:attribute>
-          <xsl:attribute name="title">
-            <xsl:call-template name="href"/>
-          </xsl:attribute>
-        </xsl:for-each>
-        <!-- perf mode href ? -->
-      </xsl:when>
-      <!-- internal link with no # -->
-      <xsl:when test="key('id', $path)">
-        <!-- perf mode href ? -->
-        <xsl:for-each select="key('id', $path)[1]">
-          <xsl:attribute name="href">
-            <xsl:call-template name="href"/>
-          </xsl:attribute>
-        </xsl:for-each>
-      </xsl:when>
-      <xsl:otherwise>
-        <xsl:attribute name="href">
-          <xsl:value-of select="$path"/>
-        </xsl:attribute>
-      </xsl:otherwise>
-    </xsl:choose>
-  </xsl:template>
-  <!-- @id, @lang, réécriture de certains attributs standard pour xhtml -->
-  <xsl:template match="@xml:lang | @xml:id">
-    <xsl:variable name="id0"> '":,; </xsl:variable>
-    <xsl:attribute name="{local-name(.)}">
-      <xsl:value-of select="translate(., $id0, '')"/>
-    </xsl:attribute>
-  </xsl:template>
-  <xsl:template match="@style">
-    <xsl:attribute name="style">
-      <xsl:value-of select="."/>
-    </xsl:attribute>
-  </xsl:template>
-  <!-- @xml:*, attributs à recopier à l'identique -->
-  <xsl:template match="@xml:base">
-    <xsl:copy-of select="."/>
-  </xsl:template>
-  <!-- @nana -->
-  <xsl:template match="@ana">
-    <xsl:choose>
-      <xsl:when test="contains(., 'nosnippet')">
-        <xsl:attribute name="data-nosnippet"/>
-      </xsl:when>
-      <xsl:otherwise>
-	    <xsl:attribute name="data-key">
-	      <xsl:value-of select="."/>
-	    </xsl:attribute>
-      </xsl:otherwise>
-    </xsl:choose>
-  </xsl:template>
-  <!-- @type -->
-  <xsl:template match="@type">
-    <xsl:attribute name="data-tei-type">
-      <xsl:value-of select="normalize-space(.)"/>
-    </xsl:attribute>
   </xsl:template>
 </xsl:transform>

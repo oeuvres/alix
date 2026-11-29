@@ -292,7 +292,7 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
     <xsl:choose>
       <!-- In that case, links are already provided in the source -->
       <xsl:when test="parent::tei:seg[contains(@rendition, '#interval')]">
-        <a id="{$id}_">&#x200c;</a>
+        <a id="{$id}_">‌</a>
       </xsl:when>
       <xsl:otherwise>
         <!-- TODO, multi cibles -->
@@ -309,7 +309,7 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
           </xsl:choose>
         </xsl:variable>
         <xsl:if test="translate($lastchar, '  &#9;&#10;&#13;', '') != ''"> </xsl:if>
-        <a class="{$class}" role="doc-noteref" href="{$target}" id="{$id}">
+        <a class="{$class}" role="doc-noteref" href="{$target}" id="{$id}" data-noindex="">
           <xsl:value-of select="$n"/>
         </a>
       </xsl:otherwise>
@@ -433,7 +433,7 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
     <xsl:variable name="n">
       <xsl:apply-templates select="." mode="n"/>
     </xsl:variable>
-    <a class="{$class}" role="doc-backlink">
+    <a class="{$class}" role="doc-backlink" data-noindex="">
       <xsl:attribute name="href">
         <xsl:choose>
           <xsl:when test="@target">
@@ -484,19 +484,18 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
 01-Dec-2023: Removed the requirements to imply list items descendants of doc-bibliography 
 and doc-endnotes are doc-biblioentry and doc-endnote.
     -->
-    <aside role="note">
-      <xsl:call-template name="noteatts">
+    <aside role="doc-footnote">
+      <xsl:call-template name="atts">
         <xsl:with-param name="class">
           <xsl:choose>
             <xsl:when test="@resp='author'">1</xsl:when>
             <xsl:when test="@resp='editor'">a</xsl:when>
           </xsl:choose>
         </xsl:with-param>
+        <xsl:with-param name="id">
+          <xsl:value-of select="$id"/>
+        </xsl:with-param>
       </xsl:call-template>
-      <xsl:attribute name="id">
-        <xsl:value-of select="$id"/>
-      </xsl:attribute>
-      <xsl:attribute name="role">doc-footnote</xsl:attribute>
       <xsl:variable name="noteback">
         <xsl:choose>
           <xsl:when test="@place = 'margin'"/>
@@ -552,7 +551,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       <!-- Variante, en note de bas de page -->
       <xsl:when test="self::tei:app">
         <span>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
           <xsl:text> </xsl:text>
           <xsl:apply-templates select="tei:rdg | tei:note | tei:witDetail"/>
         </span>
@@ -574,14 +573,6 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
           <i>
             <xsl:call-template name="anchors">
               <xsl:with-param name="anchors" select="@source"/>
-            </xsl:call-template>
-          </i>
-        </xsl:if>
-        <xsl:if test="@reason">
-          <xsl:text> </xsl:text>
-          <i>
-            <xsl:call-template name="message">
-              <xsl:with-param name="id" select="@reason"/>
             </xsl:call-template>
           </i>
         </xsl:if>
@@ -616,7 +607,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   <!-- Citations numérotées, la référence apparaît en note de bas de page, une animation permet de la mettre en valeur -->
   <xsl:template match="tei:p//tei:cit[@n]">
     <span>
-      <xsl:call-template name="noteatts">
+      <xsl:call-template name="atts">
         <xsl:with-param name="class">cit_n</xsl:with-param>
       </xsl:call-template>
       <xsl:for-each select="*">
@@ -631,7 +622,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       <xsl:variable name="id">
         <xsl:call-template name="id"/>
       </xsl:variable>
-      <a class="noteref" href="#{$id}" name="_{$id}" role="doc-noteref">
+      <a class="noteref" href="#{$id}" name="_{$id}" role="doc-noteref" data-noindex="">
         <xsl:value-of select="@n"/>
       </a>
       <span class="listBibl">
@@ -644,13 +635,13 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
     <xsl:choose>
       <xsl:when test="not(tei:p|tei:div)">
         <p>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
           <xsl:apply-templates/>
         </p>
       </xsl:when>
       <xsl:otherwise>
         <div>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
           <xsl:apply-templates/>
         </div>
       </xsl:otherwise>
@@ -702,7 +693,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       <xsl:text> </xsl:text>
     </xsl:if>
     <span>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <xsl:apply-templates/>
     </span>
   </xsl:template>
@@ -714,7 +705,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       <xsl:when test="preceding-sibling::tei:rdg"> ; </xsl:when>
     </xsl:choose>
     <span>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <!-- si même leçon que la précédente, pas la pein de la copier -->
       <xsl:choose>
         <xsl:when test=". = preceding-sibling::tei:rdg"/>
@@ -725,14 +716,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       <xsl:call-template name="anchors"/>
       <xsl:choose>
         <!-- Mot clé, chercher un intitulé -->
-        <xsl:when test="@cause and normalize-space(@cause) != ''">
-          <xsl:text> </xsl:text>
-          <i>
-            <xsl:call-template name="message">
-              <xsl:with-param name="id" select="@cause"/>
-            </xsl:call-template>
-          </i>
-        </xsl:when>
+        <xsl:when test="@cause and normalize-space(@cause) != ''"/>
         <!-- texte libre -->
         <xsl:when test="@hand|@place and normalize-space(@hand|@place) != ''">
           <xsl:text> </xsl:text>
@@ -743,30 +727,16 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
         <!-- suivant identique, lui laisser l'intitulé automatique -->
         <xsl:when test=" . = following-sibling::tei:rdg"/>
         <!-- Rien en principal, c'est une addition -->
-        <xsl:when test="../lem = ''">
-          <xsl:text> </xsl:text>
-          <i>
-            <xsl:call-template name="message">
-              <xsl:with-param name="id">add</xsl:with-param>
-            </xsl:call-template>
-          </i>
-        </xsl:when>
+        <xsl:when test="../lem = ''"/>
         <!-- Rien à ajouter, c'est une omission -->
-        <xsl:when test=". = ''">
-          <xsl:text> </xsl:text>
-          <i>
-            <xsl:call-template name="message">
-              <xsl:with-param name="id">omit</xsl:with-param>
-            </xsl:call-template>
-          </i>
-        </xsl:when>
+        <xsl:when test=". = ''"/>
       </xsl:choose>
     </span>
   </xsl:template>
   <!-- abbréviation, avec possible forme normale -->
   <xsl:template match="tei:abbr">
     <abbr>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <xsl:apply-templates/>
     </abbr>
   </xsl:template>
@@ -779,7 +749,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   <!-- développement silencieux d’abréviation -->
   <xsl:template match="tei:ex">
     <ins>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <xsl:apply-templates/>
     </ins>
   </xsl:template>
@@ -788,7 +758,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
     <ins>
       <xsl:choose>
         <xsl:when test="@source">
-          <xsl:call-template name="noteatts">
+          <xsl:call-template name="atts">
             <xsl:with-param name="class">tipshow</xsl:with-param>
           </xsl:call-template>
           <!-- ??
@@ -798,7 +768,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
           -->
         </xsl:when>
         <xsl:otherwise>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
         </xsl:otherwise>
       </xsl:choose>
       <xsl:text>[</xsl:text>
@@ -838,22 +808,15 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   <!-- Insertions -->
   <xsl:template match="tei:add">
     <ins>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <xsl:apply-templates/>
     </ins>
   </xsl:template>
   <!-- Suppressions -->
   <xsl:template match="tei:del">
     <del>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <xsl:apply-templates/>
-      <xsl:if test="@ana">
-        <xsl:text> [</xsl:text>
-        <xsl:call-template name="message">
-          <xsl:with-param name="id" select="@ana"/>
-        </xsl:call-template>
-        <xsl:text>]</xsl:text>
-      </xsl:if>
     </del>
   </xsl:template>
   <!-- Alternative, conserver les espacements (faut-il un conteneur ?) -->
@@ -861,7 +824,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
     <xsl:choose>
       <xsl:when test="false()">
         <span>
-          <xsl:call-template name="noteatts">
+          <xsl:call-template name="atts">
             <xsl:with-param name="class">tipshow</xsl:with-param>
           </xsl:call-template>
           <!-- ??
@@ -874,7 +837,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       </xsl:when>
       <xsl:when test="tei:orig and tei:reg">
         <span>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
           <xsl:attribute name="title">
             <xsl:if test="*/@source">
               <xsl:value-of select="*/@source"/>
@@ -887,7 +850,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       </xsl:when>
       <xsl:when test="tei:sic and tei:corr">
         <span>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
           <xsl:attribute name="title">
             <xsl:if test="*/@source">
               <xsl:value-of select="*/@source"/>
@@ -900,7 +863,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       </xsl:when>
       <xsl:when test="tei:add and tei:del">
         <span>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
           <xsl:attribute name="title">
             <xsl:if test="*/@source">
               <xsl:value-of select="*/@source"/>
@@ -913,7 +876,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       </xsl:when>
       <xsl:when test="tei:abbr and tei:expan">
         <span>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
           <xsl:attribute name="title">
             <xsl:if test="*/@source">
               <xsl:value-of select="*/@source"/>
@@ -926,7 +889,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
       </xsl:when>
       <xsl:otherwise>
         <span>
-          <xsl:call-template name="noteatts"/>
+          <xsl:call-template name="atts"/>
           <xsl:apply-templates select="*"/>
         </span>
       </xsl:otherwise>
@@ -935,7 +898,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   <!-- Correction -->
   <xsl:template match="tei:choice/tei:corr | tei:reg | tei:choice[tei:abbr]/tei:expan">
     <ins>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <xsl:if test="preceding-sibling::*">
         <xsl:text> </xsl:text>
       </xsl:if>
@@ -944,7 +907,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   </xsl:template>
   <xsl:template match="tei:choice/tei:sic | tei:choice/tei:abbr | tei:orig">
     <del>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <!-- Espace avant un mot ? attention si l'alternative est au milieu d'un mot -->
       <xsl:apply-templates/>
     </del>
@@ -952,7 +915,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   <!-- (?) -->
   <xsl:template match="tei:interp">
     <span>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <xsl:apply-templates/>
     </span>
   </xsl:template>
@@ -962,19 +925,6 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   </xsl:template>
   <xsl:template match="tei:gap">
     <span class="gap">
-      <xsl:attribute name="title">
-        <xsl:call-template name="message">
-          <xsl:with-param name="id">gap</xsl:with-param>
-        </xsl:call-template>
-        <xsl:if test="@extent">
-          <xsl:text> : </xsl:text>
-          <xsl:value-of select="@extent"/>
-          <xsl:text> </xsl:text>
-          <xsl:call-template name="message">
-            <xsl:with-param name="id">chars</xsl:with-param>
-          </xsl:call-template>
-        </xsl:if>
-      </xsl:attribute>
       <xsl:choose>
         <xsl:when test="not(../tei:w)"/>
         <xsl:when test="preceding-sibling::*[1][self::tei:w]">
@@ -986,15 +936,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
         <xsl:when test="@extent and not(text())">
           <xsl:value-of select="substring('........................................................................................................', 1, @extent)"/>
         </xsl:when>
-        <xsl:when test="@reason">
-          <xsl:call-template name="message">
-            <xsl:with-param name="id" select="@reason"/>
-          </xsl:call-template>
-          <xsl:if test="@unit">
-            <xsl:text> </xsl:text>
-            <xsl:value-of select="@unit"/>
-          </xsl:if>
-        </xsl:when>
+        <xsl:when test="@reason">…</xsl:when>
         <xsl:when test=". != ''">
           <xsl:apply-templates/>
         </xsl:when>
@@ -1010,7 +952,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   <!-- Dommage -->
   <xsl:template match="tei:damage">
     <span>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <xsl:text>[</xsl:text>
       <xsl:apply-templates/>
       <xsl:text>]</xsl:text>
@@ -1019,7 +961,7 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
   <!-- Conteneur de variantes importantes -->
   <xsl:template match="tei:app[@rend='table']">
     <table>
-      <xsl:call-template name="noteatts"/>
+      <xsl:call-template name="atts"/>
       <!-- afficher l'intitulé de witness -->
       <xsl:for-each select="*[. != '']">
         <xsl:variable name="pos">
@@ -1036,12 +978,12 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
           <td valign="top">
             <xsl:choose>
               <xsl:when test="position()=1">
-                <xsl:call-template name="noteatts">
+                <xsl:call-template name="atts">
                   <xsl:with-param name="class">first</xsl:with-param>
                 </xsl:call-template>
               </xsl:when>
               <xsl:otherwise>
-                <xsl:call-template name="noteatts">
+                <xsl:call-template name="atts">
                   <xsl:with-param name="class">more</xsl:with-param>
                 </xsl:call-template>
               </xsl:otherwise>
@@ -1051,63 +993,5 @@ and doc-endnotes are doc-biblioentry and doc-endnote.
         </xsl:for-each>
       </tr>
     </table>
-  </xsl:template>
-  <xsl:template name="noteatts">
-    <!-- Add some html classes to the automatic ones -->
-    <xsl:param name="class"/>
-    <!-- Ddelegate class attribution to another template -->
-    <xsl:call-template name="noteclass">
-      <xsl:with-param name="class" select="$class"/>
-    </xsl:call-template>
-    <!-- Shall we identify element ? -->
-    <xsl:choose>
-      <xsl:when test="normalize-space(@xml:id) != ''">
-        <xsl:attribute name="id">
-          <xsl:value-of select="translate(normalize-space(@xml:id), ' ', '')"/>
-        </xsl:attribute>
-      </xsl:when>
-    </xsl:choose>
-    <!-- Process other know attributes -->
-    <xsl:apply-templates select="@*"/>
-  </xsl:template>
-  <!-- Provide automatic classes from TEI names -->
-  <xsl:template name="noteclass">
-    <xsl:param name="class"/>
-    <!-- @rend may be used as a free text attribute, be careful -->
-    <xsl:variable name="value">
-      <xsl:value-of select="$class"/>
-      <xsl:text> </xsl:text>
-      <!-- Name of the element (except from a list where TEI info will be redundant with HTML name) -->
-      <xsl:if test="not(contains( ' abbr add cell code del eg emph hi item list q ref row seg table ' , concat(' ', local-name(), ' ')))">
-        <xsl:value-of select="local-name()"/>
-      </xsl:if>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@type"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@subtype"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@role"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@ana"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@evidence"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="@place"/>
-      <xsl:text>note</xsl:text>
-      <xsl:text> </xsl:text>
-      <!-- lang is a useful class for some rendering (ex: greek fonts) -->
-      <xsl:value-of select="@xml:lang"/>
-      <xsl:text> </xsl:text>
-      <!-- parameter value -->
-      <xsl:value-of select="@rend"/>
-      <xsl:text> </xsl:text>
-      <xsl:value-of select="translate(@rendition, '#', '')"/>
-    </xsl:variable>
-    <xsl:variable name="norm" select="normalize-space($value)"/>
-    <xsl:if test="$norm != ''">
-      <xsl:attribute name="class">
-        <xsl:value-of select="$norm"/>
-      </xsl:attribute>
-    </xsl:if>
   </xsl:template>
 </xsl:transform>
