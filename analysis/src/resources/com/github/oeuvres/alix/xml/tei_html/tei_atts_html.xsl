@@ -40,11 +40,12 @@
     <xsl:if test="normalize-space($style) != ''">
       <xsl:attribute name="style"><xsl:value-of select="$style"/></xsl:attribute>
     </xsl:if>
-    <!-- Formulas and bibliographical references remain visible, but are not indexed. -->
+    <!-- Formulas, bibliographical references and speaker labels are visible, but not indexed. -->
     <xsl:if test="
       $noindex
       or self::tei:formula
       or self::tei:bibl
+      or self::tei:speaker
       or contains($ana, ' #noindex ')
       or contains($ana, ' noindex ')
     ">
