@@ -41,8 +41,9 @@ import com.github.oeuvres.alix.util.WordTokenizer;
  * </p>
  *
  * <p>
- * Exact terms are resolved against the configured frozen index reader. When
- * Hunspell is available, indexed dictionary roots are preferred. Otherwise,
+ * Exact terms are resolved against the configured frozen index reader. Indexed
+ * apostrophe and hyphen compounds are preserved before clitic splitting. For
+ * other terms, indexed Hunspell roots are preferred when available. Otherwise,
  * the indexed surface form is retained. Terms for which neither an indexed
  * root nor an indexed surface form exists are suppressed. Unquoted wildcard
  * and prefix expressions retain their original multi-term behaviour.
@@ -328,29 +329,42 @@ public class SpanQueryParser
     }
 
     /**
-     * Appends ordinary tokenizer output as term tokens.
+     * Appends normalized tokens, preserving indexed compounds before clitic
+     * decomposition. Unknown compounds retain the usual tokenizer behavior.
      *
      * @param tokens destination token list
      * @param text unquoted query fragment
+     * @throws IOException if indexed terms cannot be read
      */
     private void addTerms(
         final List<QueryToken> tokens,
         final CharSequence text
-    ) {
+    ) throws IOException {
         if (text.isEmpty()) {
             return;
         }
 
-        for (final String word : tokenizer.tokenize(text.toString())) {
-            if (!word.isBlank()) {
+        for (final String word : tokenizer.tokenizeRaw(text)) {
+            if (word.isBlank()) {
+                continue;
+            }
+            if (!isCompound(word) || (word.indexOf('*') < 0
+                && word.indexOf('?') < 0
+                && reader.docFreq(new Term(field, word.replace('_', ' '))) > 0)) {
                 tokens.add(QueryToken.term(word, false));
+                continue;
+            }
+            for (final String part : tokenizer.tokenize(word)) {
+                if (!part.isBlank()) {
+                    tokens.add(QueryToken.term(part, false));
+                }
             }
         }
     }
 
     /**
      * Appends quoted text as one multiword term after normalization by the
-     * configured tokenizer.
+     * configured tokenizer, without clitic decomposition.
      *
      * @param tokens destination token list
      * @param text text found between double quotes
@@ -364,7 +378,7 @@ public class SpanQueryParser
         }
 
         final StringBuilder term = new StringBuilder();
-        for (final String word : tokenizer.tokenize(text.toString())) {
+        for (final String word : tokenizer.tokenizeRaw(text)) {
             if (word.isBlank()) {
                 continue;
             }
@@ -446,6 +460,17 @@ public class SpanQueryParser
             .appendCodePoint(other)
             .append(text, Character.charCount(head), text.length())
             .toString();
+    }
+
+    /**
+     * Tests whether a normalized token may undergo French clitic splitting.
+     *
+     * @param word normalized token
+     * @return true if the token contains an apostrophe or a hyphen
+     */
+    private static boolean isCompound(final String word)
+    {
+        return word.indexOf('\'') >= 0 || word.indexOf('-') >= 0;
     }
 
     /**
@@ -582,7 +607,8 @@ public class SpanQueryParser
      * Quoted terms match indexed terms literally, bypassing wildcard expansion,
      * stopword filtering, and Hunspell. Unquoted wildcard and prefix terms
      * retain their existing behaviour. For an unquoted ordinary term, a form
-     * that Hunspell itself reports as a root is kept unchanged. Otherwise,
+     * containing an apostrophe or hyphen is kept unchanged if indexed, as is a
+     * form that Hunspell itself reports as a root. Otherwise,
      * indexed Hunspell roots are preferred when available, then the indexed
      * surface form is retained as a fallback. The method returns {@code null}
      * when no indexed exact term can be produced.
@@ -626,6 +652,12 @@ public class SpanQueryParser
         }
         
         final Term exactTerm = new Term(field, text);
+        if (isCompound(text) && reader.docFreq(exactTerm) > 0) {
+            return new ResolvedTerm(
+                new SpanTermQuery(exactTerm),
+                List.of(renderTerm(text, false))
+            );
+        }
 
         // TODO MWE
         if (hunspell != null && text.indexOf(' ') < 0) {
@@ -677,12 +709,14 @@ public class SpanQueryParser
 
     /**
      * Splits raw query text into ordinary terms, quoted multiword terms, and
-     * parenthesis markers.
+     * parenthesis markers. Serialized because the tokenizer is mutable and
+     * the parser may be shared by concurrent requests.
      *
      * @param queryText non-blank raw query text
      * @return lexical query tokens
+     * @throws IOException if indexed terms cannot be read
      */
-    private List<QueryToken> tokenize(final String queryText)
+    private synchronized List<QueryToken> tokenize(final String queryText) throws IOException
     {
         final List<QueryToken> tokens = new ArrayList<>();
         final StringBuilder text = new StringBuilder();

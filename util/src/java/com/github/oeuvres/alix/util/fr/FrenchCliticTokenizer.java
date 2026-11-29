@@ -1,5 +1,8 @@
 package com.github.oeuvres.alix.util.fr;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import com.github.oeuvres.alix.util.Char;
 import com.github.oeuvres.alix.util.CharsDic;
 import com.github.oeuvres.alix.util.CharsMap;
@@ -176,6 +179,26 @@ public final class FrenchCliticTokenizer implements WordTokenizer {
     public void reset(final CharSequence text) {
         clear();
         this.text = text;
+    }
+
+    /**
+     * Returns normalized raw tokens without applying clitic rules.
+     *
+     * @param text the input text
+     * @return stable normalized raw tokens
+     */
+    @Override
+    public List<String> tokenizeRaw(final CharSequence text) {
+        final List<String> words = new ArrayList<>();
+        reset(text);
+        try {
+            while (readRawToken()) {
+                words.add(raw.toString());
+            }
+            return words;
+        } finally {
+            clear();
+        }
     }
 
     /**

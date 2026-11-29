@@ -541,7 +541,7 @@ public abstract class Op
             case "simple" -> new KeynessScorer.SimpleMaths(simplek);
             case "simpleridf" -> new KeynessScorer.SimpleRidf(simplek);
             case "simpledisp" -> new KeynessScorer.SimpleDispersion(simplek);
-            default -> new KeynessScorer.SimpleMaths(simplek);
+            default -> new KeynessScorer.SimpleRidf(simplek);
         };
         return scorer.specif(specif);
     }

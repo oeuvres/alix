@@ -79,6 +79,17 @@ public interface WordTokenizer {
     }
 
     /**
+     * Returns normalized raw words before optional clitic decomposition.
+     * Tokenizers that do not decompose words can use the default behavior.
+     *
+     * @param text the input text
+     * @return stable normalized raw words
+     */
+    default List<String> tokenizeRaw(final CharSequence text) {
+        return tokenize(text);
+    }
+
+    /**
      * Returns the current word.
      *
      * <p>The returned value is transient. Callers that need to retain it must
