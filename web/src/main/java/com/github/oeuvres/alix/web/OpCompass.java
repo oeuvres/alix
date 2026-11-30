@@ -42,6 +42,8 @@ import static com.github.oeuvres.alix.web.Pars.*;
  * of the whole field instead, with positional pair edges, lexical dispersion
  * (1 - DP), graph clusters, and no pivots or focuses.
  * Theme mode uses the keyword plane and its reference-vector centroid.
+ * Single-pivot queries cluster terms by positive association in their shared
+ * query contexts, without including the query pivots in the graph.
  */
 public class OpCompass extends Op
 {
@@ -138,13 +140,16 @@ public class OpCompass extends Op
      * @param mat cooccurrence matrix, or null
      * @param railCoocs positional sample statistics, or null for snippet contexts
      * @param scorer association measure for edges
-     * @return positive association matrix for theme mode, or null
+     * @param cluster whether to collect positive association weights for clustering
+     * @return positive association matrix when requested and available, or null
      * @throws IOException if writing fails
      */
     private static double[][] coocs(final JsonWriter json, final IntMatrixById mat,
-            final CoocMatRail railCoocs, final AssociationMeasure scorer) throws IOException
+            final CoocMatRail railCoocs, final AssociationMeasure scorer,
+            final boolean cluster) throws IOException
     {
-        final double[][] weights = railCoocs == null ? null : new double[mat.rowCount()][mat.colCount()];
+        final double[][] weights = cluster && mat != null
+            ? new double[mat.rowCount()][mat.colCount()] : null;
         json.beginArray();
         if (mat != null) {
             final boolean pairs = railCoocs != null;
@@ -407,8 +412,9 @@ public class OpCompass extends Op
             }
         }
         final int[] placedIds = placed.stream().mapToInt(Integer::intValue).toArray();
+        final boolean cluster = theme || (pivotCount == 1 && terms.focuses().isEmpty());
         int requestedClusters = 0;
-        if (theme) {
+        if (cluster) {
             final String value = pars.getString("clusters", Integer.toString(CoocClusters.DEFAULT_CLUSTERS));
             try {
                 requestedClusters = "auto".equals(value) ? CoocClusters.AUTO : Integer.parseInt(value);
@@ -525,8 +531,9 @@ public class OpCompass extends Op
             json.name("coocUnit").value(theme ? "pairs" : "contexts");
             if (theme) json.name("coocDistance").value(distance);
             json.name("coocs");
-            final double[][] weights = coocs(json, mat, railCoocs, new AssociationMeasure.LogLikelihood());
-            if (theme) clusters(json, mat, weights, requestedClusters);
+            final double[][] weights = coocs(json, mat, railCoocs, new AssociationMeasure.LogLikelihood(),
+                cluster);
+            if (cluster) clusters(json, mat, weights, requestedClusters);
 
             json.endObject(); // data
             json.endObject();
