@@ -1,127 +1,313 @@
 à base de	po:ADP
+à bien des égards	po:ADV
 à bon droit	po:ADV
+à bon escient	po:ADV
 à bord	po:ADV
 à bord de	po:ADP
 à bout de	po:ADP
 à bout de force	po:ADJ
+à bout de souffle	po:ADJ
 à bout portant	po:ADV
+à bras ouverts	po:ADV
+à bras-le-corps	po:ADV
+à brule-pourpoint	po:ADV st:à_brûle-pourpoint
 à brûle-pourpoint	po:ADV
-a capella	po:ADV
+a capella	po:ADV st:a_cappella
 a cappella	po:ADV
 à cause de	po:ADP
-à cet égard	po:ADP
+à cause des	po:ADP st:à_cause_de
+à cause du	po:ADP st:à_cause_de
+à ce compte-là	po:ADV
+à ce moment-là	po:ADV
+à ce propos	po:ADV
+à ce sujet	po:ADV
+à ce titre	po:ADV
+à cela près que	po:SCONJ
+à cent pour cent	po:ADV
+à cet effet	po:ADV
+à cet égard	po:ADV
 à chaque fois	po:ADV
 à chaque fois que	po:SCONJ
+à charge de	po:ADP
+à charge des	po:ADP st:à_charge_de
+à charge du	po:ADP st:à_charge_de
 à cloche-pied	po:ADV
 à compter de	po:ADP
 à condition de	po:ADP
+à condition que	po:SCONJ
 a contrario	po:ADV
+à contre-coeur	po:ADV st:à_contrecœur
+à contre-courant	po:ADV
+à contre-cœur	po:ADV st:à_contrecœur
+à contrecœur	po:ADV
+à contretemps	po:ADV
+à corps perdu	po:ADV
+à côté	po:ADV
 à côté de	po:ADP
+à côté des	po:ADP st:à_côté_de
+à côté du	po:ADP st:à_côté_de
 à coup de	po:ADP
 à coup sûr	po:ADV
+à court de	po:ADJ
+à court terme	po:ADV
+à cœur joie	po:ADV
+à cœur ouvert	po:ADV
+à cœur perdu	po:ADV
+à découvert	po:ADV
+à défaut	po:ADV
 à défaut de	po:ADP
-à des degrés divers	po:ADV
+à dessein	po:ADV
 à dessein de	po:ADP
 à destination de	po:ADP
+à Dieu ne plaise	po:INTJ
+à dire le vrai	po:ADV
+à dire vrai	po:ADV
+à double tranchant	po:ADJ
 à fin de	po:ADP
+à fleur de peau	po:ADJ
 à fond	po:ADV
 à force de	po:ADP
+à force des	po:ADP st:à_force_de
+à force du	po:ADP st:à_force_de
 a fortiori	po:ADV
-à fortiori	po:ADV
+à fortiori	po:ADV st:a_fortiori
 a giorno	po:ADV
-à giorno	po:ADV
+à giorno	po:ADV st:a_giorno
 à glagla	po:ADV
 à grand renfort de	po:ADP
 à haute voix	po:ADV
+à huis clos	po:ADV
+à jamais	po:ADV
 à jeun	po:ADV
+à jour	po:ADJ
 à juste titre	po:ADV
+à la belle étoile	po:ADV
+à la carte	po:ADV
+à la chaîne	po:ADV
+à la charge de	po:ADP
+à la charge des	po:ADP st:à_la_charge_de
+à la charge du	po:ADP st:à_la_charge_de
+à la condition de	po:ADP
+à la dernière minute	po:ADV
+à la dérobée	po:ADV
+à la différence de	po:ADP
+à la différence des	po:ADP st:à_la_différence_de
+à la différence du	po:ADP st:à_la_différence_de
+à la faveur de	po:ADP
+à la faveur des	po:ADP st:à_la_faveur_de
+à la faveur du	po:ADP st:à_la_faveur_de
+à la file	po:ADV
+à la fois	po:ADV
+à la folie	po:ADV
+à la française	po:ADV
+à la hâte	po:ADV
+à la hauteur	po:ADJ
+à la hauteur de	po:ADP
+à la hauteur des	po:ADP st:à_la_hauteur_de
+à la hauteur du	po:ADP st:à_la_hauteur_de
+à la légère	po:ADV
+à la limite	po:ADV
+à la limite de	po:ADP
+à la limite des	po:ADP st:à_la_limite_de
+à la limite du	po:ADP st:à_la_limite_de
+à la longue	po:ADV
+à la lumière de	po:ADP
+à la main	po:ADV
+à la mémoire de	po:ADP
+à la merci de	po:ADP
+à la merci des	po:ADP st:à_la_merci_de
+à la merci du	po:ADP st:à_la_merci_de
+à la mode	po:ADJ
+à la page	po:ADJ
+à la place de	po:ADP
+à la place des	po:ADP st:à_la_place_de
+à la place du	po:ADP st:à_la_place_de
+à la portée de	po:ADP
+à la portée des	po:ADP st:à_la_portée_de
+à la portée du	po:ADP st:à_la_portée_de
+à la queue leu leu	po:ADV
+à la réserve de	po:ADP
+à la rigueur	po:ADV
+à la ronde	po:ADV
+à la saint-glinglin	po:ADV
+à la sauvette	po:ADV
+à la suite de	po:ADP
+à la suite des	po:ADP st:à_la_suite_de
+à la suite du	po:ADP st:à_la_suite_de
+à la veille de	po:ADP
+à la veille des	po:ADP st:à_la_veille_de
+à la veille du	po:ADP st:à_la_veille_de
+à la volée	po:ADV
+à la vue de	po:ADP
+à leur encontre	po:ADV
+à long terme	po:ADV
+à lurelure	po:ADV
+à l’abandon	po:ADJ
+à l’abri	po:ADV
+à l’abri de	po:ADP
+à l’abri des	po:ADP st:à_l’abri_de
+à l’abri du	po:ADP st:à_l’abri_de
 à l’adresse de	po:ADP
 à l’aide de	po:ADP
+à l’aide des	po:ADP st:à_l’aide_de
+à l’aide du	po:ADP st:à_l’aide_de
+à l’aise	po:ADV
+à l’amiable	po:ADV
+à l’approche de	po:ADP
+à l’approche des	po:ADP st:à_l’approche_de
+à l’approche du	po:ADP st:à_l’approche_de
 à l’appui de	po:ADP
-à l’aulne de	po:ADP
+à l’aulne de	po:ADP st:à_l’aune_de
 à l’aune de	po:ADP
-à l’autre bout de	po:ADP
-à l’avenant	po:ADP
+à l’avance	po:ADV
+à l’avenant	po:ADV
+à l’avenir	po:ADV
+à l’aveugle	po:ADV
 à l’aveuglette	po:ADV
+à l’écart	po:ADV
 à l’effet de	po:ADP
 à l’égal de	po:ADP
 à l’égard de	po:ADP
+à l’égard des	po:ADP st:à_l’égard_de
+à l’égard du	po:ADP st:à_l’égard_de
 à l’encan	po:ADV
-à l’encontre	po:ADP
+à l’encontre	po:ADV
+à l’encontre de	po:ADP
+à l’encontre des	po:ADP st:à_l’encontre_de
+à l’encontre du	po:ADP st:à_l’encontre_de
 à l’endroit de	po:ADP
 à l’entour de	po:ADP
 à l’envi	po:ADV
+à l’époque	po:ADV
 à l’épreuve de	po:ADP
+à l’étroit	po:ADV
+à l’exception de	po:ADP
+à l’exception des	po:ADP st:à_l’exception_de
+à l’exception du	po:ADP st:à_l’exception_de
+à l’excès	po:ADV
+à l’exclusion de	po:ADP
+à l’exclusion des	po:ADP st:à_l’exclusion_de
+à l’exclusion du	po:ADP st:à_l’exclusion_de
 à l’exemple de	po:ADP
 à l’extérieur de	po:ADP
+à l’extrême	po:ADV
+à l’heure actuelle	po:ADV
+à l’heure qu’il est	po:ADV
+à l’identique	po:ADV
+à l’image de	po:ADP
+à l’image des	po:ADP st:à_l’image_de
+à l’image du	po:ADP st:à_l’image_de
 à l’imitation de	po:ADP
 à l’improviste	po:ADV
 à l’instant	po:ADV
 à l’instant même	po:ADV
+à l’instant où	po:SCONJ
 à l’instar de	po:ADP
+à l’insu de	po:ADP
+à l’insu des	po:ADP st:à_l’insu_de
+à l’insu du	po:ADP st:à_l’insu_de
+à l’intention de	po:ADP
+à l’intention des	po:ADP st:à_l’intention_de
+à l’intention du	po:ADP st:à_l’intention_de
 à l’intérieur de	po:ADP
+à l’intérieur des	po:ADP st:à_l’intérieur_de
+à l’intérieur du	po:ADP st:à_l’intérieur_de
+à l’inverse	po:ADV
+à l’inverse de	po:ADP
+à l’inverse des	po:ADP st:à_l’inverse_de
+à l’inverse du	po:ADP st:à_l’inverse_de
+à l’issue de	po:ADP
+à l’issue des	po:ADP st:à_l’issue_de
+à l’issue du	po:ADP st:à_l’issue_de
+à l’occasion de	po:ADP
+à l’occasion des	po:ADP st:à_l’occasion_de
+à l’occasion du	po:ADP st:à_l’occasion_de
 à l’ombre de	po:ADP
 à l’opposé de	po:ADP
-à l’unisson	po:ADP
-à la condition de	po:ADP
-à la fois	po:ADV
-à la longue	po:ADV
-à la lumière de	po:ADP
-à la mémoire de	po:ADP
-à la place de	po:ADP
-à la réserve de	po:ADP
-à la saint-glinglin	po:ADV
-à la sortie de	po:ADP
-à la suite de	po:ADP
-à la vue de	po:ADP
-à la zeub	po:ADP
-à leur encontre	po:ADV
-à long terme	po:ADV
-à lurelure	po:ADV
+à l’unanimité	po:ADV
+à l’unisson	po:ADV
+à maints égards	po:ADV
+à même de	po:ADJ
+à mesure que	po:SCONJ
+à moins de	po:ADP
+à moins des	po:ADP st:à_moins_de
+à moins du	po:ADP st:à_moins_de
+à moins que	po:SCONJ
+à moitié	po:ADV
 à mon encontre	po:ADV
 à notre encontre	po:ADV
 à nouveau	po:ADV
-à NUM fois	po:ADV
+à nu	po:ADJ
 à part	po:ADP
-à part ça	po:ADP
+à part ça	po:ADV
+à part entière	po:ADJ
 à partir de	po:ADP
-à partir de là	po:ADP
+à partir de là	po:ADV
+à partir des	po:ADP st:à_partir_de
+à partir du	po:ADP st:à_partir_de
+à partir du moment où	po:SCONJ
 à peine	po:ADV
-à peine de	po:ADP
 à perte de vue	po:ADV
+à peu de chose près	po:ADV
 à peu près	po:ADV
+à pieds joints	po:ADV
+à plus forte raison	po:ADV
 a posteriori	po:ADV
+à posteriori	po:ADV st:a_posteriori
+à première vue	po:ADV
 à présent	po:ADV
+à présent que	po:SCONJ
 a priori	po:ADV
+à priori	po:ADV st:a_priori
+à proportion de	po:ADP
+à proportion des	po:ADP st:à_proportion_de
+à proportion du	po:ADP st:à_proportion_de
 à propos de	po:ADP
 à proprement parler	po:ADV
-à quoi bon	po:ADVquest
+à qui mieux mieux	po:ADV
+à quoi bon	po:ADVint
+à raison	po:ADV
 à raison de	po:ADP
-à ras	po:ADJ
 à ras bord	po:ADV
 à rebours	po:ADV
 à rebours de	po:ADP
 à rebrousse-poil	po:ADV
+à reculons	po:ADV
+à satiété	po:ADV
+à savoir	po:ADV
 à sens unique	po:ADV
+à seule fin de	po:ADP
+à seule fin des	po:ADP st:à_seule_fin_de
+à seule fin du	po:ADP st:à_seule_fin_de
+à seule fin que	po:SCONJ
 à son encontre	po:ADV
+à supposer que	po:SCONJ
 à tâtons	po:ADV
-à terme	po:ADP
+à tel point que	po:SCONJ
+à temps	po:ADV
+à terme	po:ADV
 à tire-larigot	po:ADV
 à titre de	po:ADP
 à ton encontre	po:ADV
+à tort	po:ADV
+à tort et à travers	po:ADV
 à touche-touche	po:ADV
+à tous égards	po:ADV
+à tout le moins	po:ADV
+à tout moment	po:ADV
+à tout prendre	po:ADV
+à toutes fins utiles	po:ADV
 à travers	po:ADP
 à tue-tête	po:ADV
-à valeurs dans	po:ADP
-à voir	po:ADP
 à voix basse	po:ADV
 à voix haute	po:ADV
+à volonté	po:ADV
 à votre encontre	po:ADV
 à vrai dire	po:ADV
-Académie des Sciences	po:NOUN
-Académie des Sciences morales et politiques	po:NOUN
+Académie des Sciences	po:PROPN
+Académie des Sciences morales	po:PROPN st:Académie_des_Sciences_morales_et_politiques
+Académie des Sciences morales et politiques	po:PROPN
 acid jazz	po:NOUN
-acte sexuel	po:NOUN
 action painting	po:NOUN
 ad hoc	po:ADJ
 administrateur général	po:NOUN
@@ -130,115 +316,315 @@ afin de	po:ADP
 afin que	po:SCONJ
 after shave	po:NOUN
 agent de change	po:NOUN
-agents de change	po:NOUN
+agents de change	po:NOUN st:agent_de_change
 agnus dei	po:NOUN
+ah bon	po:INTJ
 aide de camp	po:NOUN
+ainsi de suite	po:ADV
 air bag	po:NOUN
-aller aller	po:EXCL
+aller aller	po:INTJ
+aller de pair	po:VERB
 aller de soi	po:VERB
-aller droit	po:VERB
-allez allez	po:EXCL
-allons allons	po:EXCL
-alors que	po:CCONJ
+allez allez	po:INTJ
+allons allons	po:INTJ
+alors même que	po:SCONJ
+alors que	po:SCONJ
 alter ego	po:NOUN
+Altesse Royale	po:NOUN
 amour propre	po:NOUN
 angle aigu	po:NOUN
 angle obtus	po:NOUN
 appareil photo	po:NOUN
+après même que	po:SCONJ
 après que	po:SCONJ
 argent de poche	po:NOUN
 arrêt maladie	po:NOUN
 arrière-train	po:NOUN
 assemblée générale	po:NOUN
+assez de	po:DETind
 au bas	po:ADV
 au bas de	po:ADP
 au beau milieu de	po:ADP
+au bénéfice de	po:ADP
+au bénéfice des	po:ADP st:au_bénéfice_de
+au bénéfice du	po:ADP st:au_bénéfice_de
 au bord de	po:ADP
 au bout de	po:ADP
+au bout des	po:ADP st:au_bout_de
+au bout du	po:ADP st:au_bout_de
+au bout du compte	po:ADV
 au cas où	po:SCONJ
+au chômage	po:ADJ
+au complet	po:ADJ
 au contraire	po:ADV
 au contraire de	po:ADP
+au courant	po:ADJ
 au cours de	po:ADP
+au cours des	po:ADP st:au_cours_de
+au cours du	po:ADP st:au_cours_de
+au dedans	po:ADV st:au-dedans
+au dedans de	po:ADP st:au-dedans_de
+au dedans des	po:ADP st:au-dedans_de
+au dedans du	po:ADP st:au-dedans_de
+au dehors	po:ADV st:au-dehors
+au dehors de	po:ADP st:au-dehors_de
+au dehors des	po:ADP st:au-dehors_de
+au dehors du	po:ADP st:au-dehors_de
+au delà	po:ADV st:au-delà
+au delà de	po:ADP st:au-delà_de
+au delà des	po:ADP st:au-delà_de
+au delà du	po:ADP st:au-delà_de
+au demeurant	po:ADV
 au dépourvu	po:ADV
+au dessous	po:ADV st:au-dessous
+au dessous de	po:ADP st:au-dessous_de
+au dessous des	po:ADP st:au-dessous_de
+au dessous du	po:ADP st:au-dessous_de
+au dessus	po:ADV st:au-dessus
+au dessus de	po:ADP st:au-dessus_de
+au dessus des	po:ADP st:au-dessus_de
+au dessus du	po:ADP st:au-dessus_de
 au détriment de	po:ADP
 au droit de	po:ADP
+au fait	po:ADV
+au fait de	po:ADP
+au fait des	po:ADP st:au_fait_de
+au fait du	po:ADP st:au_fait_de
+au fil du temps	po:ADV
+au fond	po:ADV
+au fur et à mesure	po:ADV
+au fur et à mesure que	po:SCONJ
+au grand complet	po:ADV
+au grand dam de	po:ADP
+au grand dam des	po:ADP st:au_grand_dam_de
+au grand dam du	po:ADP st:au_grand_dam_de
+au grand jour	po:ADV
+au gré de	po:ADP
+au gré des	po:ADP st:au_gré_de
+au gré du	po:ADP st:au_gré_de
+au hasard	po:ADV
+au jour le jour	po:ADV
+au juste	po:ADV
+au lendemain de	po:ADP
+au lendemain des	po:ADP st:au_lendemain_de
+au lendemain du	po:ADP st:au_lendemain_de
 au lieu de	po:ADP
+au lieu des	po:ADP st:au_lieu_de
+au lieu du	po:ADP st:au_lieu_de
 au lieu et place de	po:ADP
+au lieu que	po:SCONJ
+au maximum	po:ADV
+au même moment	po:ADV
+au mépris de	po:ADP
+au mépris des	po:ADP st:au_mépris_de
+au mépris du	po:ADP st:au_mépris_de
+au mieux	po:ADV
 au milieu de	po:ADP
+au milieu des	po:ADP st:au_milieu_de
+au milieu du	po:ADP st:au_milieu_de
+au minimum	po:ADV
 au moins	po:ADV
 au moment de	po:ADP
-au moment où	po:ADP
+au moment des	po:ADP st:au_moment_de
+au moment du	po:ADP st:au_moment_de
+au moment où	po:SCONJ
+au motif que	po:SCONJ
 au moyen de	po:ADP
+au moyen des	po:ADP st:au_moyen_de
+au moyen desquels	po:ADP st:au_moyen_de
+au moyen du	po:ADP st:au_moyen_de
+au moyen duquel	po:ADP st:au_moyen_de
 au niveau de	po:ADP
+au niveau des	po:ADP st:au_niveau_de
+au niveau du	po:ADP st:au_niveau_de
 au nom de	po:ADP
+au nom des	po:ADP st:au_nom_de
+au nom du	po:ADP st:au_nom_de
+au pas	po:ADV
+au péril de	po:ADP
+au péril des	po:ADP st:au_péril_de
+au péril du	po:ADP st:au_péril_de
+au pied levé	po:ADV
+au pire	po:ADV
+au plus	po:ADV
+au plus tard	po:ADV
+au plus tôt	po:ADV
 au point de vue	po:ADV
+au point que	po:SCONJ
+au préalable	po:ADV
 au préjudice de	po:ADP
 au premier abord	po:ADV
 au premier chef	po:ADV
 au prétexte de	po:ADP
 au prix de	po:ADP
+au profit de	po:ADP
+au profit des	po:ADP st:au_profit_de
+au profit du	po:ADP st:au_profit_de
+au prorata de	po:ADP
+au prorata des	po:ADP st:au_prorata_de
+au prorata du	po:ADP st:au_prorata_de
+au ralenti	po:ADV
 au ras de	po:ADP
 au rebours de	po:ADP
 au regard de	po:ADP
+au regard des	po:ADP st:au_regard_de
+au regard du	po:ADP st:au_regard_de
 au risque de	po:ADP
+au second degré	po:ADV
 au sein de	po:ADP
+au sein des	po:ADP st:au_sein_de
+au sein du	po:ADP st:au_sein_de
 au sens étroit	po:ADV
 au sens figuré	po:ADV
 au sens large	po:ADV
 au sens propre	po:ADV
 au sens strict	po:ADV
 au sortir de	po:ADP
-au spectacle de	po:ADP
-au sujet de	po:ADP
+au surplus	po:ADV
 au temps de	po:ADP
+au terme de	po:ADP
+au terme des	po:ADP st:au_terme_de
+au terme du	po:ADP st:au_terme_de
+au titre de	po:ADP
+au titre des	po:ADP st:au_titre_de
+au titre du	po:ADP st:au_titre_de
+au total	po:ADV
 au travers	po:ADP st:à_travers
 au travers de	po:ADP
+au travers des	po:ADP st:au_travers_de
+au travers du	po:ADP st:au_travers_de
 au vu de	po:ADP
 au vu et au su de	po:ADP
 au vu et su de	po:ADP
+au-dedans	po:ADV
 au-dedans de	po:ADP
+au-dehors	po:ADV
+au-dehors de	po:ADP
+au-dehors des	po:ADP st:au-dehors_de
+au-dehors du	po:ADP st:au-dehors_de
 au-delà	po:ADV
+au-delà de	po:ADP
+au-delà des	po:ADP st:au-delà_de
+au-delà du	po:ADP st:au-delà_de
+au-dessous	po:ADV
 au-dessous de	po:ADP
-aujourd’hui	po:ADVconj
+au-dessus	po:ADV
+au-dessus de	po:ADP
+au-dessus des	po:ADP st:au-dessus_de
+au-dessus du	po:ADP st:au-dessus_de
+au-devant de	po:ADP
+au-devant des	po:ADP st:au-devant_de
+au-devant du	po:ADP st:au-devant_de
+aujourd’hui	po:ADV
 auprès de	po:ADP
-auquel cas	po:CCONJ
-aussi peu que	po:ADP
+auprès des	po:ADP st:auprès_de
+auprès du	po:ADP st:auprès_de
+auquel cas	po:ADV
+aussi bien que	po:CCONJ
+aussi longtemps que	po:SCONJ
+aussi peu que	po:ADV
+aussitôt que	po:SCONJ
+autant de	po:DETind
 autour de	po:ADP
-autre chose	po:NOUN
+autour des	po:ADP st:autour_de
+autour du	po:ADP st:autour_de
+autre chose	po:PRON
 autre part	po:ADV
-autrement dit	po:ADVconj
+autrement dire	po:ADV st:autrement_dit
+autrement dit	po:ADV
+aux abords de	po:ADP
+aux abords des	po:ADP st:aux_abords_de
+aux abords du	po:ADP st:aux_abords_de
 aux aguets	po:ADV
+aux alentours de	po:ADP
+aux alentours des	po:ADP st:aux_alentours_de
+aux alentours du	po:ADP st:aux_alentours_de
+aux confins de	po:ADP
+aux confins des	po:ADP st:aux_confins_de
+aux confins du	po:ADP st:aux_confins_de
+aux côtés de	po:ADP
+aux côtés des	po:ADP st:aux_côtés_de
+aux côtés du	po:ADP st:aux_côtés_de
 aux dépens de	po:ADP
+aux environs de	po:ADP
+aux environs des	po:ADP st:aux_environs_de
+aux environs du	po:ADP st:aux_environs_de
 aux fins de	po:ADP
 aux lieu et place de	po:ADP
 aux portes de	po:ADP
+aux trois quarts	po:ADV
 aux yeux de	po:ADP
-av. J.-C.	po:NUM
+av. J.-C.	po:ADV
 avant de	po:ADP
+avant J.-C.	po:ADV st:av._J.-C.
 avant même que	po:SCONJ
 avant que	po:SCONJ
 avant que de	po:ADP
 avocat général	po:NOUN
-avoir l’air	po:VERB
+avoir à cœur	po:VERB
+avoir à l’esprit	po:VERB
+avoir affaire	po:VERB
+avoir beau	po:VERB
+avoir besoin	po:VERB
+avoir cours	po:VERB
+avoir droit	po:VERB
+avoir du mal	po:VERB
+avoir effet	po:VERB
+avoir en vue	po:VERB
+avoir envie	po:VERB
+avoir gain de cause	po:VERB
+avoir hâte	po:VERB
+avoir honte	po:VERB
+avoir la main	po:VERB
+avoir le dernier mot	po:VERB
+avoir le dessus	po:VERB
 avoir lieu	po:VERB
+avoir l’air	po:VERB
+avoir l’œil	po:VERB
+avoir peine	po:VERB
+avoir peur	po:VERB
+avoir pitié	po:VERB
+avoir pour effet	po:VERB
+avoir prise	po:VERB
+avoir raison	po:VERB
+avoir recours	po:VERB
+avoir tort	po:VERB
+avoir trait	po:VERB
 ayants droit	po:NOUN
 back up	po:NOUN
 bain de mer	po:NOUN
-bains de mer	po:NOUN
+bains de mer	po:NOUN st:bain_de_mer
 bande à part	po:NOUN
 bas de page	po:NOUN
+bas ventre	po:NOUN st:bas-ventre
 bas-ventre	po:NOUN
+battre en retraite	po:VERB
+battre son plein	po:VERB
 beat generation	po:NOUN
-beau temps	po:NOUN
-beaucoup de	po:DETindef
+beau fils	po:NOUN st:beau-fils
+beau frère	po:NOUN st:beau-frère
+beau père	po:NOUN st:beau-père
+beaucoup de	po:DETind
+beaux esprits	po:NOUN st:bel_esprit
 bec de gaz	po:NOUN
-becs de gaz	po:NOUN
+bec et ongles	po:ADV
+becs de gaz	po:NOUN st:bec_de_gaz
 bel canto	po:NOUN
 bel esprit	po:NOUN
+bel et bien	po:ADV
+belle fille	po:NOUN st:belle-fille
 belle lurette	po:NOUN
+belle mère	po:NOUN st:belle-mère
+belle sœur	po:NOUN st:belle-sœur
 best of	po:NOUN
+bête de somme	po:NOUN
+bête noire	po:NOUN
+bêtes noires	po:NOUN st:bête_noire
+bien au contraire	po:ADV
+bien des	po:DETind
 bien entendu	po:ADV
 bien loin de	po:ADP
+bien portant	po:ADJ
 bien que	po:SCONJ
 bien sûr	po:ADV
 big band	po:NOUN
@@ -250,44 +636,60 @@ blouson de cuir	po:NOUN
 blue jeans	po:NOUN
 blue note	po:NOUN
 boîte aux lettres	po:NOUN
+boîte noire	po:NOUN
 bombe atomique	po:NOUN
+bon à rien	po:ADJ
 bon cœur	po:NOUN
-bon Dieu	po:EXCL
+bon Dieu	po:INTJ
+bon enfant	po:ADJ
 bon goût	po:NOUN
 bon gré	po:NOUN
 bon gré mal gré	po:ADV
 bon marché	po:ADJ
+bon nombre de	po:DETind
 bon point	po:NOUN
+bon sang	po:INTJ
 bon sens	po:NOUN
-bon vieux temps	po:NOUN
 bonne conscience	po:NOUN
 bonne femme	po:NOUN
 bonne foi	po:NOUN
 bonne fortune	po:NOUN
 bonne humeur	po:NOUN
-bonne manière	po:NOUN
-bonne part	po:NOUN
 bonne volonté	po:NOUN
 bonnes gens	po:NOUN
 bonnes volontés	po:NOUN st:bonne_volonté
-bordel de merde	po:EXCL
-bouche bée	po:NOUN
+bordel de merde	po:INTJ
+bouc émissaire	po:NOUN
+bouche bée	po:ADV
+boucs émissaires	po:NOUN st:bouc_émissaire
 bouton d’or	po:NOUN
 bras dessus bras dessous	po:ADV
 brown sugar	po:NOUN
 bubble gum	po:NOUN
 buen retiro	po:NOUN
+Bureau international d’Education	po:PROPN st:BIE
+Bureau international d’Éducation	po:PROPN st:BIE
 by night	po:ADJ
-c’est-à-dire	po:NOUN
+çà et là	po:ADV
 cabinet de toilette	po:NOUN
-cadre général	po:NOUN
 café au lait	po:NOUN
 cage d’escalier	po:NOUN
 call girl	po:NOUN
-call girls	po:NOUN
+call girls	po:NOUN st:call_girl
 canadian river	po:NOUN
 caput mortuum	po:NOUN
+carte à puce	po:NOUN
+carte bancaire	po:NOUN
+carte blanche	po:NOUN
+carte de crédit	po:NOUN
+carte de séjour	po:NOUN
+carte de visite	po:NOUN
+carte d’identité	po:NOUN
+carte grise	po:NOUN
 carte postale	po:NOUN
+cartes bancaires	po:NOUN st:carte_bancaire
+cartes de crédit	po:NOUN st:carte_de_crédit
+cartes d’identité	po:NOUN st:carte_d’identité
 cartes postales	po:NOUN st:carte_postale
 cas général	po:NOUN
 cas limite	po:NOUN
@@ -296,32 +698,64 @@ cas particuliers	po:NOUN st:cas_particulier
 casus belli	po:NOUN
 cause finale	po:NOUN
 causes finales	po:NOUN st:cause_finale
-ce dernier	po:PRON
-cela supposé	po:ADP
+ce faisant	po:ADV
+ce n’est pas que	po:SCONJ
+ceci dit	po:ADV
+ceci étant	po:ADV
+cela dit	po:ADV
+cela étant	po:ADV
+cela supposé	po:ADV
+celle ci	po:PRONdem st:celle-ci
+celle là	po:PRONdem st:celle-là
+celle-ci	po:PRONdem
+celle-là	po:PRONdem
+celles ci	po:PRONdem st:celles-ci
+celles là	po:PRONdem st:celles-là
+celles-ci	po:PRONdem
+celles-là	po:PRONdem
+celui ci	po:PRONdem st:celui-ci
+celui là	po:PRONdem st:celui-là
+celui-ci	po:PRONdem
+celui-là	po:PRONdem
 centrale nucléaire	po:NOUN
 centrales nucléaires	po:NOUN st:centrale_nucléaire
 cependant que	po:SCONJ
-ces derniers	po:PRON
-cette dernière	po:PRON
-cette fois ci	po:ADVconj
-cette fois là	po:ADVconj
-cette fois où	po:CCONJ
+cette fois ci	po:ADV st:cette_fois-ci
+cette fois là	po:ADV st:cette_fois-là
+cette fois où	po:SCONJ
+cette fois-ci	po:ADV
+cette fois-là	po:ADV
+ceux ci	po:PRONdem st:ceux-ci
+ceux là	po:PRONdem st:ceux-là
+ceux-ci	po:PRONdem
+ceux-là	po:PRONdem
 chambre à coucher	po:NOUN
-Chambre des députés	po:NOUN
+Chambre des députés	po:PROPN
 champ de bataille	po:NOUN
 chapeau haut de forme	po:NOUN
 chaque fois	po:ADV
 chaque fois que	po:SCONJ
 check up	po:NOUN
+chef de l’État	po:NOUN st:chef_d’État
 chef d’entreprise	po:NOUN
 chef d’État	po:NOUN
+chef d’oeuvre	po:NOUN st:chef-d’œuvre
+chef d’œuvre	po:NOUN st:chef-d’œuvre
+chef-d’oeuvre	po:NOUN st:chef-d’œuvre
 chef-d’œuvre	po:NOUN
+chefs de l’État	po:NOUN st:chef_d’État
 chefs d’État	po:NOUN st:chef_d’État
+chefs d’oeuvre	po:NOUN st:chef-d’œuvre
+chefs d’œuvre	po:NOUN st:chef-d’œuvre
+chefs-d’oeuvre	po:NOUN st:chef-d’œuvre
+chefs-d’œuvre	po:NOUN st:chef-d’œuvre
 chefs-d’œuvres	po:NOUN st:chef-d’œuvre
 chemin de fer	po:NOUN
 chemin de fer d’intérêt local	po:NOUN
 chemins de fer	po:NOUN st:chemin_de_fer
 chemise de nuit	po:NOUN
+cheval de bataille	po:NOUN
+chevaux de bataille	po:NOUN st:cheval_de_bataille
 chewing gum	po:NOUN
 chien de fusil	po:NOUN
 chop suey	po:NOUN
@@ -330,330 +764,746 @@ citizen band	po:NOUN
 clair de lune	po:NOUN
 clin d’œil	po:NOUN
 coffee shop	po:NOUN
-coin de l’oeil	po:NOUN
-coin de l’œil	po:NOUN
 comic book	po:NOUN
-comic books	po:NOUN
+comic books	po:NOUN st:comic_book
+comme quoi	po:SCONJ
+comme si	po:SCONJ
 commedia dell’arte	po:NOUN
+compte rendu	po:NOUN
 compte tenu de	po:ADP
+compte tenu des	po:ADP st:compte_tenu_de
+compte tenu du	po:ADP st:compte_tenu_de
 conférence de presse	po:NOUN
 Conférence internationale	po:NOUN
+conférence nternationale	po:NOUN st:Conférence_internationale
 conformément à	po:ADP
 connaissance de cause	po:NOUN
 conscience morale	po:NOUN
 conseil d’administration	po:NOUN
-Conseil d’État	po:NOUN
+conseil d’Etat	po:PROPN st:Conseil_d’État
+Conseil d’État	po:PROPN
 conseil général	po:NOUN
+conseil municipal	po:NOUN
 conseiller général	po:NOUN
+conseils municipaux	po:NOUN st:conseil_municipal
 conséquemment à	po:ADP
 contrairement à	po:ADP
 corn flakes	po:NOUN
 corps de garde	po:NOUN
+corps et âme	po:ADV
 côte à côte	po:ADV
-coup d’épée	po:NOUN
-coup d’oeil	po:NOUN
-coup d’œil	po:NOUN
 coup de balai	po:NOUN
 coup de bâton	po:NOUN
+coup de cœur	po:NOUN
 coup de feu	po:NOUN
 coup de fil	po:NOUN
+coup de force	po:NOUN
 coup de foudre	po:NOUN
 coup de fusil	po:NOUN
+coup de grâce	po:NOUN
 coup de main	po:NOUN
 coup de pied	po:NOUN
 coup de pistolet	po:NOUN
 coup de poing	po:NOUN
+coup de pouce	po:NOUN
+coup de tête	po:NOUN
+coup de théâtre	po:NOUN
 coup de vent	po:NOUN
+coup d’épée	po:NOUN
+coup d’État	po:NOUN
+coup d’oeil	po:NOUN st:coup_d’œil
+coup d’œil	po:NOUN
+coup pour coup	po:ADV
 coup sur coup	po:ADV
-coups d’épée	po:NOUN
-coups d’oeil	po:NOUN
-coups d’œil	po:NOUN
+couper court	po:VERB
+couper les ponts	po:VERB
 coups de balai	po:NOUN st:coup_de_balai
 coups de bâton	po:NOUN st:coup_de_bâton
-coups de feu	po:NOUN
+coups de feu	po:NOUN st:coup_de_feu
 coups de fusil	po:NOUN st:coup_de_fusil
-coups de main	po:NOUN
-coups de pied	po:NOUN
-coups de pistolet	po:NOUN
-coups de poings	po:NOUN
-coups de vent	po:NOUN
+coups de main	po:NOUN st:coup_de_main
+coups de pied	po:NOUN st:coup_de_pied
+coups de pistolet	po:NOUN st:coup_de_pistolet
+coups de poings	po:NOUN st:coup_de_poing
+coups de vent	po:NOUN st:coup_de_vent
+coups d’épée	po:NOUN st:coup_d’épée
+coups d’oeil	po:NOUN st:coup_d’œil
+coups d’œil	po:NOUN st:coup_d’œil
 coups et blessures	po:NOUN
 coups et blessures aggravés	po:NOUN
 cour d’assises	po:NOUN
 Cour suprême	po:PROPN
 courrier électronique	po:NOUN
-cri de joie	po:NOUN
-critique d’art	po:NOUN
+coûte que coûte	po:ADV
 culture générale	po:NOUN
 curriculum vitae	po:NOUN
-d’au milieu de	po:ADP
-d’autant que	po:CCONJ
-d’autre part	po:ADVconj
-d’ordre général	po:ADJ
-d’ores et déjà	po:ADVconj
-d’un autre côté	po:ADP
-d’un seul coup	po:ADVconj
-d’une manière générale	po:ADV
-d’une part	po:ADVconj
+c’est à dire	po:ADV st:c’est-à-dire
+c’est pourquoi	po:ADV
+c’est-à-dire	po:ADV
 dame patronnesse	po:NOUN
-dames patronnesses	po:NOUN
-dans l’état actuel	po:ADVconj
-dans l’optique de	po:ADP
+dames patronnesses	po:NOUN st:dame_patronnesse
+dans ce cas	po:ADV
 dans la crainte de	po:ADP
 dans la merde	po:ADV
-dans la mesure où	po:ADVconj
+dans la mesure où	po:SCONJ
 dans la plupart des cas	po:ADV
-dans le moment où	po:ADP
-dans le moment que	po:ADP
+dans le but de	po:ADP
+dans le but des	po:ADP st:dans_le_but_de
+dans le but du	po:ADP st:dans_le_but_de
+dans le cadre de	po:ADP
+dans le cadre des	po:ADP st:dans_le_cadre_de
+dans le cadre du	po:ADP st:dans_le_cadre_de
+dans le cas où	po:SCONJ
+dans le moment où	po:SCONJ
+dans le moment que	po:SCONJ
 dans le viseur de	po:ADP
+dans l’ensemble	po:ADV
+dans l’état actuel	po:ADV
+dans l’éventualité où	po:SCONJ
+dans l’hypothèse où	po:SCONJ
+dans l’intérêt de	po:ADP
+dans l’intérêt des	po:ADP st:dans_l’intérêt_de
+dans l’intérêt du	po:ADP st:dans_l’intérêt_de
+dans l’optique de	po:ADP
 dans une certaine mesure	po:ADV
 dans une large mesure	po:ADV
+dans une moindre mesure	po:ADV
 dare dare	po:ADV
 de amicis	po:NOUN
 de auditu	po:ADV
+de beaucoup	po:ADV
+de biais	po:ADV
+de bon aloi	po:ADJ
 de bon cœur	po:ADV
+de bonne foi	po:ADJ
 de bonne heure	po:ADVasp
+de bouche à oreille	po:ADV
+de bout en bout	po:ADV
+de bric et de broc	po:ADV
+de but en blanc	po:ADV
+de ce fait	po:ADV
+de cette sorte	po:ADV
+de ci de là	po:ADV st:de-ci_de-là
+de circonstance	po:ADJ
+de concert avec	po:ADP
 de crainte de	po:ADP
+de crainte que	po:SCONJ
+de droit	po:ADJ
 de façon à	po:ADP
 de façon générale	po:ADV
+de façon que	po:SCONJ
 de facto	po:ADV
+de fait	po:ADV
+de fil en aiguille	po:ADV
+de fond en comble	po:ADV
+de force	po:ADV
+de fortune	po:ADJ
+de front	po:ADV
+de gré	po:ADV
+de gré ou de force	po:ADV
 de guingois	po:ADV
 de haut en bas	po:ADV
+de jour	po:ADV
+de jour en jour	po:ADV
+de justesse	po:ADV
 de la manière suivante	po:ADV
 de la part de	po:ADP
+de la sorte	po:ADV
+de loin	po:ADV
+de loin en loin	po:ADV
 de long en large	po:ADV
+de mal en pis	po:ADV
 de manière à	po:ADP
 de manière générale	po:ADV
+de manière que	po:SCONJ
+de mauvaise foi	po:ADJ
 de même	po:ADV
-de même que	po:CCONJ
-de mon côté	po:ADP
+de même que	po:SCONJ
+de mémoire	po:ADV
+de mieux en mieux	po:ADV
+de mise	po:ADJ
+de moins en moins	po:ADV
+de mon côté	po:ADV
 de niveau avec	po:ADP
-de nouveau	po:ADV
+de nos jours	po:ADV
+de nuit	po:ADV
+de pair avec	po:ADP
 de par	po:ADP
 de parmi	po:ADP
+de part en part	po:ADV
+de part et d’autre	po:ADV
+de part et d’autre de	po:ADP
+de part et d’autre des	po:ADP st:de_part_et_d’autre_de
+de part et d’autre du	po:ADP st:de_part_et_d’autre_de
+de peu	po:ADV
 de peur de	po:ADP
+de peur que	po:SCONJ
+de pied ferme	po:ADV
 de plano	po:ADV
+de plein droit	po:ADV
+de plein fouet	po:ADV
 de plein gré	po:ADV
-de plus	po:ADVconj
+de plus	po:ADV
+de plus belle	po:ADV
 de plus en plus	po:ADV
 de préférence à	po:ADP
+de première main	po:ADJ
+de près	po:ADV
 de prime abord	po:ADV
+de proche en proche	po:ADV
 de profundis	po:NOUN
+de retour de	po:ADP
+de retour des	po:ADP st:de_retour_de
+de retour du	po:ADP st:de_retour_de
+de rigueur	po:ADJ
+de sang-froid	po:ADV
 de santis	po:NOUN
+de seconde main	po:ADJ
+de sitôt	po:ADV
+de son plein gré	po:ADV
 de sorte que	po:SCONJ
+de surcroît	po:ADV
+de taille	po:ADJ
+de telle façon que	po:SCONJ
+de telle manière que	po:SCONJ
+de telle sorte que	po:SCONJ
+de temps à autre	po:ADV
 de temps en temps	po:ADVasp
+de tout repos	po:ADJ
+de tout temps	po:ADV
+de toute évidence	po:ADV
+de toute façon	po:ADV
+de toute manière	po:ADV
 de toutes parts	po:ADV
+de toutes pièces	po:ADV
+de travers	po:ADV
 de traviole	po:ADV
 de visu	po:ADV
-défense de	po:ADP
-défini sur	po:ADP
+de vive voix	po:ADV
+de-ci de-là	po:ADV
 delirium tremens	po:NOUN
 demander pardon	po:VERB
-dernier soupir	po:NOUN
+demi siècle	po:NOUN st:demi-siècle
+demi siècles	po:NOUN st:demi-siècle
+demi-siècle	po:NOUN
+demi-siècles	po:NOUN st:demi-siècle
+depuis lors	po:ADV
+depuis que	po:SCONJ
+depuis toujours	po:ADV
+dès à présent	po:ADV
 des fois que	po:SCONJ
-dès lors	po:ADVconj
+dès lors	po:ADV
 dès lors que	po:SCONJ
+dès l’instant où	po:SCONJ
+dès l’instant que	po:SCONJ
+dès maintenant	po:ADV
 dès que	po:SCONJ
 deus ex machina	po:NOUN
-deux fois	po:ADVconj
-deux fois par an	po:ADV
-deux fois par mois	po:ADV
-deux fois par semaine	po:ADV
 devant notaire	po:ADP
-devoir dire	po:VERB
+diagramme de Venn	po:NOUN
 dies irae	po:NOUN
-Dieu sait	po:ADP
+Dieu sait	po:INTJ
 dîner en ville	po:NOUN
 directeur général	po:NOUN
 direction générale	po:NOUN
 disque dur	po:NOUN
-donner l’impression	po:VERB
-donner l’ordre	po:VERB
-donner la main	po:VERB
+donner à entendre	po:VERB
+donner à penser	po:VERB
+donner accès	po:VERB
+donner le change	po:VERB
+donner le ton	po:VERB
+donner libre cours	po:VERB
 donner lieu	po:VERB
-drelin drelin	po:EXCL
+donner l’impression	po:VERB
+donner naissance	po:VERB
+donner raison	po:VERB
+donner rendez-vous	po:VERB
+donner suite	po:VERB
+donner tort	po:VERB
+dos à dos	po:ADV
+drelin drelin	po:INTJ
+droit de cité	po:NOUN
+droit de vote	po:NOUN
 droit d’ainesse	po:NOUN
 droits de l’homme	po:NOUN
+du bout des lèvres	po:ADV
+du chef de	po:ADP
+du chef des	po:ADP st:du_chef_de
+du chef du	po:ADP st:du_chef_de
+du coin de l’œil	po:ADV
 du côté de	po:ADP
+du côté des	po:ADP st:du_côté_de
+du côté du	po:ADP st:du_côté_de
+du fait de	po:ADP
+du fait des	po:ADP st:du_fait_de
+du fait du	po:ADP st:du_fait_de
 du fait même que	po:SCONJ
 du fait que	po:SCONJ
 du fond du cœur	po:ADV
-du haut en bas	po:ADV
-du même coup	po:ADP
-du milieu de	po:ADP
+du jour au lendemain	po:ADV
+du même coup	po:ADV
+du moins	po:ADV
+du moment où	po:SCONJ
+du moment que	po:SCONJ
 du point de vue	po:ADV
-du reste	po:ADVconj
+du point de vue de	po:ADP
+du point de vue des	po:ADP st:du_point_de_vue_de
+du point de vue du	po:ADP st:du_point_de_vue_de
+du reste	po:ADV
 du seul fait que	po:SCONJ
 du tac au tac	po:ADV
-du temps que	po:ADP
+du temps que	po:SCONJ
 du vivant de	po:ADP
+d’abord	po:ADV
+d’accord	po:ADV
+d’accord avec	po:ADP
+d’ailleurs	po:ADV
+d’après	po:ADP
+d’arrache-pied	po:ADV
+d’au milieu de	po:ADP
+d’autant moins	po:ADV
+d’autant moins que	po:SCONJ
+d’autant plus	po:ADV
+d’autant plus que	po:SCONJ
+d’autant que	po:SCONJ
+d’autre part	po:ADV
+d’avance	po:ADV
+d’avec	po:ADP
+d’emblée	po:ADV
+d’ensemble	po:ADJ
+d’entre	po:ADP
+d’ici là	po:ADV
+d’ici peu	po:ADV
+d’ordre général	po:ADJ
+d’ores et déjà	po:ADV
+d’où	po:ADV
+d’un autre côté	po:ADV
+d’un seul coup	po:ADV
+d’une façon générale	po:ADV
+d’une manière générale	po:ADV
+d’une part	po:ADV
 eau minérale	po:NOUN
-ecce homo	po:ADV
+ecce homo	po:INTJ
 éclat de rire	po:NOUN
 éclater de rire	po:VERB
 éclats de rire	po:NOUN st:éclat_de_rire
-École Polytechnique	po:NOUN
+École Polytechnique	po:PROPN
 école primaire	po:NOUN
 écoles primaires	po:NOUN st:école_primaire
+eh bien	po:INTJ
+eh non	po:INTJ
+eh oui	po:INTJ
+elle même	po:PRONprs st:elle-même
+elle-même	po:PRONprs
+elles mêmes	po:PRONprs st:elles-mêmes
+elles-mêmes	po:PRONprs
 empreinte digitale	po:NOUN
 empreintes digitales	po:NOUN st:empreinte_digitale
+en accord avec	po:ADP
+en admettant que	po:SCONJ
 en amont de	po:ADP
-en apparence	po:ADVconj
+en apparence	po:ADV
+en application de	po:ADP
+en application des	po:ADP st:en_application_de
+en application du	po:ADP st:en_application_de
 en arrière	po:ADV
 en arrière de	po:ADP
+en attendant	po:ADV
+en attendant de	po:ADP
+en attendant des	po:ADP st:en_attendant_de
+en attendant du	po:ADP st:en_attendant_de
+en attendant que	po:SCONJ
+en aucune façon	po:ADV
+en aucune manière	po:ADV
 en aval de	po:ADP
+en avance	po:ADV
+en avant	po:ADV
 en avant de	po:ADP
+en avoir assez	po:VERB
 en bas	po:ADV
+en biais	po:ADV
+en bloc	po:ADV
+en bonne et due forme	po:ADV
+en bonne partie	po:ADV
 en bonne voie	po:ADV
+en bref	po:ADV
+en cachette	po:ADV
+en cas de	po:ADP
+en cas des	po:ADP st:en_cas_de
+en cas du	po:ADP st:en_cas_de
 en catimini	po:ADV
+en cause	po:ADJ
+en ce moment	po:ADV
 en ce qui concerne	po:ADP
+en ce sens	po:ADV
+en clair	po:ADV
+en commun	po:ADV
 en compagnie de	po:ADP
 en comparaison de	po:ADP
+en conclusion	po:ADV
+en conformité avec	po:ADP
 en conformité de	po:ADP
 en connaissance de cause	po:ADV
+en conséquence	po:ADV
 en conséquence de	po:ADP
 en considération de	po:ADP
+en contradiction avec	po:ADP
+en contrebas de	po:ADP
+en contrebas des	po:ADP st:en_contrebas_de
+en contrebas du	po:ADP st:en_contrebas_de
+en contrepartie de	po:ADP
+en contrepartie des	po:ADP st:en_contrepartie_de
+en contrepartie du	po:ADP st:en_contrepartie_de
+en cours	po:ADJ
 en cours de route	po:ADV
-en d’autres termes	po:ADVconj
+en danger	po:ADJ
 en deçà	po:ADV
 en deçà de	po:ADP
 en définitive	po:ADV
-en dehors de	po:ADVconj
+en dehors de	po:ADP
+en dehors des	po:ADP st:en_dehors_de
+en dehors du	po:ADP st:en_dehors_de
 en dépit de	po:ADP
-en dernier lieu	po:ADVconj
-en dessous	po:ADP
-en effet	po:ADVconj
+en dépit des	po:ADP st:en_dépit_de
+en dépit du	po:ADP st:en_dépit_de
+en dernier lieu	po:ADV
+en dernier ressort	po:ADV
+en dernière analyse	po:ADV
+en dernière instance	po:ADV
+en dessous	po:ADV
+en dessous de	po:ADP
+en dessous des	po:ADP st:en_dessous_de
+en dessous du	po:ADP st:en_dessous_de
+en détail	po:ADV
+en devenir	po:ADJ
+en difficulté	po:ADJ
+en direction de	po:ADP
+en direction des	po:ADP st:en_direction_de
+en direction du	po:ADP st:en_direction_de
+en douceur	po:ADV
+en droit	po:ADV
+en droit de	po:ADJ
+en due forme	po:ADV
+en d’autres mots	po:ADV
+en d’autres termes	po:ADV
+en échange de	po:ADP
+en échange des	po:ADP st:en_échange_de
+en échange du	po:ADP st:en_échange_de
+en effet	po:ADV
+en équilibre	po:ADJ
+en état de marche	po:ADJ
 en exécution de	po:ADP
 en face	po:ADV
 en face de	po:ADP
+en face des	po:ADP st:en_face_de
+en face du	po:ADP st:en_face_de
+en fait	po:ADV
 en fait de	po:ADP
-en faveur de	po:ADV
+en faveur de	po:ADP
+en faveur des	po:ADP st:en_faveur_de
+en faveur du	po:ADP st:en_faveur_de
 en filigrane	po:ADV
 en fin de compte	po:ADV
+en finir	po:VERB
+en flèche	po:ADV
 en fonction de	po:ADP
-en forme de	po:ADP
+en fonction des	po:ADP st:en_fonction_de
+en fonction du	po:ADP st:en_fonction_de
+en force	po:ADV
 en friche	po:ADJ
 en général	po:ADV
 en grande partie	po:ADV
+en gros	po:ADV
 en guise de	po:ADP
 en haut	po:ADV
+en jeu	po:ADJ
+en liaison avec	po:ADP
+en lieu de	po:ADP
+en lieu des	po:ADP st:en_lieu_de
+en lieu du	po:ADP st:en_lieu_de
 en lieu et place de	po:ADP
+en long et en large	po:ADV
 en loucedé	po:ADV
+en l’absence de	po:ADP
+en l’absence des	po:ADP st:en_l’absence_de
+en l’absence du	po:ADP st:en_l’absence_de
+en majeure partie	po:ADV
+en marche	po:ADJ
 en marge	po:ADV
 en marge de	po:ADP
 en matière de	po:ADP
+en matière des	po:ADP st:en_matière_de
+en matière du	po:ADP st:en_matière_de
 en même temps	po:ADV
-en même temps que	po:ADP
+en même temps que	po:SCONJ
 en mémoire de	po:ADP
+en mesure de	po:ADJ
+en moyenne	po:ADV
+en opposition à	po:ADP
+en opposition au	po:ADP st:en_opposition_à
+en opposition aux	po:ADP st:en_opposition_à
 en ordre inverse	po:ADV
-en outre	po:ADVconj
-en partant	po:ADV
+en outre	po:ADV
+en panne	po:ADJ
+en pareil cas	po:ADV
 en particulier	po:ADV
-en passant	po:ADV
+en partie	po:ADV
 en passe de	po:ADP
 en permanence	po:ADV
-en plein	po:ADV
 en plein essor	po:ADV
 en plein jour	po:ADV
-en pleine	po:ADV st:en_plein
 en pleine connaissance de cause	po:ADV
-en premier lieu	po:ADVconj
+en plus	po:ADV
+en premier lieu	po:ADV
 en présence	po:ADV
 en présence de	po:ADP
+en présence des	po:ADP st:en_présence_de
+en présence du	po:ADP st:en_présence_de
+en prévision de	po:ADP
+en prévision des	po:ADP st:en_prévision_de
+en prévision du	po:ADP st:en_prévision_de
+en principe	po:ADV
+en privé	po:ADV
 en proie à	po:ADP
+en proportion de	po:ADP
+en proportion des	po:ADP st:en_proportion_de
+en proportion du	po:ADP st:en_proportion_de
+en public	po:ADV
+en pure perte	po:ADV
+en qualité de	po:ADP
+en qualité des	po:ADP st:en_qualité_de
+en qualité du	po:ADP st:en_qualité_de
+en quelque façon	po:ADV
 en quelque sorte	po:ADV
+en question	po:ADJ
 en raison de	po:ADP
-en réalité	po:ADVconj
+en raison des	po:ADP st:en_raison_de
+en raison du	po:ADP st:en_raison_de
+en rapport avec	po:ADP
+en réalité	po:ADV
+en référence à	po:ADP
+en référence au	po:ADP st:en_référence_à
+en référence aux	po:ADP st:en_référence_à
 en regard de	po:ADP
 en règle générale	po:ADV
+en relation avec	po:ADP
+en réponse à	po:ADP
+en réponse au	po:ADP st:en_réponse_à
+en réponse aux	po:ADP st:en_réponse_à
+en résumé	po:ADV
+en retard	po:ADV
 en retour	po:ADV
-en revanche	po:ADVconj
-en second lieu	po:ADVconj
+en revanche	po:ADV
+en rien	po:ADV
+en rond	po:ADV
+en second lieu	po:ADV
+en secret	po:ADV
+en sécurité	po:ADJ
 en sens contraire	po:ADV
+en sens inverse	po:ADV
+en sens unique	po:ADV
+en silence	po:ADV
 en soi	po:ADV
-en somme	po:ADVconj
+en somme	po:ADV
 en sorte que	po:SCONJ
+en supposant que	po:SCONJ
+en sursaut	po:ADV
 en sus	po:ADV
 en sus de	po:ADP
-en tant que	po:CCONJ
+en suspens	po:ADJ
+en tant que	po:ADP
 en tapinois	po:ADV
-en terme de	po:ADP
-en tous cas	po:ADVconj
+en temps utile	po:ADV
+en temps voulu	po:ADV
+en terme de	po:ADP st:en_termes_de
+en termes de	po:ADP
+en termes des	po:ADP st:en_termes_de
+en termes du	po:ADP st:en_termes_de
+en tête à tête	po:ADV st:en_tête-à-tête
+en tête-à-tête	po:ADV
+en tort	po:ADJ
+en tous cas	po:ADV
+en tous les cas	po:ADV
+en tout	po:ADV
+en tout cas	po:ADV
+en tout état de cause	po:ADV
+en tout point	po:ADV
 en train de	po:ADV
-en troisième lieu	po:ADVconj
+en travers	po:ADV
+en travers de	po:ADP
+en travers des	po:ADP st:en_travers_de
+en travers du	po:ADP st:en_travers_de
+en troisième lieu	po:ADV
+en trombe	po:ADV
+en un mot	po:ADV
+en un sens	po:ADV
 en vain	po:ADV
+en venir à	po:VERB
 en vérité	po:ADV
 en vertu de	po:ADP
+en vertu des	po:ADP st:en_vertu_de
+en vertu du	po:ADP st:en_vertu_de
+en vie	po:ADJ
 en vigueur	po:ADV
+en vitesse	po:ADV
 en vue de	po:ADP
-encore une fois	po:ADVconj
+en vue des	po:ADP st:en_vue_de
+en vue du	po:ADP st:en_vue_de
+en-dessous de	po:ADP st:en_dessous_de
+en-dessous des	po:ADP st:en_dessous_de
+en-dessous du	po:ADP st:en_dessous_de
+encore que	po:SCONJ
+encore une fois	po:ADV
+enfant de choeur	po:NOUN st:enfant_de_chœur
 enfant de chœur	po:NOUN
+enfants de choeur	po:NOUN st:enfant_de_chœur
 enfants de chœur	po:NOUN st:enfant_de_chœur
 enseignement primaire	po:NOUN
 enseignement secondaire	po:NOUN
-entenant de	po:ADP
 entendre parler	po:VERB
+entre temps	po:ADV st:entre-temps
+entre-temps	po:ADV
+entrer en jeu	po:VERB
 entrer en ligne de compte	po:VERB
+entrer en scène	po:VERB
+entrer en vigueur	po:VERB
 espèce humaine	po:NOUN
+esprit critique	po:NOUN
+esprit de clocher	po:NOUN
+esprit de contradiction	po:NOUN
+esprit de corps	po:NOUN
+esprit d’équipe	po:NOUN
+esprit d’escalier	po:NOUN
+esprits critiques	po:NOUN st:esprit_critique
 est-ce que	po:ADV
+et caetera	po:ADV st:etc.
+et cetera	po:ADV st:etc.
+et cætera	po:ADV st:etc.
+et pour cause	po:ADV
 et seq	po:ADV
 étant donné	po:ADP
 état civil	po:NOUN
+état de choc	po:NOUN
+état de choses	po:NOUN
+état de droit	po:NOUN
+état de fait	po:NOUN
+état de grâce	po:NOUN
+état de guerre	po:NOUN
+état de nature	po:NOUN
+état de santé	po:NOUN
+état de siège	po:NOUN
+état de veille	po:NOUN
+état des lieux	po:NOUN
 état d’âme	po:NOUN
 état d’esprit	po:NOUN
 état d’exception	po:NOUN
-état de choses	po:NOUN
-état de fait	po:NOUN
-état de grâce	po:NOUN
-état de nature	po:NOUN
-état de siège	po:NOUN
-être parti	po:VERB st:partir
-être partie	po:VERB st:partir
-être parties	po:VERB st:partir
-être partis	po:VERB st:partir
-être tenu	po:VERB st:être_tenu
-être tenue	po:VERB st:être_tenu
-être tenues	po:VERB st:être_tenu
-être tenus	po:VERB st:être_tenu
-être vivant	po:NOUN st:être_vivant
+état d’urgence	po:NOUN
+état second	po:NOUN
+état-major	po:NOUN
+états de droit	po:NOUN st:état_de_droit
+états de santé	po:NOUN st:état_de_santé
+états des lieux	po:NOUN st:état_des_lieux
+états d’urgence	po:NOUN st:état_d’urgence
+États-Unis d’Amérique	po:PROPN st:USA
+être à court de	po:VERB
+être à même de	po:VERB
+être au courant	po:VERB
+être aux prises avec	po:VERB
+être censé	po:VERB
+être en droit de	po:VERB
+être en mesure de	po:VERB
+être humain	po:NOUN
+être question de	po:VERB
+être sur le point de	po:VERB
+être vivant	po:NOUN
+êtres humains	po:NOUN st:être_humain
 êtres vivants	po:NOUN st:être_vivant
 eu égard à	po:ADP
+eux mêmes	po:PRONprs st:eux-mêmes
+eux-mêmes	po:PRONprs
 ex abrupto	po:ADV
 ex nihilo	po:ADV
+excepté que	po:SCONJ
 expérience intérieure	po:NOUN
 face à	po:ADP
-face à face	po:NOUN
+face à face	po:ADV
 faire abstraction	po:VERB
+faire allusion	po:VERB
+faire appel	po:VERB
+faire attention	po:VERB
+faire cas	po:VERB
+faire confiance	po:VERB
+faire défaut	po:VERB
+faire demi-tour	po:VERB
+faire état	po:VERB
 faire face	po:VERB
+faire faux bond	po:VERB
+faire fi	po:VERB
+faire front	po:VERB
 faire grief	po:VERB
+faire halte	po:VERB
+faire honneur	po:VERB
+faire justice	po:VERB
+faire loi	po:VERB
+faire long feu	po:VERB
+faire marche arrière	po:VERB
 faire mine	po:VERB
+faire obstacle	po:VERB
+faire part	po:VERB
 faire partie	po:VERB
 faire place	po:VERB
+faire preuve	po:VERB
+faire rage	po:VERB
 faire semblant	po:VERB
+faire signe	po:VERB
+faire suite	po:VERB
+faire surface	po:VERB
+faire table rase	po:VERB
+faire usage	po:VERB
+faire valoir	po:VERB
+fait accompli	po:NOUN
+fait divers	po:NOUN
+fait d’armes	po:NOUN
+fait social	po:NOUN
+faits accomplis	po:NOUN st:fait_accompli
+faits divers	po:NOUN st:fait_divers
 fast food	po:NOUN
 faute de	po:ADP
+faute des	po:ADP st:faute_de
+faute du	po:ADP st:faute_de
 fauteuil roulant	po:NOUN
-faux monnayeurs	po:NOUN
+faux monnayeur	po:NOUN
+faux monnayeurs	po:NOUN st:faux_monnayeur
 femme de chambre	po:NOUN
 femmes de chambre	po:NOUN st:femme_de_chambre
+fer à cheval	po:NOUN
+fer à repasser	po:NOUN
+fer de lance	po:NOUN
+fers à repasser	po:NOUN st:fer_à_repasser
 five o’clock	po:NOUN
 flatus vocis	po:NOUN
-fond de l’âme	po:NOUN
+fonction publique	po:NOUN
+fonctions publiques	po:NOUN st:fonction_publique
 foreign office	po:NOUN
 fort bien	po:ADV
 free jazz	po:NOUN
-fur et à mesure	po:NOUN
+fur et à mesure	po:ADV
+gagner du terrain	po:VERB
+gagner sa vie	po:VERB
+garde à vue	po:NOUN
 garde champêtre	po:NOUN
 garde du corps	po:NOUN
 garde du roi	po:NOUN
 garde national	po:NOUN
 garde nationale	po:NOUN
+garder à l’esprit	po:VERB
+garder le silence	po:VERB
 gardes du corps	po:NOUN st:garde_du_corps
 gardes du roi	po:NOUN st:garde_du_roi
-gardes nationaux	po:NOUN
+gardes nationaux	po:NOUN st:garde_national
 gare centrale	po:NOUN
 général en chef	po:NOUN
-gengis khan	po:NOUN
+gengis khan	po:PROPN
 genre humain	po:NOUN
 gens du monde	po:NOUN
 géométrie projective	po:NOUN
@@ -661,13 +1511,23 @@ girl friend	po:NOUN
 goutte à goutte	po:ADV
 gouverneur général	po:NOUN
 grâce à	po:ADP
-grâces à	po:ADP
+grâce au	po:ADP st:grâce_à
+grâce aux	po:ADP st:grâce_à
+grâces à	po:ADP st:grâce_à
 grain de beauté	po:NOUN
-grand dieu	po:NOUN
+grand chose	po:PRON st:grand-chose
+grand Dieu	po:INTJ
+grand mère	po:NOUN st:grand-mère
+grand oncle	po:NOUN st:grand-oncle
+grand père	po:NOUN st:grand-père
 grand seigneur	po:NOUN
-grand’tante	po:NOUN
-grands dieux	po:NOUN
+grand-chose	po:PRON
+grands dieux	po:INTJ
 grands seigneurs	po:NOUN st:grand_seigneur
+grand’chose	po:PRON st:grand-chose
+grand’mère	po:NOUN st:grand-mère
+grand’père	po:NOUN st:grand-père
+grand’tante	po:NOUN
 gratis pro deo	po:ADV
 grève générale	po:NOUN
 grosso modo	po:ADV
@@ -675,19 +1535,18 @@ guerre civile	po:NOUN
 guerre mondiale	po:NOUN
 guerres mondiales	po:NOUN st:guerre_mondiale
 happy end	po:NOUN
-happy ends	po:NOUN
+happy ends	po:NOUN st:happy_end
 happy few	po:NOUN
 hard edge	po:NOUN
 has been	po:NOUN
+haut de forme	po:NOUN st:haut-de-forme
 haut fait	po:NOUN
-haut rang	po:NOUN
 haut-de-forme	po:NOUN
-haute vertu	po:NOUN
 hauts faits	po:NOUN st:haut_fait
-hay hay	po:EXCL
-hi hi	po:EXCL
-hi hi hi	po:EXCL
-hi hi hi hi	po:EXCL
+hay hay	po:INTJ
+hi hi	po:INTJ
+hi hi hi	po:INTJ
+hi hi hi hi	po:INTJ
 hic et nunc	po:ADV
 high life	po:NOUN
 high tech	po:ADJ
@@ -698,44 +1557,61 @@ homme d’État	po:NOUN
 hommes d’État	po:NOUN st:homme_d’État
 homo erectus	po:NOUN
 homo habilis	po:NOUN
-hong kong	po:NOUN
+hong kong	po:PROPN
 honnête homme	po:NOUN
 honnêtes gens	po:NOUN
 honoris causa	po:ADV
+hormis que	po:SCONJ
 hors de	po:ADP
+hors de portée de	po:ADP
+hors de portée des	po:ADP st:hors_de_portée_de
+hors de portée du	po:ADP st:hors_de_portée_de
+hors de prix	po:ADJ
+hors de question	po:ADJ
+hors du commun	po:ADJ
+hors d’usage	po:ADJ
+hors pair	po:ADJ
+hors service	po:ADJ
+hors sujet	po:ADJ
+hors-la-loi	po:ADJ
 hot dog	po:NOUN
-hot dogs	po:NOUN
+hot dogs	po:NOUN st:hot_dog
 hôtel de police	po:NOUN
 hôtel de ville	po:NOUN
 house music	po:NOUN
 il était une fois	po:ADV
-il être possible que	po:ADP
-il n’empêche que	po:ADP
-il n’en reste pas moins que	po:ADP
-il pourrait bien se faire que	po:ADP
-il se pourrait que	po:ADP
-il serait possible que	po:ADP
-il y a	po:VERBaux
-il y a eut	po:VERBaux st:il_y_a
-il y aura	po:VERBaux st:il_y_a
-il y avait	po:VERBaux st:il_y_a
-il y avoir	po:VERBaux st:il_y_a
+il n’empêche que	po:ADV
+il n’en reste pas moins que	po:ADV
+il va sans dire	po:ADV
+il y a	po:VERB
+il y a eu	po:VERB st:il_y_a
+il y a eut	po:VERB st:il_y_a
+il y ait	po:VERB st:il_y_a
+il y aura	po:VERB st:il_y_a
+il y aurait	po:VERB st:il_y_a
+il y avait	po:VERB st:il_y_a
+il y avait eu	po:VERB st:il_y_a
+il y avoir	po:VERB st:il_y_a
+il y en a	po:VERB
+il y en avait	po:VERB st:il_y_en_a
+il y eut	po:VERB st:il_y_a
 in absentia	po:ADV
 in abstracto	po:ADV
 in anima vili	po:ADV
 in cauda venenum	po:ADV
 in extenso	po:ADV
 in extremis	po:ADV
-in illo tempore	po:ADP
+in illo tempore	po:ADV
 in memoriam	po:ADV
 in pace	po:NOUN
 in petto	po:ADV
 in utero	po:ADV
-in utero	po:ADJ
 in vino veritas	po:ADV
 in vitro	po:ADV
-in vitro	po:ADJ
 in vivo	po:ADV
+indépendamment de	po:ADP
+indépendamment des	po:ADP st:indépendamment_de
+indépendamment du	po:ADP st:indépendamment_de
 inspecteur de police	po:NOUN
 instruction publique	po:NOUN
 intérêt général	po:NOUN
@@ -744,7 +1620,9 @@ invisible piston	po:NOUN
 ipso facto	po:ADV
 irish coffee	po:NOUN
 ite missa est	po:NOUN
+je ne sais quoi	po:PRON
 jet society	po:NOUN
+jeter l’éponge	po:VERB
 jeune fille	po:NOUN
 jeune homme	po:NOUN
 jeunes filles	po:NOUN st:jeune_fille
@@ -754,47 +1632,64 @@ jouer le rôle de	po:VERB
 jouer un rôle	po:VERB
 jour après jour	po:ADV
 jour de l’an	po:NOUN
-juge d’instruction	po:NOUN
+jour pour jour	po:ADV
 juge de paix	po:NOUN
-jusqu’à ce que	po:SCONJ
-jusqu’à la fin	po:ADP
-jusqu’à nouvel ordre	po:ADV
-jusqu’au bout	po:ADV
-jusqu’ici	po:ADV
+juge d’instruction	po:NOUN
+jusque là	po:ADV st:jusque-là
+jusque-là	po:ADV
 jusques à	po:ADP
 jusques et y compris	po:ADP
-juste ciel	po:NOUN
-juste ciel	po:EXCL
-Juste ciel	po:EXCL
+jusqu’à ce jour	po:ADV
+jusqu’à ce que	po:SCONJ
+jusqu’à concurrence de	po:ADP
+jusqu’à concurrence des	po:ADP st:jusqu’à_concurrence_de
+jusqu’à concurrence du	po:ADP st:jusqu’à_concurrence_de
+jusqu’à la fin	po:ADV
+jusqu’à maintenant	po:ADV
+jusqu’à nouvel ordre	po:ADV
+jusqu’à présent	po:ADV
+jusqu’alors	po:ADV
+jusqu’au bout	po:ADV
+jusqu’au moment où	po:SCONJ
+jusqu’ici	po:ADV
+Juste ciel	po:INTJ
 justice distributive	po:NOUN
 justice rétributive	po:NOUN
 kung fu	po:NOUN
 kyrie eleison	po:NOUN
-l’autre	po:PRON
-l’un	po:PRON
-l’une	po:PRON
-la dernière	po:PRON
 la fois où	po:SCONJ
 la mienne	po:PRON
-la plata	po:NOUN
+la plata	po:PROPN
 la plupart	po:PRON
-la plupart de	po:DETindef
+la plupart de	po:DETind
 la première fois	po:ADV
 la sienne	po:PRON
 la tienne	po:PRON
 lacryma christi	po:NOUN
+laisser à désirer	po:VERB
+laisser de côté	po:VERB
+laisser entendre	po:VERB
 laisser passer	po:VERB
+laisser pour compte	po:VERB
 laisser tomber	po:VERB
+langue de bois	po:NOUN
+langue des signes	po:NOUN
 langue française	po:NOUN
+langue maternelle	po:NOUN
 langue vivante	po:NOUN
 le bon Dieu	po:PROPN st:Dieu
-le dernier	po:PRON
-le diable soit de	po:ADP
+le cas échéant	po:ADV
+le diable soit de	po:INTJ
+le jour où	po:SCONJ
 le long de	po:ADP
+le long des	po:ADP st:le_long_de
+le long du	po:ADP st:le_long_de
 le mien	po:PRON
-le moment venu	po:ADVconj
+le moins du monde	po:ADV
+le moment venu	po:ADV
 le nôtre	po:PRON
 le sien	po:PRON
+le temps que	po:SCONJ
 le tien	po:PRON
 le vôtre	po:PRON
 légion d’honneur	po:NOUN
@@ -807,48 +1702,96 @@ les siennes	po:PRON
 les siens	po:PRON
 les tiennes	po:PRON
 les tiens	po:PRON
+les unes et les autres	po:PRON
+les unes les autres	po:PRON
+les unes ou les autres	po:PRON
+les uns après les autres	po:ADV
+les uns et les autres	po:PRON
+les uns les autres	po:PRON
+les uns ou les autres	po:PRON
 les vôtres	po:PRON
+lettre morte	po:NOUN
+lever le voile	po:VERB
 libre arbitre	po:NOUN
 lieu commun	po:NOUN
+lieu-commun	po:NOUN st:lieu_commun
 lieutenant de police	po:NOUN
 lieux communs	po:NOUN st:lieu_commun
+lieux-communs	po:NOUN st:lieu_commun
 ligne de compte	po:NOUN
+ligne de conduite	po:NOUN
+ligne de démarcation	po:NOUN
+ligne de force	po:NOUN
+ligne de front	po:NOUN
+ligne de fuite	po:NOUN
+ligne de mire	po:NOUN
+ligne directrice	po:NOUN
 lit de sangle	po:NOUN
 livre sterling	po:NOUN
 livres de rente	po:NOUN
 livres sterling	po:NOUN st:livre_sterling
+loc cit	po:NOUN st:loc._cit.
+loc. cit	po:NOUN st:loc._cit.
 loc. cit.	po:NOUN
 loi naturelle	po:NOUN
 loi physique	po:NOUN
 loin de	po:ADP
-lois naturelles	po:NOUN
+loin de là	po:ADV
+loin des	po:ADP st:loin_de
+loin du	po:ADP st:loin_de
+lois naturelles	po:NOUN st:loi_naturelle
 lois physiques	po:NOUN st:loi_physique
 long terme	po:NOUN
 lors de	po:ADP
+lors des	po:ADP st:lors_de
+lors du	po:ADP st:lors_de
+lui même	po:PRONprs st:lui-même
+lui-même	po:PRONprs
 lutte des classes	po:NOUN
+l’un après l’autre	po:ADV
+l’un comme l’autre	po:PRON
+l’un et l’autre	po:PRON
+l’un l’autre	po:PRON
+l’un ou l’autre	po:PRON
+l’une comme l’autre	po:PRON
+l’une et l’autre	po:PRON
+l’une l’autre	po:PRON
+l’une ou l’autre	po:PRON
+M elle	po:NOUN st:Melle
+M lle	po:NOUN st:Melle
+ma foi	po:INTJ
+machine à coudre	po:NOUN
+machine à écrire	po:NOUN
+machine à laver	po:NOUN
 machine à vapeur	po:NOUN
 made in	po:ADV
 madre de dios	po:NOUN
-maison d’arrêt	po:NOUN
-maison d’édition	po:NOUN
+main dans la main	po:ADV
+maintenant que	po:SCONJ
 maison de campagne	po:NOUN
 maison de passe	po:NOUN
-maisons de passe	po:NOUN
-maître d’école	po:NOUN
-maître d’hôtel	po:NOUN
+maison d’arrêt	po:NOUN
+maison d’édition	po:NOUN
+maisons de passe	po:NOUN st:maison_de_passe
 maître de maison	po:NOUN
 maître de poste	po:NOUN
 maître des requêtes	po:NOUN
+maître d’école	po:NOUN
+maître d’hôtel	po:NOUN
 maître queux	po:NOUN
 maîtresse de maison	po:NOUN
 mal à l’aise	po:ADJ
+mal de tête	po:NOUN
+mal en point	po:ADJ
+mal loti	po:ADJ
+mal parti	po:ADJ
+mal portant	po:ADJ
 malade mental	po:NOUN
 maladie mentale	po:NOUN
-malgré tout	po:ADVconj
-manque de	po:ADP
+malgré tout	po:ADV
 manu militari	po:ADV
 marchand de vin	po:NOUN
-marchands de vin	po:NOUN
+marchands de vin	po:NOUN st:marchand_de_vin
 maréchal des logis	po:NOUN
 maréchal des logis-chef	po:NOUN
 mass media	po:NOUN
@@ -859,306 +1802,697 @@ mauvaise conscience	po:NOUN
 mauvaise foi	po:NOUN
 mauvaise grâce	po:NOUN
 mauvaise humeur	po:NOUN
-maux de tête	po:NOUN
+maux de tête	po:NOUN st:mal_de_tête
 mea culpa	po:NOUN
 mécanique classique	po:NOUN
 melting pot	po:NOUN
 même quand	po:SCONJ
 même si	po:SCONJ
 mètres carrés	po:NOUN
+mettre à contribution	po:VERB
+mettre à disposition	po:VERB
+mettre à exécution	po:VERB
+mettre à jour	po:VERB
+mettre à l’épreuve	po:VERB
+mettre à mal	po:VERB
+mettre à nu	po:VERB
+mettre à part	po:VERB
+mettre à profit	po:VERB
+mettre à terre	po:VERB
+mettre au courant	po:VERB
+mettre au défi	po:VERB
+mettre au jour	po:VERB
+mettre au monde	po:VERB
+mettre au point	po:VERB
+mettre au rancart	po:VERB
+mettre au rebut	po:VERB
+mettre aux voix	po:VERB
+mettre en action	po:VERB
+mettre en application	po:VERB
+mettre en balance	po:VERB
+mettre en cause	po:VERB
+mettre en circulation	po:VERB
+mettre en danger	po:VERB
 mettre en doute	po:VERB
+mettre en échec	po:VERB
+mettre en évidence	po:VERB
 mettre en examen	po:VERB
 mettre en exergue	po:VERB
 mettre en forme	po:VERB
 mettre en garde	po:VERB
+mettre en jeu	po:VERB
 mettre en lumière	po:VERB
-mettre en œuvre	po:VERB
+mettre en marche	po:VERB
+mettre en mouvement	po:VERB
+mettre en ordre	po:VERB
 mettre en peine	po:VERB
+mettre en place	po:VERB
 mettre en question	po:VERB
+mettre en œuvre	po:VERB
+mettre fin	po:VERB
 mettre la table	po:VERB
 mezza voce	po:ADV
 middle class	po:NOUN
 milk shake	po:NOUN
 ministère des Affaires étrangères	po:NOUN
 ministère public	po:NOUN
-ministre de l’Intérieur	po:NOUN
 ministre de la guerre	po:NOUN
 ministre de la justice	po:NOUN
+ministre de l’Intérieur	po:NOUN
 Ministre des Affaires étrangères	po:NOUN
 ministre des Finances	po:NOUN
 minus habens	po:NOUN
+mise à contribution	po:NOUN
+mise à disposition	po:NOUN
+mise à jour	po:NOUN
+mise à l’épreuve	po:NOUN
+mise à mort	po:NOUN
+mise à pied	po:NOUN
+mise au jour	po:NOUN
+mise au monde	po:NOUN
+mise au point	po:NOUN
+mise en accusation	po:NOUN
+mise en application	po:NOUN
 mise en cause	po:NOUN
-mise en œuvre	po:NOUN
+mise en demeure	po:NOUN
+mise en évidence	po:NOUN
+mise en examen	po:NOUN
+mise en forme	po:NOUN
+mise en garde	po:NOUN
+mise en jeu	po:NOUN
+mise en marche	po:NOUN
+mise en oeuvre	po:NOUN st:mise_en_œuvre
 mise en ordre	po:NOUN
+mise en perspective	po:NOUN
 mise en place	po:NOUN
+mise en pratique	po:NOUN
 mise en question	po:NOUN
+mise en relation	po:NOUN
+mise en scène	po:NOUN
+mise en valeur	po:NOUN
+mise en œuvre	po:NOUN
+mises à contribution	po:NOUN st:mise_à_contribution
+mises à disposition	po:NOUN st:mise_à_disposition
+mises à jour	po:NOUN st:mise_à_jour
+mises à l’épreuve	po:NOUN st:mise_à_l’épreuve
+mises à mort	po:NOUN st:mise_à_mort
+mises à pied	po:NOUN st:mise_à_pied
+mises au jour	po:NOUN st:mise_au_jour
+mises au monde	po:NOUN st:mise_au_monde
+mises au point	po:NOUN st:mise_au_point
+mises en accusation	po:NOUN st:mise_en_accusation
+mises en application	po:NOUN st:mise_en_application
+mises en cause	po:NOUN st:mise_en_cause
+mises en demeure	po:NOUN st:mise_en_demeure
+mises en évidence	po:NOUN st:mise_en_évidence
+mises en examen	po:NOUN st:mise_en_examen
+mises en forme	po:NOUN st:mise_en_forme
+mises en garde	po:NOUN st:mise_en_garde
+mises en jeu	po:NOUN st:mise_en_jeu
+mises en marche	po:NOUN st:mise_en_marche
+mises en oeuvre	po:NOUN st:mise_en_œuvre
+mises en ordre	po:NOUN st:mise_en_ordre
+mises en perspective	po:NOUN st:mise_en_perspective
+mises en place	po:NOUN st:mise_en_place
+mises en pratique	po:NOUN st:mise_en_pratique
+mises en question	po:NOUN st:mise_en_question
+mises en relation	po:NOUN st:mise_en_relation
+mises en scène	po:NOUN st:mise_en_scène
+mises en valeur	po:NOUN st:mise_en_valeur
+mises en œuvre	po:NOUN st:mise_en_œuvre
 mode de vie	po:NOUN
 modern style	po:NOUN
-modern style	po:ADJ
 modes de vie	po:NOUN st:mode_de_vie
 modus operandi	po:NOUN
 modus vivendi	po:NOUN
-mon Dieu	po:EXCL
+moi même	po:PRONprs st:moi-même
+moi-même	po:PRONprs
+moins de	po:DETind
+moins d’un	po:DETind
+moins d’une	po:DETind
+mon Dieu	po:INTJ
 monde entier	po:NOUN
+mot à mot	po:ADV
+mot clé	po:NOUN st:mot-clé
+mot de passe	po:NOUN
+mot d’esprit	po:NOUN
 mot d’ordre	po:NOUN
+mot-clé	po:NOUN
+mot-valise	po:NOUN
+mots clés	po:NOUN st:mot-clé
 mots d’ordre	po:NOUN st:mot_d’ordre
+mots-clés	po:NOUN st:mot-clé
 motu proprio	po:ADV
+Moyen Age	po:NOUN st:Moyen-Âge
+Moyen Âge	po:NOUN st:Moyen-Âge
 moyen terme	po:NOUN
 Moyen-Âge	po:NOUN
 music hall	po:NOUN
 mutatis mutandis	po:ADV
-n’empêche que	po:ADP
-n’est-ce pas	po:ADV
-n’importe qui	po:PRON
-n’importe quoi	po:PRON
+Nations Unies	po:PROPN st:ONU
 nature humaine	po:NOUN
+ne serait-ce que	po:ADV
 ne varietur	po:ADV
 nécessité morale	po:NOUN
 nécessités morales	po:NOUN st:nécessité_morale
 negro spiritual	po:NOUN
-negro spirituals	po:NOUN
+negro spirituals	po:NOUN st:negro_spiritual
 nerf de bœuf	po:NOUN
 new wave	po:NOUN
+nez à nez	po:ADV
+ni les unes ni les autres	po:PRON
+ni les uns ni les autres	po:PRON
+ni l’un ni l’autre	po:PRON
+ni l’une ni l’autre	po:PRON
+ni plus ni moins	po:ADV
 night club	po:NOUN
 nihil obstat	po:ADV
 niveau de vie	po:NOUN
 no man’s land	po:NOUN
-non content de	po:ADP
-non plus que	po:ADP
+nom de Dieu	po:INTJ
+non content de	po:ADJ
+non loin de	po:ADP
+non loin des	po:ADP st:non_loin_de
+non loin du	po:ADP st:non_loin_de
+non plus	po:ADV
+non plus que	po:CCONJ
+non que	po:SCONJ
 non sans	po:ADP
 non seulement	po:ADV
 non troppo	po:ADV
 nota bene	po:ADV
+nous mêmes	po:PRONprs st:nous-mêmes
+nous-mêmes	po:PRONprs
 nulle part	po:ADV
-numéro de immatriculation	po:NOUN
+numéro de immatriculation	po:NOUN st:numéro_d’immatriculation
 numéro de téléphone	po:NOUN
+numéro d’immatriculation	po:NOUN
 numerus clausus	po:NOUN
+n’empêche que	po:ADV
+n’est ce pas	po:INTJ st:n’est-ce_pas
+n’est-ce pas	po:INTJ
+n’importe comment	po:ADV
+n’importe laquelle	po:PRON
+n’importe lequel	po:PRON
+n’importe lesquelles	po:PRON
+n’importe lesquels	po:PRON
+n’importe où	po:ADV
+n’importe quand	po:ADV
+n’importe quel	po:DETind
+n’importe quelle	po:DETind
+n’importe quelles	po:DETind
+n’importe quels	po:DETind
+n’importe qui	po:PRON
+n’importe quoi	po:PRON
 obligation morale	po:NOUN
-oeuvre d’art	po:NOUN
-œuvre d’art	po:NOUN
-œuvres d’art	po:NOUN
+oeuvre d’art	po:NOUN st:œuvre_d’art
 off the record	po:ADV
 officier de la légion d’honneur	po:NOUN
-Oh ! ciel	po:EXCL
+Oh ! ciel	po:INTJ
+oh là là	po:INTJ
 olla podrida	po:NOUN
 ONU	po:PROPN
 op. cit.	po:NOUN
 opinion publique	po:NOUN
 ordinateur de poche	po:NOUN
 ordinateur portable	po:NOUN
+ordre de grandeur	po:NOUN
+ordre de marche	po:NOUN
+ordre du jour	po:NOUN
 ordre moral	po:NOUN
+ordre public	po:NOUN
+ordres de grandeur	po:NOUN st:ordre_de_grandeur
+Organisation des Nations Unies	po:PROPN st:ONU
 osso buco	po:NOUN
 ou bien	po:CCONJ
+où que ce soit	po:ADV
+outre que	po:SCONJ
 ouvr. cit.	po:NOUN
-p. NUM	po:PUN
+P r	po:NOUN st:Pr
 pan bagnat	po:NOUN
+par à-coups	po:ADV
 par accident	po:ADV
+par acquit de conscience	po:ADV
 par ailleurs	po:ADV
-par certains côtés	po:ADP
+par analogie	po:ADV
+par analogie avec	po:ADP
+par anticipation	po:ADV
+par avance	po:ADV
+par bonheur	po:ADV
+par certains côtés	po:ADV
+par chance	po:ADV
+par ci par là	po:ADV st:par-ci_par-là
 par comparaison	po:ADV
 par comparaison à	po:ADP
 par comparaison au	po:ADP st:par_comparaison_à
 par comparaison aux	po:ADP st:par_comparaison_à
-par conséquent	po:CCONJ
+par comparaison avec	po:ADP
+par conséquent	po:ADV
+par contraste	po:ADV
+par contraste avec	po:ADP
+par contre	po:ADV
+par convention	po:ADV
 par crainte de	po:ADP
+par deçà	po:ADP st:par-deçà
+par dedans	po:ADV st:par-dedans
+par défaut	po:ADV
 par définition	po:ADV
-par delà	po:ADP
-par devers	po:ADP
+par degrés	po:ADV
+par dehors	po:ADV st:par-dehors
+par delà	po:ADP st:par-delà
+par derrière	po:ADV st:par-derrière
+par dessous	po:ADV st:par-dessous
+par dessus	po:ADV st:par-dessus
+par dessus le marché	po:ADV st:par-dessus_le_marché
+par dessus tout	po:ADV st:par-dessus_tout
+par devant	po:ADP st:par-devant
+par devers	po:ADP st:par-devers
 par écrit	po:ADV
+par égard pour	po:ADP
+par en bas	po:ADV
+par en haut	po:ADV
+par endroits	po:ADV
+par erreur	po:ADV
 par essence	po:ADV
+par étapes	po:ADV
 par excellence	po:ADV
+par exception	po:ADV
+par excès de	po:ADP
 par exemple	po:ADV
+par extension	po:ADV
+par extraordinaire	po:ADV
+par habitude	po:ADV
 par hasard	po:ADV
-par l’intermédiaire de	po:ADP
+par hypothèse	po:ADV
+par ici	po:ADV
+par instants	po:ADV
+par intermittence	po:ADV
+par intervalles	po:ADV
 par là	po:ADV
+par la force des choses	po:ADV
+par là même	po:ADV
+par la même occasion	po:ADV
+par la suite	po:ADV
+par le biais de	po:ADP
+par le biais des	po:ADP st:par_le_biais_de
+par le biais du	po:ADP st:par_le_biais_de
+par le fait même	po:ADV
+par le moyen de	po:ADP
+par le moyen des	po:ADP st:par_le_moyen_de
+par le moyen du	po:ADP st:par_le_moyen_de
+par le truchement de	po:ADP
+par le truchement des	po:ADP st:par_le_truchement_de
+par le truchement du	po:ADP st:par_le_truchement_de
+par l’entremise de	po:ADP
+par l’entremise des	po:ADP st:par_l’entremise_de
+par l’entremise du	po:ADP st:par_l’entremise_de
+par l’intermédiaire de	po:ADP
+par l’intermédiaire des	po:ADP st:par_l’intermédiaire_de
+par l’intermédiaire du	po:ADP st:par_l’intermédiaire_de
+par malheur	po:ADV
 par manque de	po:ADP
+par manque des	po:ADP st:par_manque_de
+par manque du	po:ADP st:par_manque_de
 par mégarde	po:ADV
+par moments	po:ADV
+par monts et par vaux	po:ADV
+par nature	po:ADV
+par nécessité	po:ADV
+par opposition	po:ADV
 par opposition à	po:ADP
 par opposition au	po:ADP st:par_opposition_à
 par opposition aux	po:ADP st:par_opposition_à
+par ordre de	po:ADP
+par périodes	po:ADV
+par petites touches	po:ADV
+par précaution	po:ADV
+par préférence	po:ADV
 par préférence à	po:ADP
 par préférence au	po:ADP st:par_préférence_à
 par préférence aux	po:ADP st:par_préférence_à
+par principe	po:ADV
 par rapport à	po:ADP
 par rapport au	po:ADP st:par_rapport_à
 par rapport aux	po:ADP st:par_rapport_à
-par suite	po:ADVconj
+par ricochet	po:ADV
+par souci de	po:ADP
+par suite	po:ADV
 par suite de	po:ADP
-par surcroît	po:ADVdeg
-par-devant notaire	po:ADP
+par suite des	po:ADP st:par_suite_de
+par suite du	po:ADP st:par_suite_de
+par surcroît	po:ADV
+par tâtonnements	po:ADV
+par tradition	po:ADV
+par trop	po:ADV
+par un concours de circonstances	po:ADV
+par voie de	po:ADP
+par voie de conséquence	po:ADV
+par voie des	po:ADP st:par_voie_de
+par voie du	po:ADP st:par_voie_de
+par-ci	po:ADV
+par-ci par-là	po:ADV
+par-deçà	po:ADP
+par-dedans	po:ADV
+par-dehors	po:ADV
+par-delà	po:ADP
+par-derrière	po:ADV
+par-dessous	po:ADV
+par-dessus	po:ADV
+par-dessus le marché	po:ADV
+par-dessus tout	po:ADV
+par-devant	po:ADP
+par-devant notaire	po:ADV
+par-devers	po:ADP
 parce que	po:SCONJ
 parole d’honneur	po:NOUN
 part time	po:NOUN
-pas plus que	po:ADP
-pas plus tard que	po:ADP
+parti pris	po:NOUN st:parti-pris
+pas à pas	po:ADV
+pas du tout	po:ADV
+pas mal de	po:DETind
+pas même	po:ADV
+pas plus que	po:CCONJ
+pas plus tard que	po:ADV
 paso doble	po:NOUN
+passer à l’acte	po:VERB
+passer en revue	po:VERB
+passer outre	po:VERB
+passer sous silence	po:VERB
 pater familias	po:NOUN
 pater noster	po:NOUN
 pauvre diable	po:NOUN
 pax americana	po:NOUN
 pendant que	po:SCONJ
+perdre connaissance	po:VERB
+perdre de vue	po:VERB
+perdre la tête	po:VERB
+perdre patience	po:VERB
+perdre pied	po:VERB
 persona grata	po:ADJ
-persona non grata	po:NOUN
+persona non grata	po:ADJ
+petit à petit	po:ADV
 peu à peu	po:ADV
-peu de	po:DETindef
-peu de chose	po:NOUN
+peu de	po:DETind
+peu de chose	po:PRON
 peu ou prou	po:ADV
-phénomène physique	po:NOUN
-phénomènes physiques	po:NOUN st:phénomène_physique
+peu s’en faut	po:ADV
 photo d’identité	po:NOUN
 physique théorique	po:NOUN
+pied à pied	po:ADV
 pied de grue	po:NOUN
 pied de lit	po:NOUN
-pieds de haut	po:NOUN
-pieds de lit	po:NOUN
+pieds de lit	po:NOUN st:pied_de_lit
 pit bull	po:NOUN
 plaque d’immatriculation	po:NOUN
 play back	po:NOUN
 plein air	po:NOUN
+plein aux as	po:ADJ
+plus de	po:DETind
+plus d’un	po:DETind
+plus d’une	po:DETind
+plus ou moins	po:ADV
 plus tard	po:ADV
-plutôt deux fois que une	po:ADV
+plutôt deux fois que une	po:ADV st:plutôt_deux_fois_qu’une
+plutôt deux fois qu’une	po:ADV
 poignée de main	po:NOUN
-poignées de main	po:NOUN
+poignées de main	po:NOUN st:poignée_de_main
+point commun	po:NOUN
+point culminant	po:NOUN
+point de chute	po:NOUN
+point de départ	po:NOUN
+point de mire	po:NOUN
+point de non-retour	po:NOUN
+point de repère	po:NOUN
+point de suspension	po:NOUN
 point de vue	po:NOUN
+point d’appui	po:NOUN
+point d’arrivée	po:NOUN
+point d’exclamation	po:NOUN
+point d’interrogation	po:NOUN
+point faible	po:NOUN
+point fort	po:NOUN
+point mort	po:NOUN
+points communs	po:NOUN st:point_commun
+points de départ	po:NOUN st:point_de_départ
+points de mire	po:NOUN st:point_de_mire
+points de repère	po:NOUN st:point_de_repère
 points de vue	po:NOUN st:point_de_vue
+points d’appui	po:NOUN st:point_d’appui
+points d’arrivée	po:NOUN st:point_d’arrivée
+points d’exclamation	po:NOUN st:point_d’exclamation
+points d’interrogation	po:NOUN st:point_d’interrogation
+points morts	po:NOUN st:point_mort
 pom-pom girl	po:NOUN
-pom-pom girls	po:NOUN
+pom-pom girls	po:NOUN st:pom-pom_girl
 pomme de terre	po:NOUN
-pommes de terre	po:NOUN
+pommes de terre	po:NOUN st:pomme_de_terre
 pompes funèbres	po:NOUN
-pon point	po:NOUN
+pon point	po:NOUN st:bon_point
 porte cochère	po:NOUN
-porte d’entrée	po:NOUN
 porte de derrière	po:NOUN
+porte d’entrée	po:NOUN
 porter à croire	po:VERB
+porter atteinte	po:VERB
+porter chance	po:VERB
+porter conseil	po:VERB
+porter fruit	po:VERB
+porter plainte	po:VERB
+porter préjudice	po:VERB
+porter secours	po:VERB
+porter ses fruits	po:VERB
 poser des questions	po:VERB st:poser_question
 poser la question	po:VERB st:poser_question
 poser question	po:VERB
 poser une question	po:VERB st:poser_question
 post it	po:NOUN
 post mortem	po:ADV
-pour autant que	po:ADP
+pour ainsi dire	po:ADV
+pour autant	po:ADV
+pour autant que	po:SCONJ
 pour ce qui est de	po:ADP
 pour cette fois	po:ADV
-pour des prunes	po:ADP
-pour ma part	po:ADP
+pour des prunes	po:ADV
+pour finir	po:ADV
+pour le cas où	po:SCONJ
+pour le compte de	po:ADP
+pour le compte des	po:ADP st:pour_le_compte_de
+pour le compte du	po:ADP st:pour_le_compte_de
+pour le dire autrement	po:ADV
+pour le moins	po:ADV
+pour le moment	po:ADV
+pour l’essentiel	po:ADV
+pour l’instant	po:ADV
+pour ma part	po:ADV
+pour partie	po:ADV
+pour peu que	po:SCONJ
 pour que	po:SCONJ
-pour sa part	po:ADP
-pour ta part	po:ADP
-pour tout	po:ADP
-pour un peu	po:ADP
+pour sa part	po:ADV
+pour ta part	po:ADV
+pour toujours	po:ADV
+pour un peu	po:ADV
 pour une bonne part	po:ADV
-pour une fois	po:ADVconj
+pour une fois	po:ADV
 pour une fois que	po:SCONJ
+pourvu que	po:SCONJ
+pouvoir d’achat	po:NOUN
+pouvoirs d’achat	po:NOUN st:pouvoir_d’achat
 premier âge	po:NOUN
 premier consul	po:NOUN
 premier degré	po:NOUN
 Premier ministre	po:NOUN
 premier plan	po:NOUN
+prendre à cœur	po:VERB
+prendre à partie	po:VERB
+prendre à témoin	po:VERB
+prendre acte	po:VERB
+prendre au mot	po:VERB
 prendre au sérieux	po:VERB
+prendre congé	po:VERB
+prendre connaissance	po:VERB
 prendre conscience	po:VERB
 prendre contact	po:VERB
-prendre du plaisir	po:VERB
+prendre corps	po:VERB
+prendre du recul	po:VERB
+prendre effet	po:VERB
 prendre en charge	po:VERB
 prendre en compte	po:VERB
-prendre en exemple	po:VERB
 prendre exemple	po:VERB
+prendre feu	po:VERB
+prendre fin	po:VERB
+prendre forme	po:VERB
 prendre garde	po:VERB
-prendre l’air	po:VERB
+prendre la fuite	po:VERB
+prendre la parole	po:VERB
 prendre la peine	po:VERB
+prendre le dessus	po:VERB
+prendre le large	po:VERB
+prendre le relais	po:VERB
 prendre le soin de	po:VERB
+prendre les devants	po:VERB
+prendre l’air	po:VERB
 prendre part	po:VERB
 prendre parti	po:VERB
+prendre peur	po:VERB
 prendre place	po:VERB
 prendre position	po:VERB
+prendre racine	po:VERB
+prendre rendez-vous	po:VERB
 prendre ses jambes à son cou	po:VERB
 prendre soin	po:VERB
+prendre vie	po:VERB
 près de	po:ADP
+près des	po:ADP st:près_de
+près du	po:ADP st:près_de
 presse écrite	po:NOUN
-prêt à	po:ADP
+prêt à	po:ADJ
 prime time	po:NOUN
 prise de conscience	po:NOUN
+prise de contact	po:NOUN
+prise de décision	po:NOUN
+prise de parole	po:NOUN
+prise de position	po:NOUN
+prise de pouvoir	po:NOUN
+prise de vue	po:NOUN
+prise d’otage	po:NOUN
+prise en charge	po:NOUN
+prise en compte	po:NOUN
+prises de conscience	po:NOUN st:prise_de_conscience
+prises de décision	po:NOUN st:prise_de_décision
+prises de parole	po:NOUN st:prise_de_parole
+prises de position	po:NOUN st:prise_de_position
+prises de vue	po:NOUN st:prise_de_vue
+prises d’otage	po:NOUN st:prise_d’otage
+prises en charge	po:NOUN st:prise_en_charge
+prises en compte	po:NOUN st:prise_en_compte
 prix Nobel	po:NOUN
-proche de	po:ADP
+proche de	po:ADJ
 procureur du roi	po:NOUN
 proprement dit	po:ADV
-proprement dite	po:ADV
-proprement dites	po:ADV
-proprement dits	po:ADV
+proprement dite	po:ADV st:proprement_dit
+proprement dites	po:ADV st:proprement_dit
+proprement dits	po:ADV st:proprement_dit
 public schools	po:NOUN
 punching ball	po:NOUN
-qu’est-ce que	po:ADV
-quand et quand	po:ADP
+quand bien même	po:SCONJ
+quand et quand	po:ADV
 quand même	po:ADV
 quant à	po:ADP
 quant au	po:ADP st:quant_à
 quant aux	po:ADP st:quant_à
 quart d’heure	po:NOUN
 quartier général	po:NOUN
-que le diable l’emporte	po:EXCL
-quel que soit	po:ADP
+que le diable l’emporte	po:INTJ
 quelque chose	po:PRON
+quelque chose d’autre	po:PRON
 quelque part	po:ADV
+quelque peu	po:ADV
+quelqu’un d’autre	po:PRON
 qui aime bien châtie bien	po:NOUN
-qui plus est	po:ADVconj
+qui pis est	po:ADV
+qui plus est	po:ADV
 qui que	po:SCONJ
-quoi qu’il en fût	po:ADP
+qui que ce soit	po:PRON
+quitte à	po:ADP
+quitte à ce que	po:SCONJ
 quoi que	po:SCONJ
+quoi que ce soit	po:PRON
+quoi qu’il en fût	po:ADV
+quoi qu’il en soit	po:ADV
+qu’à cela ne tienne	po:ADV
+qu’est-ce que	po:ADV
 raison d’état	po:NOUN
+raison d’être	po:NOUN
 raison nécessaire	po:NOUN
+raison sociale	po:NOUN
 raison suffisante	po:NOUN
 raisons d’état	po:NOUN st:raison_d’état
+raisons d’être	po:NOUN st:raison_d’être
 raisons nécessaires	po:NOUN st:raison_nécessaire
+raisons sociales	po:NOUN st:raison_sociale
 raisons suffisantes	po:NOUN st:raison_suffisante
+rapport de force	po:NOUN
+rapport de forces	po:NOUN st:rapport_de_force
 rapport sexuel	po:NOUN
-rapports sexuels	po:NOUN
+rapports de force	po:NOUN st:rapport_de_force
+rapports de forces	po:NOUN st:rapport_de_force
+rapports sexuels	po:NOUN st:rapport_sexuel
 recherche scientifique	po:NOUN
 recherches scientifiques	po:NOUN st:recherche_scientifique
 recto tono	po:ADV
 rédacteur en chef	po:NOUN
 rédactrice en chef	po:NOUN st:rédacteur_en_chef
 règle morale	po:NOUN
-règles morales	po:NOUN
+règles morales	po:NOUN st:règle_morale
 reine mère	po:NOUN
-relation sexuelle	po:NOUN
-relations sexuelles	po:NOUN
 remettre en question	po:VERB
+rendez vous	po:NOUN st:rendez-vous
 rendre compte	po:VERB
 rendre grâce	po:VERB
 rendre hommage	po:VERB
 rendre justice	po:VERB
+rendre l’âme	po:VERB
+rendre raison	po:VERB
 rendre service	po:VERB
 rendre un service	po:VERB
 rendre visite	po:VERB
 répétition générale	po:NOUN
 requiescat in pace	po:NOUN
+rester lettre morte	po:VERB
 révérende mère	po:NOUN
 rhythm and blues	po:NOUN
 ric et rac	po:ADV
+rien de moins	po:ADV
+rien de plus	po:ADV
+rien que	po:ADV
 roast beef	po:NOUN
 robe de chambre	po:NOUN
 rocking chair	po:NOUN
 rouge à lèvres	po:NOUN
-s’agir	po:VERB
-s’agissant de	po:ADP
-s’en tenir à	po:VERB
-s’en tenir au	po:VERB st:s’en_tenir_à
-s’en tenir aux	po:VERB st:s’en_tenir_à
 sac à dos	po:NOUN
 sainte nitouche	po:NOUN
 salle à manger	po:NOUN
 salle de bains	po:NOUN
-sans cela	po:CCONJ
+sans ambages	po:ADV
+sans arrêt	po:ADV
+sans attendre	po:ADV
+sans cela	po:ADV
+sans cérémonie	po:ADV
 sans cesse	po:ADV
 sans compter	po:ADP
-sans doute	po:ADVconj
+sans conteste	po:ADV
+sans coup férir	po:ADV
+sans crier gare	po:ADV
+sans détour	po:ADV
+sans doute	po:ADV
+sans effet	po:ADJ
+sans égal	po:ADJ
+sans égard à	po:ADP
+sans égard au	po:ADP st:sans_égard_à
+sans égard aux	po:ADP st:sans_égard_à
+sans encombre	po:ADV
+sans façon	po:ADV
+sans issue	po:ADJ
+sans même que	po:SCONJ
+sans merci	po:ADV
+sans mot dire	po:ADV
+sans objet	po:ADJ
+sans pareil	po:ADJ
 sans perdre de temps	po:ADV
+sans plus	po:ADV
 sans plus de	po:ADP
-sans pour autant	po:ADP
+sans pour autant	po:ADV
+sans précédent	po:ADJ
 sans préjudice de	po:ADP
 sans que	po:SCONJ
+sans queue ni tête	po:ADJ
+sans relâche	po:ADV
+sans répit	po:ADV
+sans sourciller	po:ADV
+sans suite	po:ADJ
+sans tarder	po:ADV
+sans vergogne	po:ADV
 sauf à	po:ADP
-savoir bien	po:VERB
+sauf que	po:SCONJ
 scenic railway	po:NOUN
 science expérimentale	po:NOUN
 sciences de l’homme	po:NOUN
@@ -1166,41 +2500,91 @@ sciences exactes	po:NOUN
 sciences expérimentales	po:NOUN st:science_expérimentale
 sciences humaines	po:NOUN
 sciences naturelles	po:NOUN
-se trouver	po:VERB
+se faire jour	po:VERB
+se mettre d’accord	po:VERB
+se passer de	po:VERB
+se rendre compte	po:VERB
+se tenir au courant	po:VERB
+se tirer d’affaire	po:VERB
 second degré	po:NOUN
 secrétaire de rédaction	po:NOUN
 secrétaire général	po:NOUN
+sécurité sociale	po:NOUN
 sedia gestatoria	po:NOUN
 self-made man	po:NOUN
+selon que	po:SCONJ
 sens commun	po:NOUN
 sens critique	po:NOUN
 sens unique	po:NOUN
 serrer la main	po:VERB
+service après-vente	po:NOUN
+service militaire	po:NOUN
+service public	po:NOUN
+services publics	po:NOUN st:service_public
 services sociaux	po:NOUN
+si besoin est	po:ADV
 si bien que	po:SCONJ
-si peu que	po:ADP
+si ce n’est que	po:SCONJ
+si j’ose dire	po:ADV
+si l’on veut	po:ADV
+si peu que	po:SCONJ
+si tant est que	po:SCONJ
+si vous voulez	po:ADV
 signe de croix	po:NOUN
 signe de la croix	po:NOUN
 signe de tête	po:NOUN
 sine die	po:ADV
-sine qua non	po:ADV
+sine qua non	po:ADJ
+sitôt que	po:SCONJ
+Société des Nations	po:PROPN st:SDN
+soi même	po:PRONprs st:soi-même
+soi-même	po:PRONprs
+soit dit en passant	po:ADV
+Son Excellence	po:NOUN
 sous couleur de	po:ADP
 sous couvert de	po:ADP
 sous forme de	po:ADP
-sous l’ombre de	po:ADP
+sous forme des	po:ADP st:sous_forme_de
+sous forme du	po:ADP st:sous_forme_de
 sous la houlette de	po:ADP
 sous la plume de	po:ADP
 sous le couvert de	po:ADP
+sous le nom de	po:ADP
+sous le nom des	po:ADP st:sous_le_nom_de
+sous le nom du	po:ADP st:sous_le_nom_de
 sous le prétexte de	po:ADP
 sous le rapport de	po:ADP
+sous le signe de	po:ADP
+sous le signe des	po:ADP st:sous_le_signe_de
+sous le signe du	po:ADP st:sous_le_signe_de
 sous les yeux de	po:ADP
+sous l’angle de	po:ADP
+sous l’angle des	po:ADP st:sous_l’angle_de
+sous l’angle du	po:ADP st:sous_l’angle_de
+sous l’autorité de	po:ADP
+sous l’autorité des	po:ADP st:sous_l’autorité_de
+sous l’autorité du	po:ADP st:sous_l’autorité_de
+sous l’effet de	po:ADP
+sous l’effet des	po:ADP st:sous_l’effet_de
+sous l’effet du	po:ADP st:sous_l’effet_de
+sous l’influence de	po:ADP
+sous l’influence des	po:ADP st:sous_l’influence_de
+sous l’influence du	po:ADP st:sous_l’influence_de
+sous l’ombre de	po:ADP
 sous peine de	po:ADP
+sous peu	po:ADV
 sous prétexte de	po:ADP
+sous prétexte des	po:ADP st:sous_prétexte_de
+sous prétexte du	po:ADP st:sous_prétexte_de
+sous prétexte que	po:SCONJ
 sous réserve de	po:ADP
-sous un nouveau jour	po:ADP
+sous réserve des	po:ADP st:sous_réserve_de
+sous réserve du	po:ADP st:sous_réserve_de
+sous réserve que	po:SCONJ
+sous un nouveau jour	po:ADV
+soutien gorge	po:NOUN st:soutien-gorge
 soutien-gorge	po:NOUN
 souventes fois	po:ADV
-sri lankais	po:NOUN
 sri lankais	po:ADJ
 stabat mater	po:NOUN
 statu quo	po:NOUN
@@ -1211,44 +2595,139 @@ sui generis	po:ADJ
 suite à	po:ADP
 suite au	po:ADP st:suite_à
 suite aux	po:ADP st:suite_à
-supposé que	po:ADP
-sur le plan	po:ADP
+suivant que	po:SCONJ
+supposé que	po:SCONJ
+sur la base de	po:ADP
+sur la base des	po:ADP st:sur_la_base_de
+sur la base du	po:ADP st:sur_la_base_de
+sur la foi de	po:ADP
+sur la foi des	po:ADP st:sur_la_foi_de
+sur la foi du	po:ADP st:sur_la_foi_de
+sur le compte de	po:ADP
+sur le compte des	po:ADP st:sur_le_compte_de
+sur le compte du	po:ADP st:sur_le_compte_de
+sur le modèle de	po:ADP
+sur le modèle des	po:ADP st:sur_le_modèle_de
+sur le modèle du	po:ADP st:sur_le_modèle_de
+sur le moment	po:ADV
+sur le plan de	po:ADP
+sur le plan des	po:ADP st:sur_le_plan_de
+sur le plan du	po:ADP st:sur_le_plan_de
 sur le point de	po:ADP
-sursum corda	po:ADV
-sus le sujet de	po:ADP
+sur-le-champ	po:ADV
+sursum corda	po:INTJ
 système nerveux	po:NOUN
-table d’écoute	po:NOUN
+s’agir	po:VERB
+s’agissant de	po:ADP
+s’en aller	po:VERB
+s’en prendre à	po:VERB
+s’en sortir	po:VERB
+s’en tenir à	po:VERB
+s’en tenir au	po:VERB st:s’en_tenir_à
+s’en tenir aux	po:VERB st:s’en_tenir_à
+s’il le faut	po:ADV
+s’y prendre	po:VERB
 table de chevet	po:NOUN
 table des matières	po:NOUN
+table d’écoute	po:NOUN
+table rase	po:NOUN
 table ronde	po:NOUN
 taï chi	po:NOUN
-talavera de la reina	po:NOUN
+talavera de la reina	po:PROPN
 tandis que	po:SCONJ
-tant de	po:DETindef
-tant et si bien que	po:ADP
+tant bien que mal	po:ADV
+tant de	po:DETind
+tant et si bien que	po:SCONJ
+tant mieux	po:INTJ
 tant pis	po:ADV
+tant que	po:SCONJ
 tant qu’à	po:ADP
+tant soit peu	po:ADV
 tantôt à droite tantôt à gauche	po:ADV
 tarte à la crème	po:NOUN
 te deum	po:NOUN
+tel ou tel	po:DETind
 téléphone portable	po:NOUN
+telle ou telle	po:DETind st:tel_ou_tel
+telles ou telles	po:DETind st:tel_ou_tel
+tels ou tels	po:DETind st:tel_ou_tel
 temps à perdre	po:NOUN
+temps de parole	po:NOUN
+temps de réaction	po:NOUN
+temps de réponse	po:NOUN
+temps de travail	po:NOUN
+temps d’arrêt	po:NOUN
+temps fort	po:NOUN
+temps forts	po:NOUN st:temps_fort
+temps libre	po:NOUN
+temps libres	po:NOUN st:temps_libre
+temps mort	po:NOUN
+temps morts	po:NOUN st:temps_mort
+temps partiel	po:NOUN
+temps partiels	po:NOUN st:temps_partiel
+temps plein	po:NOUN
+tenir à cœur	po:VERB
+tenir à jour	po:VERB
+tenir au courant	po:VERB
+tenir bon	po:VERB
 tenir compte	po:VERB
+tenir en échec	po:VERB
+tenir en haleine	po:VERB
+tenir la route	po:VERB
+tenir le coup	po:VERB
 tenir lieu de	po:VERB
+tenir parole	po:VERB
+tenir pour acquis	po:VERB
+tenir tête	po:VERB
 terme à terme	po:ADJ
 terra incognita	po:NOUN
+tête à tête	po:ADV
+tête baissée	po:ADV
+tête de série	po:NOUN
+tête d’affiche	po:NOUN
+Tiers Monde	po:NOUN
+tirer au clair	po:VERB
+tirer parti	po:VERB
+tirer profit	po:VERB
+toi même	po:PRONprs st:toi-même
+toi-même	po:PRONprs
 toile cirée	po:NOUN
+tomber à l’eau	po:VERB
+tomber dans l’oubli	po:VERB
+tomber d’accord	po:VERB
+tomber en panne	po:VERB
 too much	po:ADJ
 top models	po:NOUN
 tôt ou tard	po:ADV
 total général	po:NOUN
 tour à tour	po:ADV
+tourner en rond	po:VERB
+tourner la page	po:VERB
+tourner le dos	po:VERB
 tous deux	po:PRON
 tous les deux	po:PRON
 tous les trois	po:PRON
+tout à coup	po:ADV
+tout à fait	po:ADV
+tout à l’heure	po:ADV
+tout au contraire	po:ADV
+tout au moins	po:ADV
+tout au plus	po:ADV
+tout autant	po:ADV
+tout comme	po:SCONJ
+tout compte fait	po:ADV
+tout de go	po:ADV
 tout de même	po:ADV
 tout de suite	po:ADV
-tout le monde	po:NOUN
+tout droit	po:ADV
+tout d’abord	po:ADV
+tout d’un coup	po:ADV
+tout et n’importe quoi	po:PRON
+tout fait	po:ADJ
+tout juste	po:ADV
+tout le monde	po:PRON
+tout ou rien	po:NOUN
+tout un chacun	po:PRON
 toutes les fois	po:ADV
 toutes les fois que	po:SCONJ
 traveller’s chèques	po:NOUN
@@ -1257,55 +2736,62 @@ triangle isocèle	po:NOUN
 triangle rectangle	po:NOUN
 triangles isocèles	po:NOUN st:triangle_isocèle
 triangles rectangles	po:NOUN st:triangle_rectangle
-tribunal d’instance	po:NOUN
 Tribunal de Commerce	po:NOUN
-trois fois	po:ADV
-trois fois par an	po:ADV
-trois fois par mois	po:ADV
-trois fois par semaine	po:ADV
-tss tss	po:NOUN
+tribunal d’instance	po:NOUN
+trop de	po:DETind
+tss tss	po:INTJ
 tu autem	po:NOUN
 tutti frutti	po:ADV
 tutti quanti	po:ADV
 ultima ratio	po:NOUN
+un à un	po:ADV
+un grand nombre de	po:DETind
+un peu	po:ADV
+un peu de	po:DETind
+un tant soit peu	po:ADV
 une autre fois	po:ADV
 une bonne fois	po:ADV
-une bonne fois pour toutes	po:ADVconj
-une bonne partie	po:DET
-une fois	po:ADP
-une fois	po:ADV
-une fois par an	po:ADV
-une fois par mois	po:ADV
-une fois par semaine	po:ADV
+une bonne fois pour toutes	po:ADV
+une fois de plus	po:ADV
+une fois encore	po:ADV
 une fois pour toutes	po:ADV
 une fois que	po:SCONJ
 urbi et orbi	po:ADV
 va pour	po:ADP
-vade retro	po:ADV
-vae soli	po:ADV
-vae victis	po:ADV
+vade retro	po:INTJ
+vae soli	po:INTJ
+vae victis	po:INTJ
+vaille que vaille	po:ADV
 valet de chambre	po:NOUN
 valet de pied	po:NOUN
 valeur morale	po:NOUN
 valeurs morales	po:NOUN st:valeur_morale
 venir à bout	po:VERB
-venir de	po:VERB
-vent debout contre	po:ADP
+vent debout contre	po:ADJ
 verre à vin	po:NOUN
 vice-président général	po:NOUN
 vie privée	po:NOUN
 vie quotidienne	po:NOUN
-vieille dame	po:NOUN
+vis à vis	po:ADV st:vis-à-vis
 vis-à-vis	po:ADV
 vis-à-vis de	po:ADP
+vis-à-vis des	po:ADP st:vis-à-vis_de
+vis-à-vis du	po:ADP st:vis-à-vis_de
+Votre Excellence	po:NOUN
 vouloir dire	po:VERB
+vous même	po:PRONprs st:vous-même
+vous mêmes	po:PRONprs st:vous-mêmes
+vous-même	po:PRONprs
+vous-mêmes	po:PRONprs
 vox populi	po:NOUN
 vulgum pecus	po:NOUN
 wait and see	po:NOUN
-wall street	po:NOUN
+wall street	po:PROPN
 way of life	po:NOUN
 week end	po:NOUN
 world music	po:NOUN
 y compris	po:ADP
 yom kippour	po:NOUN
 yom kippur	po:NOUN
+œuvre d’art	po:NOUN
+œuvres d’art	po:NOUN st:œuvre_d’art

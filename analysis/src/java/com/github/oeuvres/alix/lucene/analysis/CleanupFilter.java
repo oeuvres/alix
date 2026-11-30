@@ -331,8 +331,7 @@ public class CleanupFilter extends TokenFilter
     {
         if (word2vec) {
             final String marker;
-            if (pos == Upos.NOUNage) marker = "[âge]";
-            else if (pos == Upos.NOUNqty) marker = quantityMarker();
+            if (pos == Upos.NOUNqty) marker = quantityMarker();
             else if (pos.base() == Upos.NUM) {
                 if (probableYear(termAtt)) marker = "[année]";
                 else if (pos == Upos.NUMcard && spelledNumber(termAtt, lemmaAtt)) marker = "[nombre]";

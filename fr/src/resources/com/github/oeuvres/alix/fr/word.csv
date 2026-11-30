@@ -34337,7 +34337,7 @@ attentatoire,ADJ,attentatoire,0.07
 attentatoires,ADJ,attentatoire,0.07
 attentats,NOUN,attentat,3.38
 attente,NOUN,attente,61.35
-attente,VERB,attenter,0.14
+attente,VERB,attenter,
 attenté,VERBpartpast,attenter,0.07
 attentent,VERB,attenter,
 attenter,VERB,attenter,0.54
@@ -44453,7 +44453,7 @@ baserions,VERB,baser,
 baserons,VERB,baser,
 baseront,VERB,baser,0.00
 bases,NOUN,base,12.50
-bases,VERB,baser,0.00
+bases,VERB,baser,
 basés,VERBpartpast,baser,0.61
 basés,ADJ,basé,0.00
 basez,VERB,baser,0.07
@@ -58545,7 +58545,7 @@ brancherions,VERB,brancher,
 brancherons,VERB,brancher,
 brancheront,VERB,brancher,
 branches,NOUN,branche,61.49
-branches,VERB,brancher,0.07
+branches,VERB,brancher,
 branchés,VERBpartpast,brancher,0.95
 branchés,ADJ,branché,0.34
 branchette,NOUN,branchette,0.54
@@ -61712,8 +61712,8 @@ bruissions,VERB,bruisser,
 bruissons,VERB,bruir,
 bruissons,VERB,bruisser,
 bruit,NOUN,bruit,223.18
-bruit,VERB,bruire,1.55
-bruit,VERB,bruir,1.55
+bruit,VERB,bruire,
+bruit,VERB,bruir,
 bruît,VERB,bruir,
 bruita,VERB,bruiter,0.00
 bruitage,NOUN,bruitage,0.47
@@ -72172,7 +72172,7 @@ casernons,VERB,caserner,
 caserons,VERB,caser,
 caseront,VERB,caser,
 cases,NOUN,case,5.07
-cases,VERB,caser,0.00
+cases,VERB,caser,
 casés,ADJ,casé,
 casés,VERBpartpast,caser,0.34
 caseyeur,NOUN,caseyeur,
@@ -75144,7 +75144,7 @@ cerclassions,VERB,cercler,
 cerclât,VERB,cercler,
 cerclâtes,VERB,cercler,
 cercle,NOUN,cercle,42.43
-cercle,VERB,cercler,0.07
+cercle,VERB,cercler,
 cerclé,ADJ,cerclé,
 cerclé,VERBpartpast,cercler,1.22
 cerclée,ADJ,cerclé,
@@ -75166,7 +75166,7 @@ cerclerions,VERB,cercler,
 cerclerons,VERB,cercler,
 cercleront,VERB,cercler,
 cercles,NOUN,cercle,11.82
-cercles,VERB,cercler,0.07
+cercles,VERB,cercler,
 cerclés,ADJ,cerclé,
 cerclés,VERBpartpast,cercler,0.95
 cerclez,VERB,cercler,
@@ -76413,7 +76413,7 @@ chambrâtes,VERB,chambrer,
 chambray,NOUN,chambray,
 chambrays,NOUN,chambray,
 chambre,NOUN,chambre,380.07
-chambre,VERB,chambrer,1.15
+chambre,VERB,chambrer,
 chambré,ADJ,chambré,
 chambré,VERBpartpast,chambrer,0.61
 chambrée,NOUN,chambrée,1.62
@@ -76437,7 +76437,7 @@ chambrerions,VERB,chambrer,
 chambrerons,VERB,chambrer,
 chambreront,VERB,chambrer,
 chambres,NOUN,chambre,33.24
-chambres,VERB,chambrer,0.27
+chambres,VERB,chambrer,
 chambrés,ADJ,chambré,
 chambrés,VERBpartpast,chambrer,
 chambrette,NOUN,chambrette,2.50
@@ -80881,7 +80881,7 @@ chiffrerions,VERB,chiffrer,
 chiffrerons,VERB,chiffrer,
 chiffreront,VERB,chiffrer,
 chiffres,NOUN,chiffre,20.41
-chiffres,VERB,chiffrer,0.00
+chiffres,VERB,chiffrer,
 chiffrés,ADJ,chiffré,0.34
 chiffrés,VERBpartpast,chiffrer,0.14
 chiffreur,NOUN,chiffreur,0.00
@@ -105523,7 +105523,7 @@ corderions,VERB,corder,
 corderons,VERB,corder,
 corderont,VERB,corder,
 cordes,NOUN,corde,16.62
-cordes,VERB,corder,0.00
+cordes,VERB,corder,
 cordés,NOUN,cordé,
 cordés,ADJ,cordé,0.00
 cordés,VERBpartpast,corder,
@@ -117018,7 +117018,7 @@ daterions,VERB,dater,
 daterons,VERB,dater,
 dateront,VERB,dater,
 dates,NOUN,date,9.12
-dates,VERB,dater,0.00
+dates,VERB,dater,
 datés,ADJ,daté,
 datés,VERBpartpast,dater,0.41
 dateur,NOUN,dateur,0.00
@@ -143551,7 +143551,7 @@ déparlons,VERB,déparler,
 déparons,VERB,déparer,
 dépars,VERB,départir,
 départ,NOUN,départ,116.96
-départ,VERB,départir,0.81
+départ,VERB,départir,
 départage,NOUN,départage,
 départage,VERB,départager,0.00
 départagé,ADJ,départagé,
@@ -169060,7 +169060,7 @@ distançassions,VERB,distancer,
 distançât,VERB,distancer,
 distançâtes,VERB,distancer,
 distance,NOUN,distance,52.64
-distance,VERB,distancer,0.00
+distance,VERB,distancer,
 distancé,ADJ,distancé,
 distancé,VERBpartpast,distancer,0.34
 distancée,ADJ,distancé,
@@ -169082,7 +169082,7 @@ distancerions,VERB,distancer,
 distancerons,VERB,distancer,
 distanceront,VERB,distancer,
 distances,NOUN,distance,9.80
-distances,VERB,distancer,0.00
+distances,VERB,distancer,
 distancés,ADJ,distancé,
 distancés,VERBpartpast,distancer,0.61
 distancez,VERB,distancer,
@@ -211742,7 +211742,7 @@ espaçassions,VERB,espacer,
 espaçât,VERB,espacer,
 espaçâtes,VERB,espacer,
 espace,NOUN,espace,78.58
-espace,VERB,espacer,0.54
+espace,VERB,espacer,
 espacé,VERBpartpast,espacer,0.41
 espacé,ADJ,espacé,0.20
 espace-temps,NOUN,espace-temps,0.07
@@ -225648,7 +225648,7 @@ fautassions,VERB,fauter,
 fautât,VERB,fauter,
 fautâtes,VERB,fauter,
 faute,NOUN,faute,81.08
-faute,VERB,fauter,0.81
+faute,VERB,fauter,
 fauté,VERBpartpast,fauter,0.68
 fautent,VERB,fauter,
 fauter,VERB,fauter,0.27
@@ -225665,7 +225665,7 @@ fauterions,VERB,fauter,
 fauterons,VERB,fauter,
 fauteront,VERB,fauter,
 fautes,NOUN,faute,14.12
-fautes,VERB,fauter,0.00
+fautes,VERB,fauter,
 fauteuil,NOUN,fauteuil,76.69
 fauteuils,NOUN,fauteuil,25.34
 fauteur,NOUN,fauteur,0.88
@@ -228457,7 +228457,7 @@ ficelez,VERB,ficeler,0.00
 ficeliez,VERB,ficeler,
 ficelions,VERB,ficeler,
 ficelle,NOUN,ficelle,13.38
-ficelle,VERB,ficeler,0.34
+ficelle,VERB,ficeler,
 ficellent,VERB,ficeler,
 ficellera,VERB,ficeler,
 ficellerai,VERB,ficeler,
@@ -228473,7 +228473,7 @@ ficellerions,VERB,ficeler,
 ficellerons,VERB,ficeler,
 ficelleront,VERB,ficeler,
 ficelles,NOUN,ficelle,7.84
-ficelles,VERB,ficeler,0.00
+ficelles,VERB,ficeler,
 ficelons,VERB,ficeler,
 ficha,VERB,ficher,0.54
 fichage,NOUN,fichage,0.00
@@ -250573,7 +250573,7 @@ goutterions,VERB,goutter,
 goutterons,VERB,goutter,
 goutteront,VERB,goutter,
 gouttes,NOUN,goutte,33.99
-gouttes,VERB,goutter,0.00
+gouttes,VERB,goutter,
 goutteur,NOUN,goutteur,
 goutteurs,NOUN,goutteur,
 goutteuse,ADJ,goutteux,0.07
@@ -263497,7 +263497,7 @@ huilassions,VERB,huiler,
 huilât,VERB,huiler,
 huilâtes,VERB,huiler,
 huile,NOUN,huile,36.22
-huile,VERB,huiler,0.27
+huile,VERB,huiler,
 huilé,ADJ,huilé,1.15
 huilé,VERBpartpast,huiler,0.14
 huilée,ADJ,huilé,1.08
@@ -277760,7 +277760,7 @@ intentionnelles,ADJ,intentionnel,
 intentionnels,ADJ,intentionnel,0.07
 intentionnés,ADJ,intentionné,0.68
 intentions,NOUN,intention,14.66
-intentions,VERB,intenter,0.00
+intentions,VERB,intenter,
 intentons,VERB,intenter,
 inter,NOUN,inter,0.88
 inter-étatique,ADJ,inter-étatique,
@@ -311339,7 +311339,7 @@ mesurassions,VERB,mesurer,
 mesurât,VERB,mesurer,0.14
 mesurâtes,VERB,mesurer,
 mesure,NOUN,mesure,112.16
-mesure,VERB,mesurer,10.27
+mesure,VERB,mesurer,
 mesuré,VERBpartpast,mesurer,4.05
 mesuré,ADJ,mesuré,2.03
 mesurée,VERBpartpast,mesurer,1.35
@@ -311362,7 +311362,7 @@ mesurerions,VERB,mesurer,
 mesurerons,VERB,mesurer,0.07
 mesureront,VERB,mesurer,0.00
 mesures,NOUN,mesure,20.68
-mesures,VERB,mesurer,0.20
+mesures,VERB,mesurer,
 mesurés,ADJ,mesuré,1.49
 mesurés,VERBpartpast,mesurer,0.54
 mesurette,NOUN,mesurette,0.00
@@ -312305,7 +312305,7 @@ métreront,VERB,métrer,
 métrés,ADJ,métré,
 métrés,VERBpartpast,métrer,
 mètres,NOUN,mètre,108.24
-mètres,VERB,métrer,0.14
+mètres,VERB,métrer,
 métreur,NOUN,métreur,0.00
 métreurs,NOUN,métreur,
 métreuse,NOUN,métreur,
@@ -315131,7 +315131,7 @@ minuterions,VERB,minuter,
 minuterons,VERB,minuter,
 minuteront,VERB,minuter,
 minutes,NOUN,minute,140.68
-minutes,VERB,minuter,0.07
+minutes,VERB,minuter,
 minutés,ADJ,minuté,
 minutés,VERBpartpast,minuter,0.07
 minuteur,NOUN,minuteur,0.00
@@ -316205,7 +316205,7 @@ modelés,ADJ,modelé,
 modelés,VERBpartpast,modeler,0.54
 modèles,NOUN,modèle,8.45
 modèles,ADJ,modèle,2.36
-modèles,VERB,modeler,0.00
+modèles,VERB,modeler,
 modeleur,NOUN,modeleur,0.00
 modeleurs,NOUN,modeleur,
 modeleuse,NOUN,modeleur,
@@ -322978,7 +322978,7 @@ musiquassions,VERB,musiquer,
 musiquât,VERB,musiquer,
 musiquâtes,VERB,musiquer,
 musique,NOUN,musique,109.80
-musique,VERB,musiquer,0.14
+musique,VERB,musiquer,
 musiqué,ADJ,musiqué,
 musiqué,VERBpartpast,musiquer,
 musiquée,ADJ,musiqué,
@@ -334103,7 +334103,7 @@ ombrassions,VERB,ombrer,
 ombrât,VERB,ombrer,
 ombrâtes,VERB,ombrer,
 ombre,NOUN,ombre,190.61
-ombre,VERB,ombrer,0.27
+ombre,VERB,ombrer,
 ombré,VERBpartpast,ombrer,0.34
 ombré,ADJ,ombré,0.14
 ombrée,VERBpartpast,ombrer,0.27
@@ -334129,7 +334129,7 @@ ombrerions,VERB,ombrer,
 ombrerons,VERB,ombrer,
 ombreront,VERB,ombrer,
 ombres,NOUN,ombre,42.84
-ombres,VERB,ombrer,0.00
+ombres,VERB,ombrer,
 ombrés,VERBpartpast,ombrer,0.47
 ombrés,ADJ,ombré,0.20
 ombrette,NOUN,ombrette,
@@ -355523,7 +355523,7 @@ phrasassions,VERB,phraser,
 phrasât,VERB,phraser,
 phrasâtes,VERB,phraser,
 phrase,NOUN,phrase,86.76
-phrase,VERB,phraser,0.61
+phrase,VERB,phraser,
 phrasé,NOUN,phrasé,0.20
 phrasé,ADJ,phrasé,
 phrasé,VERBpartpast,phraser,0.00
@@ -355550,7 +355550,7 @@ phraserions,VERB,phraser,
 phraserons,VERB,phraser,
 phraseront,VERB,phraser,
 phrases,NOUN,phrase,53.72
-phrases,VERB,phraser,0.07
+phrases,VERB,phraser,
 phrasés,NOUN,phrasé,
 phrasés,ADJ,phrasé,
 phrasés,VERBpartpast,phraser,
@@ -359564,7 +359564,7 @@ plaçassions,VERB,placer,
 plaçât,VERB,placer,0.07
 plaçâtes,VERB,placer,
 place,NOUN,place,437.97
-place,VERB,placer,15.14
+place,VERB,placer,
 placé,VERBpartpast,placer,22.91
 placé,ADJ,placé,4.32
 placebo,NOUN,placebo,0.14
@@ -359598,7 +359598,7 @@ placerons,VERB,placer,0.20
 placeront,VERB,placer,0.00
 placers,NOUN,placer,
 places,NOUN,place,30.61
-places,VERB,placer,0.14
+places,VERB,placer,
 placés,VERBpartpast,placer,6.96
 placés,ADJ,placé,2.36
 placet,NOUN,placet,0.20
@@ -360169,7 +360169,7 @@ planchers,NOUN,plancher,1.76
 planchers-dalles,NOUN,plancher-dalle,
 planchers-terrasses,NOUN,plancher-terrasse,
 planches,NOUN,planche,27.03
-planches,VERB,plancher,0.00
+planches,VERB,plancher,
 planchette,NOUN,planchette,1.82
 planchettes,NOUN,planchette,0.68
 planchez,VERB,plancher,
@@ -362338,7 +362338,7 @@ pochassions,VERB,pocher,
 pochât,VERB,pocher,
 pochâtes,VERB,pocher,
 poche,NOUN,poche,101.82
-poche,VERB,pocher,0.14
+poche,VERB,pocher,
 poché,ADJ,poché,0.41
 poché,VERBpartpast,pocher,0.14
 pochée,ADJ,poché,0.14
@@ -362360,7 +362360,7 @@ pocherions,VERB,pocher,
 pocherons,VERB,pocher,
 pocheront,VERB,pocher,
 poches,NOUN,poche,44.46
-poches,VERB,pocher,0.00
+poches,VERB,pocher,
 pochés,ADJ,poché,0.27
 pochés,VERBpartpast,pocher,0.14
 pochetée,NOUN,pochetée,0.14
@@ -362966,7 +362966,7 @@ poings,NOUN,poing,28.11
 poins,VERB,poindre,
 point,NOUN,point,272.57
 point,ADVneg,point,74.39
-point,VERB,poindre,2.84
+point,VERB,poindre,
 point,ADJ,point,
 point,VERBpartpast,poindre,
 point-virgule,NOUN,point-virgule,0.00
@@ -363271,7 +363271,7 @@ poissonnières,ADJ,poissonnier,
 poissonniers,NOUN,poissonnier,0.27
 poissonniers,ADJ,poissonnier,
 poissons,NOUN,poisson,24.32
-poissons,VERB,poisser,0.07
+poissons,VERB,poisser,
 poissons-chats,NOUN,poisson-chat,0.20
 poissons-clowns,NOUN,poissons-clowns,
 poissons-scies,NOUN,poisson-scie,
@@ -375023,7 +375023,7 @@ programmerions,VERB,programmer,
 programmerons,VERB,programmer,
 programmeront,VERB,programmer,
 programmes,NOUN,programme,4.59
-programmes,VERB,programmer,0.00
+programmes,VERB,programmer,
 programmés,VERBpartpast,programmer,0.27
 programmés,ADJ,programmé,0.14
 programmeur,NOUN,programmeur,0.00
@@ -433194,7 +433194,7 @@ rudoyiez,VERB,rudoyer,
 rudoyions,VERB,rudoyer,
 rudoyons,VERB,rudoyer,
 rue,NOUN,rue,449.53
-rue,VERB,ruer,4.12
+rue,VERB,ruer,
 rué,ADJ,rué,
 rué,VERBpartpast,ruer,1.69
 ruée,NOUN,ruée,4.66
@@ -433220,7 +433220,7 @@ ruerions,VERB,ruer,
 ruerons,VERB,ruer,
 rueront,VERB,ruer,0.07
 rues,NOUN,rue,113.45
-rues,VERB,ruer,0.20
+rues,VERB,ruer,
 rués,ADJ,rué,
 rués,VERBpartpast,ruer,0.54
 ruez,VERB,ruer,
@@ -436099,7 +436099,7 @@ salonnières,ADJ,salonnier,
 salonniers,NOUN,salonnier,0.07
 salonniers,ADJ,salonnier,
 salons,NOUN,salon,17.09
-salons,VERB,saler,0.00
+salons,VERB,saler,
 saloon,NOUN,saloon,0.34
 saloons,NOUN,saloon,0.14
 salop,NOUN,salop,0.41
@@ -442923,7 +442923,7 @@ señorita,NOUN,señorita,
 señoritas,NOUN,señorita,
 señors,NOUN,señor,
 sens,NOUN,sens,217.50
-sens,VERB,sentir,82.91
+sens,VERB,sentir,
 sensass,ADJ,sensass,0.20
 sensation,NOUN,sensation,37.09
 sensationnalisme,NOUN,sensationnalisme,0.00
@@ -450076,7 +450076,7 @@ sorte,NOUN,sorte,273.38
 sorte,VERB,sortir,7.57
 sortent,VERB,sortir,17.43
 sortes,NOUN,sorte,33.78
-sortes,VERB,sortir,0.34
+sortes,VERB,sortir,
 sorteur,NOUN,sorteur,
 sorteur,ADJ,sorteur,
 sorteurs,NOUN,sorteur,
@@ -457165,7 +457165,7 @@ structuration,NOUN,structuration,
 structurations,NOUN,structuration,0.07
 structuraux,ADJ,structural,0.00
 structure,NOUN,structure,5.88
-structure,VERB,structurer,0.00
+structure,VERB,structurer,
 structuré,ADJ,structuré,0.47
 structuré,VERBpartpast,structurer,0.27
 structure-mère,NOUN,structure-mère,
@@ -457193,7 +457193,7 @@ structurerions,VERB,structurer,
 structurerons,VERB,structurer,
 structureront,VERB,structurer,
 structures,NOUN,structure,1.82
-structures,VERB,structurer,0.00
+structures,VERB,structurer,
 structurés,ADJ,structuré,0.00
 structurés,VERBpartpast,structurer,
 structures-mères,NOUN,structure-mère,
@@ -467886,7 +467886,7 @@ tablâtes,VERB,tabler,
 tablature,NOUN,tablature,0.07
 tablatures,NOUN,tablature,
 table,NOUN,table,341.08
-table,VERB,tabler,0.74
+table,VERB,tabler,
 tablé,VERBpartpast,tabler,0.07
 tableau,NOUN,tableau,57.84
 tableautage,NOUN,tableautage,
@@ -467913,7 +467913,7 @@ tablerions,VERB,tabler,
 tablerons,VERB,tabler,
 tableront,VERB,tabler,
 tables,NOUN,table,38.72
-tables,VERB,tabler,0.07
+tables,VERB,tabler,
 tabletier,NOUN,tabletier,
 tabletière,NOUN,tabletier,
 tabletières,NOUN,tabletier,
@@ -468146,7 +468146,7 @@ taches,VERB,tacher,0.07
 tachés,ADJ,taché,
 tachés,VERBpartpast,tacher,2.36
 tâches,NOUN,tâche,8.58
-tâches,VERB,tâcher,0.00
+tâches,VERB,tâcher,
 tâchés,ADJ,tâché,
 tâchés,VERBpartpast,tâcher,0.00
 tacheta,VERB,tacheter,
@@ -468687,7 +468687,7 @@ talée,VERBpartpast,taler,0.07
 talées,ADJ,talé,0.14
 talées,VERBpartpast,taler,
 talent,NOUN,talent,31.08
-talent,VERB,taler,0.00
+talent,VERB,taler,
 talents,NOUN,talent,7.03
 talentueuse,ADJ,talentueux,0.14
 talentueusement,ADV,talentueusement,0.07
@@ -474568,7 +474568,7 @@ terrassons,VERB,terrasser,
 terrât,VERB,terrer,
 terrâtes,VERB,terrer,
 terre,NOUN,terre,420.88
-terre,VERB,terrer,1.22
+terre,VERB,terrer,
 terré,ADJ,terré,
 terré,VERBpartpast,terrer,0.74
 terre-à-terre,ADJ,terre-à-terre,0.20
@@ -474652,7 +474652,7 @@ terrerions,VERB,terrer,
 terrerons,VERB,terrer,
 terreront,VERB,terrer,0.07
 terres,NOUN,terre,32.03
-terres,VERB,terrer,0.07
+terres,VERB,terrer,
 terrés,ADJ,terré,
 terrés,VERBpartpast,terrer,0.74
 terrestre,ADJ,terrestre,7.36
@@ -477940,7 +477940,7 @@ titrassions,VERB,titrer,
 titrât,VERB,titrer,
 titrâtes,VERB,titrer,
 titre,NOUN,titre,53.04
-titre,VERB,titrer,0.41
+titre,VERB,titrer,
 titré,ADJ,titré,0.20
 titré,VERBpartpast,titrer,0.00
 titre-restaurant,NOUN,titre-restaurant,
@@ -477963,7 +477963,7 @@ titrerions,VERB,titrer,
 titrerons,VERB,titrer,
 titreront,VERB,titrer,
 titres,NOUN,titre,18.18
-titres,VERB,titrer,0.00
+titres,VERB,titrer,
 titrés,ADJ,titré,0.34
 titrés,VERBpartpast,titrer,0.00
 titres-restaurant,NOUN,titres-restaurant,
