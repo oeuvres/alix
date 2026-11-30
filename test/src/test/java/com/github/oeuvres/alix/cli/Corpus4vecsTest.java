@@ -16,15 +16,14 @@ import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 
-/** Checks numerical cleanup of training sequences without changing the analyzer. */
+/** Tests paragraph-based training export and diagnostic sequences. */
 public class Corpus4vecsTest
 {
     /** Projected token and its preceding boundary. */
     private record Token(String term, Upos pos, int boundary) {}
 
     /**
-     * Verifies that diagnostic sequences preserve mathematical notation, numeric-only
-     * lines, repeated numbers and the last sentence.
+     * Debug mode retains short paragraphs, repeated numbers, symbols and punctuation.
      * @throws IOException if a stream fails
      */
     @Test
@@ -35,49 +34,53 @@ public class Corpus4vecsTest
             new Token("A", TOKEN, NONE), new Token("=", SYMmath, NONE),
             new Token("2", NUM, NONE), new Token("A", TOKEN, NONE),
             new Token(".", PUNCTsent, NONE),
-            new Token("2", NUM, SENTENCE), new Token("2", NUM, NONE)
+            new Token("2", NUM, SENTENCE), new Token("2", NUM, NONE),
+            new Token("A", TOKEN, PARAGRAPH)
         };
-        final StringWriter buffer = new StringWriter();
-        try (TokenStream tokens = new Fixture(input); BufferedWriter out = new BufferedWriter(buffer)) {
-            Corpus4vecs.writeSequences(tokens, out, true);
-        }
-        assertEquals("A + A = 2 A .\n2 2\n", buffer.toString().replace("\r\n", "\n"));
+        assertEquals("A + A = 2 A . 2 2\n\nA\n\n", export(input, true));
     }
 
     /**
-     * Tests numerical-only sequences, adjacent duplicates, boundary isolation,
-     * distinct markers, lexical repetitions and the final nonempty sequence.
+     * Rejects numeric-only and short paragraphs after deduplication, retains exactly
+     * five tokens, resets numeric deduplication at sentence boundaries, and flushes EOF.
      * @throws IOException if a stream fails
      */
     @Test
     public void sequences() throws IOException
     {
         final Token[] input = {
-            new Token("[chiffre]", NUMcard, NONE),
-            new Token("[%]", NOUNqty, NONE),
-            new Token("valeur", NOUN, SENTENCE),
-            new Token("[chiffre]", NUMcard, NONE),
-            new Token("[chiffre]", NUMcard, NONE),
-            new Token("[%]", NOUNqty, NONE),
-            new Token("[%]", NOUNqty, NONE),
-            new Token("[âge]", NOUNage, PARAGRAPH),
-            new Token("[chiffre]", NUMcard, NONE),
-            new Token("[chiffre]", NUMcard, SENTENCE),
-            new Token("enfant", NOUN, NONE),
-            new Token("enfant", NOUN, NONE),
-            new Token("[chiffre]", NUMcard, NONE),
-            new Token("[nombre]", NUMcard, NONE),
-            new Token("[nombre]", NUMcard, NONE),
-            new Token("faire partie", VERB, NONE),
-            new Token("[nombre]", NUMcard, NONE),
-            new Token("[âge]", NOUNage, SENTENCE)
+            new Token("[chiffre]", NUMcard, NONE), new Token("[%]", NOUNqty, NONE),
+            new Token("[année]", NUMdate, NONE), new Token("[durée]", NOUNqty, NONE),
+            new Token("[âge]", NOUNage, NONE),
+            new Token("valeur", NOUN, PARAGRAPH),
+            new Token("[chiffre]", NUMcard, NONE), new Token("[chiffre]", NUMcard, NONE),
+            new Token("le", DET, NONE), new Token("nombre", NOUN, NONE),
+            new Token("enfant", NOUN, PARAGRAPH),
+            new Token("[chiffre]", NUMcard, NONE), new Token("[chiffre]", NUMcard, NONE),
+            new Token("[chiffre]", NUMcard, SENTENCE), new Token("faire partie", VERB, NONE),
+            new Token("[âge]", NOUNage, NONE),
+            new Token("le", DET, PARAGRAPH), new Token("enfant", NOUN, NONE),
+            new Token("avoir", VERB, NONE), new Token("[âge]", NOUNage, NONE),
+            new Token("environ", ADV, NONE)
         };
+        assertEquals("enfant [chiffre] [chiffre] faire_partie [âge]\n\n"
+            + "le enfant avoir [âge] environ\n\n", export(input, false));
+    }
+
+    /**
+     * Exports a fixture to a string with normalized line endings.
+     * @param input projected tokens
+     * @param debug true for diagnostic output
+     * @return emitted text
+     * @throws IOException if writing fails
+     */
+    private static String export(final Token[] input, final boolean debug) throws IOException
+    {
         final StringWriter buffer = new StringWriter();
         try (TokenStream tokens = new Fixture(input); BufferedWriter out = new BufferedWriter(buffer)) {
-            Corpus4vecs.writeSequences(tokens, out);
+            Corpus4vecs.writeSequences(tokens, out, debug);
         }
-        assertEquals("valeur [chiffre] [%]\n[chiffre] enfant enfant [chiffre] [nombre] faire_partie [nombre]\n",
-            buffer.toString().replace("\r\n", "\n"));
+        return buffer.toString().replace("\r\n", "\n");
     }
 
     /** Deterministic projected tokens, without a model or analyzer. */

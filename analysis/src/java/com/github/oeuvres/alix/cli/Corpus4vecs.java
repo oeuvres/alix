@@ -36,6 +36,9 @@ import com.github.oeuvres.alix.util.Report.ReportConsole;
  */
 public final class Corpus4vecs
 {
+    /** Minimum number of emitted tokens in a training sequence. */
+    private static final int MIN_TOKENS = 5;
+
     /** Prevents construction of this command-line utility. */
     private Corpus4vecs() {}
 
@@ -74,10 +77,9 @@ public final class Corpus4vecs
                 for (Path tei : config.teiFiles) {
                     report.info(tei.toString());
                     if (debug) {
-                        out.newLine();
                         out.write("#" + tei.getFileName());
+                        out.newLine();
                     }
-                    out.newLine();
                     try (Reader reader = openInput(tei, stylesheet);
                          TokenStream tokens = analyzer.tokenStream(field, reader)) {
                         writeSequences(tokens, out, debug);
@@ -138,7 +140,7 @@ public final class Corpus4vecs
     }
 
     /**
-     * Writes Word2Vec sequences, discarding numeric-only sequences and collapsing
+     * Writes Word2Vec sequences, discarding short and numeric-only sequences and collapsing
      * consecutive identical numeric markers.
      * @param tokens analyzed input stream
      * @param out destination writer
@@ -152,7 +154,7 @@ public final class Corpus4vecs
     /**
      * Writes sequences at paragraph and section boundaries, preceding the carrying token. Debug
      * mode retains punctuation, symbols and numeric-only sequences without
-     * collapsing repeated tokens. Training mode keeps lexical sequences only. Sentence
+     * collapsing repeated tokens. Training mode keeps lexical sequences of at least five emitted tokens. Sentence
      * boundaries reset numeric deduplication but do not end a sequence.
      * @param tokens analyzed input stream
      * @param out destination writer
@@ -168,17 +170,16 @@ public final class Corpus4vecs
         final StringBuilder line = new StringBuilder();
         String previousNumber = null;
         boolean lexical = false;
+        int count = 0;
         tokens.reset();
         while (tokens.incrementToken()) {
             final Upos pos = Upos.get(posAtt.getPos());
             if (pos == null) throw new IllegalStateException("Invalid POS: " + posAtt.getPos());
             final int strength = boundary.getBoundary();
             if (strength >= BoundaryAttribute.PARAGRAPH) {
-                flush(line, out, debug || lexical);
+                flush(line, out, debug || (lexical && count >= MIN_TOKENS));
                 lexical = false;
-            }
-            if (strength >= BoundaryAttribute.PARAGRAPH) {
-                out.append('\n');
+                count = 0;
             }
             if (strength != BoundaryAttribute.NONE) previousNumber = null;
             if (pos == Upos.XML || pos == Upos.PUNCTpara || pos == Upos.PUNCTsection
@@ -193,9 +194,10 @@ public final class Corpus4vecs
             if (!marker) lexical = true;
             if (line.length() != 0) line.append(' ');
             line.append(value);
+            count++;
         }
         tokens.end();
-        flush(line, out, debug || lexical);
+        flush(line, out, debug || (lexical && count >= MIN_TOKENS));
     }
 
     /**
@@ -210,6 +212,7 @@ public final class Corpus4vecs
     {
         if (accept && line.length() != 0) {
             out.write(line.toString());
+            out.newLine();
             out.newLine();
         }
         line.setLength(0);

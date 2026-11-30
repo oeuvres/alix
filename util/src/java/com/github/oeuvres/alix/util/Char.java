@@ -81,7 +81,7 @@ public final class Char
         PUNCT_SENTENCE,
         /** Clause punctuation in Alix. */
         PUNCT_CLAUSE,
-        /** Mathematical symbol emitted separately by MarkupTokenizer. */
+        /** Mathematical symbol eligible for separate tokenizer emission. */
         MATH_TOKEN,
         /** Currency, percentage or degree symbol. */
         UNIT_SYMBOL,
@@ -94,7 +94,13 @@ public final class Char
         /** Potential numeric grouping space. */
         THOUSANDS_SEPARATOR,
         /** CR or LF. */
-        LINE_BREAK;
+        LINE_BREAK,
+        /** Unicode compatibility decomposition type Sub. */
+        SUBSCRIPT,
+        /** Unicode compatibility decomposition type Super. */
+        SUPERSCRIPT,
+        /** Unicode prime marks, including modifier-letter and reversed forms. */
+        PRIME;
 
         /** Bit assigned to this property. */
         public final int mask = 1 << ordinal();
@@ -112,6 +118,21 @@ public final class Char
     private static final int PUNCTUATION_OR_SPACE = Prop.PUNCTUATION.mask | Prop.SPACE.mask;
     /** Combined tokenizer symbol mask. */
     private static final int NUMERIC_SYMBOL = Prop.MATH_TOKEN.mask | Prop.UNIT_SYMBOL.mask;
+
+    /** Inclusive BMP ranges of Unicode 16.0 Decomposition_Type=sub. */
+    private static final int[] SUBSCRIPT_RANGES = {
+        0x1D62, 0x1D6A, 0x2080, 0x208E, 0x2090, 0x209C, 0x2C7C, 0x2C7C
+    };
+    /** Inclusive BMP ranges of Unicode 16.0 Decomposition_Type=super. */
+    private static final int[] SUPERSCRIPT_RANGES = {
+        0x00AA, 0x00AA, 0x00B2, 0x00B3, 0x00B9, 0x00BA, 0x02B0, 0x02B8,
+        0x02E0, 0x02E4, 0x10FC, 0x10FC, 0x1D2C, 0x1D2E, 0x1D30, 0x1D3A,
+        0x1D3C, 0x1D4D, 0x1D4F, 0x1D61, 0x1D78, 0x1D78, 0x1D9B, 0x1DBF,
+        0x2070, 0x2071, 0x2074, 0x207F, 0x2120, 0x2120, 0x2122, 0x2122,
+        0x2C7D, 0x2C7D, 0x2D6F, 0x2D6F, 0x3192, 0x319F, 0xA69C, 0xA69D,
+        0xA770, 0xA770, 0xA7F2, 0xA7F4, 0xA7F8, 0xA7F9, 0xAB5C, 0xAB5F,
+        0xAB69, 0xAB69
+    };
 
     static {
         if (PROPS.length > Integer.SIZE) {
@@ -154,7 +175,18 @@ public final class Char
             if ("&-\u00AD'’_\u2010\u2011�".indexOf(c) >= 0) flags |= Prop.TOKEN.mask;
             if (".…?!".indexOf(c) >= 0) flags |= Prop.PUNCT_SENTENCE.mask;
             if (",;:()—–\"«»".indexOf(c) >= 0) flags |= Prop.PUNCT_CLAUSE.mask;
-            if ("+×÷=≠≤≥±∓√∑∏∞∫*/⁄<>^".indexOf(c) >= 0) flags |= Prop.MATH_TOKEN.mask;
+            // Separate Unicode mathematical symbols and conventional ASCII operators.
+            // Minus signs retain their contextual numeric/lexical dispatch.
+            if ((flags & Prop.MATH.mask) != 0 || "*/^".indexOf(c) >= 0) {
+                flags |= Prop.MATH_TOKEN.mask;
+            }
+            if (c == '\u2212') flags &= ~Prop.MATH_TOKEN.mask;
+            // Modifier-letter primes retain their ordinary Unicode letter behavior.
+            // Punctuation primes are emitted separately unless attached to a word.
+            if ((c >= 0x02B9 && c <= 0x02BA) || (c >= 0x2032 && c <= 0x2037) || c == 0x2057) {
+                flags |= Prop.PRIME.mask;
+                if ((flags & Prop.LETTER.mask) == 0) flags |= Prop.MATH_TOKEN.mask;
+            }
             if ("%‰‱°".indexOf(c) >= 0) flags |= Prop.UNIT_SYMBOL.mask;
             if ("-−\u2010\u2011\u00AD".indexOf(c) >= 0) flags |= Prop.MINUS_SIGN.mask;
             if (" \t\u00A0\u202F".indexOf(c) >= 0) flags |= Prop.HORIZONTAL_SPACE.mask;
@@ -169,6 +201,8 @@ public final class Char
             }
             CHARS[i] = flags;
         }
+        markRanges(SUBSCRIPT_RANGES, Prop.SUBSCRIPT);
+        markRanges(SUPERSCRIPT_RANGES, Prop.SUPERSCRIPT);
     }
 
     /** Prevents construction of this static utility class. */
@@ -315,7 +349,8 @@ public final class Char
     }
 
     /**
-     * Tests for a mathematical symbol emitted separately by the tokenizer.
+     * Tests for a mathematical symbol eligible for separate tokenizer emission.
+     * Unicode minus is excluded because its interpretation is contextual.
      * @param c UTF-16 code unit
      * @return true if the property is present
      */
@@ -342,6 +377,16 @@ public final class Char
     public static boolean isNumericSymbol(final char c)
     {
         return (CHARS[c] & NUMERIC_SYMBOL) != 0;
+    }
+
+    /**
+     * Tests for a Unicode prime mark (not an ASCII apostrophe).
+     * @param c UTF-16 code unit
+     * @return true if the property is present
+     */
+    public static boolean isPrime(final char c)
+    {
+        return (CHARS[c] & Prop.PRIME.mask) != 0;
     }
 
     /**
@@ -392,6 +437,26 @@ public final class Char
     public static boolean isSpace(final char c)
     {
         return (CHARS[c] & Prop.SPACE.mask) != 0;
+    }
+
+    /**
+     * Tests for a Unicode compatibility subscript.
+     * @param c UTF-16 code unit
+     * @return true if the property is present
+     */
+    public static boolean isSubscript(final char c)
+    {
+        return (CHARS[c] & Prop.SUBSCRIPT.mask) != 0;
+    }
+
+    /**
+     * Tests for a Unicode compatibility superscript.
+     * @param c UTF-16 code unit
+     * @return true if the property is present
+     */
+    public static boolean isSuperscript(final char c)
+    {
+        return (CHARS[c] & Prop.SUPERSCRIPT.mask) != 0;
     }
 
     /**
@@ -708,6 +773,18 @@ public final class Char
             sb.delete(0, start);
         }
     }
+    /**
+     * Adds a property to each code unit in inclusive range pairs during initialization.
+     * @param ranges pairs of inclusive BMP start and end code units
+     * @param property property to add without changing existing classifications
+     */
+    private static void markRanges(final int[] ranges, final Prop property)
+    {
+        for (int i = 0; i < ranges.length; i += 2) {
+            for (int c = ranges[i]; c <= ranges[i + 1]; c++) CHARS[c] |= property.mask;
+        }
+    }
+
     /**
      * Resolves the first occurrence of a character in a translation alphabet.
      * @param c character to translate

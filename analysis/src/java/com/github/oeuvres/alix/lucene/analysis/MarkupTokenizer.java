@@ -96,6 +96,10 @@ import com.github.oeuvres.alix.util.Char.Prop;
  * The decoded character is then classified normally instead of being appended blindly to the
  * current term. For example, {@code B’&amp;gt;} produces {@code B'} rather than {@code B'>}.</p>
  *
+ * <p>Unicode prime marks immediately following a word-like token remain
+ * attached to it. Standalone punctuation primes are emitted as symbols.
+ * The tokenizer does not infer whether the resulting token is a variable.</p>
+ *
  * <p>Explicit lexical annotations are atomic. Examples (element, lemma, POS):</p>
  * <ul>
  *   <li>{@code <data class="date" value="XVIIe">XVII<sup>e</sup></data>}: XVIIe, NUMdate.</li>
@@ -1451,7 +1455,7 @@ public class MarkupTokenizer extends Tokenizer
 
     /**
      * Read a word-like token: letters, digits, apostrophes, hyphens, decoded XML entities,
-     * and internal or trailing dots after letters.
+     * internal or trailing dots after letters, and attached Unicode prime marks.
      *
      * @return {@code true} if a token was produced, {@code false} when a decoded entity acted
      *         as a delimiter before any term content accumulated
@@ -1516,6 +1520,14 @@ public class MarkupTokenizer extends Tokenizer
                 termAtt.append('.');
                 skip();
                 trailingDot = true;
+                continue;
+            }
+
+            // Attached prime marks are retained without interpreting the word shape.
+            if ((props & Prop.PRIME.mask) != 0 && termAtt.length() != 0) {
+                termAtt.append(ch);
+                skip();
+                if (termAtt.length() >= TOKEN_MAX_SIZE) break;
                 continue;
             }
 
