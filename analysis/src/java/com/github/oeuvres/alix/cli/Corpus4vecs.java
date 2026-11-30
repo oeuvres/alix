@@ -5,9 +5,18 @@ import static com.github.oeuvres.alix.ingest.IngestConfig.KeyGlob.*;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.Reader;
+import java.io.StringReader;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+
+import javax.xml.transform.Templates;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.stream.StreamResult;
+import javax.xml.transform.stream.StreamSource;
 
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
@@ -21,8 +30,9 @@ import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportConsole;
 
 /**
- * Exports the configured corpus as Word2Vec training sequences or as debug
- * sequences retaining surface forms, punctuation, symbols and source filenames.
+ * Exports paragraph-based Word2Vec training sequences or debug sequences
+ * retaining surface forms, punctuation, symbols and source filenames.
+ * The optional prexslt configuration property transforms training input only.
  */
 public final class Corpus4vecs
 {
@@ -46,7 +56,10 @@ public final class Corpus4vecs
         final boolean debug = args.length == 3 && "--debug".equals(args[2]);
         final String field = debug ? "debug" : "word2vec";
         final Report report = new ReportConsole();
-        final IngestConfig config = IngestConfig.load(Path.of(args[0]), report);
+        final Path configPath = Path.of(args[0]).toAbsolutePath().normalize();
+        final IngestConfig config = IngestConfig.load(configPath, report);
+        final Templates stylesheet = debug ? null : loadStylesheet(config, report);
+        if (debug) report.info("Word2Vec XSLT: skipped in debug mode");
         try (FrenchAnalyzer analyzer = new FrenchAnalyzer(report)) {
             analyzer.addNormalizations(config.files(NORMALIZATIONS));
             analyzer.addExpressions(config.files(EXPRESSIONS));
@@ -63,15 +76,65 @@ public final class Corpus4vecs
                     if (debug) {
                         out.newLine();
                         out.write("#" + tei.getFileName());
-                        out.newLine();
                     }
-                    try (Reader reader = Files.newBufferedReader(tei, StandardCharsets.UTF_8);
+                    out.newLine();
+                    try (Reader reader = openInput(tei, stylesheet);
                          TokenStream tokens = analyzer.tokenStream(field, reader)) {
                         writeSequences(tokens, out, debug);
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Compiles the optional training-only stylesheet once for the corpus.
+     * @param config loaded corpus configuration
+     * @param report diagnostic sink
+     * @return compiled stylesheet, or null if none is configured
+     * @throws IOException if the stylesheet cannot be compiled
+     */
+    private static Templates loadStylesheet(final IngestConfig config, final Report report)
+        throws IOException
+    {
+        final Path path = config.prexslt;
+        if (path == null) {
+            report.info("Word2Vec XSLT: none configured (prexslt)");
+            return null;
+        }
+        if (!Files.isRegularFile(path)) {
+            throw new IOException("Word2Vec XSLT not found: " + path);
+        }
+        try {
+            final Templates stylesheet = TransformerFactory.newInstance().newTemplates(new StreamSource(path.toFile()));
+            report.info("Word2Vec XSLT loaded: " + path);
+            return stylesheet;
+        }
+        catch (TransformerException e) {
+            throw new IOException("Cannot compile Word2Vec stylesheet: " + path, e);
+        }
+    }
+
+    /**
+     * Opens the source XML, applying the optional training stylesheet in memory.
+     * @param tei source XML path
+     * @param stylesheet compiled stylesheet, or null for direct reading
+     * @return reader of original or transformed XML
+     * @throws IOException if reading or transformation fails
+     */
+    private static Reader openInput(final Path tei, final Templates stylesheet) throws IOException
+    {
+        if (stylesheet == null) return Files.newBufferedReader(tei, StandardCharsets.UTF_8);
+        final StringWriter buffer = new StringWriter();
+        try {
+            final Transformer transformer = stylesheet.newTransformer();
+            transformer.setParameter("word2vec", true);
+            transformer.transform(new StreamSource(tei.toFile()), new StreamResult(buffer));
+        }
+        catch (TransformerException e) {
+            throw new IOException("Cannot transform Word2Vec input: " + tei, e);
+        }
+        return new StringReader(buffer.toString());
     }
 
     /**
@@ -87,9 +150,10 @@ public final class Corpus4vecs
     }
 
     /**
-     * Writes sequences with boundaries preceding their carrying token. Debug
+     * Writes sequences at paragraph and section boundaries, preceding the carrying token. Debug
      * mode retains punctuation, symbols and numeric-only sequences without
-     * collapsing repeated tokens. Training mode keeps lexical sequences only.
+     * collapsing repeated tokens. Training mode keeps lexical sequences only. Sentence
+     * boundaries reset numeric deduplication but do not end a sequence.
      * @param tokens analyzed input stream
      * @param out destination writer
      * @param debug whether to retain diagnostic tokens and sequences
@@ -108,11 +172,15 @@ public final class Corpus4vecs
         while (tokens.incrementToken()) {
             final Upos pos = Upos.get(posAtt.getPos());
             if (pos == null) throw new IllegalStateException("Invalid POS: " + posAtt.getPos());
-            if (boundary.getBoundary() != BoundaryAttribute.NONE) {
+            final int strength = boundary.getBoundary();
+            if (strength >= BoundaryAttribute.PARAGRAPH) {
                 flush(line, out, debug || lexical);
-                previousNumber = null;
                 lexical = false;
             }
+            if (strength >= BoundaryAttribute.PARAGRAPH) {
+                out.append('\n');
+            }
+            if (strength != BoundaryAttribute.NONE) previousNumber = null;
             if (pos == Upos.XML || pos == Upos.PUNCTpara || pos == Upos.PUNCTsection
                     || pos == Upos.PUNCTstruct || term.length() == 0) continue;
             if (!debug && (pos.base() == Upos.PUNCT || pos.base() == Upos.SYM)) continue;

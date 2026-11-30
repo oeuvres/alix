@@ -96,19 +96,24 @@ import com.github.oeuvres.alix.util.Char.Prop;
  * The decoded character is then classified normally instead of being appended blindly to the
  * current term. For example, {@code B’&amp;gt;} produces {@code B'} rather than {@code B'>}.</p>
  *
- * <p>Explicit lexical annotations are atomic. Examples (term, lemma, POS):</p>
+ * <p>Explicit lexical annotations are atomic. Examples (element, lemma, POS):</p>
  * <ul>
  *   <li>{@code <data class="date" value="XVIIe">XVII<sup>e</sup></data>}: XVIIe, NUMdate.</li>
  *   <li>{@code <data class="num ordinal" value="17e">XVII<sup>e</sup></data>}: 17e, ADJord.</li>
  *   <li>{@code <data class="persName" value="Jean Piaget">J. Piaget</data>}: Jean Piaget, PROPNpers.</li>
  *   <li>{@code <data class="orgName" value="BIE">Bureau international d’éducation</data>}: BIE, PROPNorg.</li>
  *   <li>{@code <num value="42">quarante-deux</num>}: 42, NUMcard.</li>
+ *   <li>{@code <persName key="Jean Piaget">J. Piaget</persName>}: Jean Piaget, PROPNpers.</li>
+ *   <li>{@code <persName type="subject" key="[sujet]">Sto</persName>}: [sujet], PROPNpers.</li>
  * </ul>
  * <p>The term is the complete, unchanged XML element, the lemma is the decoded
- * nonblank value attribute, and the offsets cover the whole element. The keyword
+ * nonblank {@code @value} or, for a supported native TEI element, {@code @key}
+ * when {@code @value} is absent or blank. HTML {@code <data>} uses {@code @value}
+ * only. TEI keys are interpreted literally as canonical lexical forms by Alix;
+ * no authority lookup is performed. Offsets cover the whole element. The keyword
  * flag protects this editorial normalization. The first HTML class identifies
  * the source TEI element; native TEI tags use their local name. Other tags or
- * missing values retain ordinary tokenization. Exclusion zones must surround,
+ * missing or blank normalization attributes retain ordinary tokenization. Exclusion zones must surround,
  * not occur inside, an atomic element. An excluded root remains ordinary markup.
  * Atomic input must be balanced XML (including self-closing empty children).</p>
  *
@@ -881,6 +886,8 @@ public class MarkupTokenizer extends Tokenizer
 
     /**
      * Reads a tag, promoting explicitly normalized inline elements to lexical tokens.
+     * A nonblank decoded {@code @value} takes precedence over {@code @key},
+     * which is accepted as a fallback on supported native TEI elements only.
      * Ordinary markup, including excluded roots and empty elements, is unchanged.
      * @return true when a token was produced
      * @throws IOException if the input cannot be read or an atomic element is malformed
@@ -897,9 +904,13 @@ public class MarkupTokenizer extends Tokenizer
         final String qname = termAtt.subSequence(1, nameEnd).toString();
         final String name = qname.substring(qname.lastIndexOf(':') + 1);
         if (!isAtomicName(name)) return true;
+        if (attributeValue(termAtt, nameEnd, end, "data-noindex") != null) return true;
         final String rawValue = attributeValue(termAtt, nameEnd, end, "value");
-        if (rawValue == null || attributeValue(termAtt, nameEnd, end, "data-noindex") != null) return true;
-        final String value = decodeAttribute(rawValue);
+        String value = rawValue == null ? "" : decodeAttribute(rawValue);
+        if (value.isBlank() && !name.equals("data")) {
+            final String key = attributeValue(termAtt, nameEnd, end, "key");
+            if (key != null) value = decodeAttribute(key);
+        }
         if (value.isBlank()) return true;
         final String classes = attributeValue(termAtt, nameEnd, end, "class");
         final String[] words = classes == null ? new String[0] : classes.strip().split("\\s+");
@@ -913,7 +924,7 @@ public class MarkupTokenizer extends Tokenizer
     /**
      * Restricts native atomic elements to lexical annotations; generic HTML data
      * is already an explicit lexical annotation in the Alix interchange format.
-     * A value on a form control or list item is not a lemma.
+     * A value or key on a form control or list item is not a lemma.
      * @param name local element name
      * @return true for an element eligible for atomic reading
      */
