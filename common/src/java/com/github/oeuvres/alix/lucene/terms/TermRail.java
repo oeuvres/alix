@@ -5,21 +5,23 @@ import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.nio.file.StandardOpenOption;
 import java.util.BitSet;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 
 import org.apache.lucene.index.FieldInfo;
 import org.apache.lucene.index.FieldInfos;
-import org.apache.lucene.index.Fields;
+import org.apache.lucene.index.IndexOptions;
 import org.apache.lucene.index.IndexReader;
+import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.index.PostingsEnum;
-import org.apache.lucene.index.TermVectors;
 import org.apache.lucene.index.Terms;
 import org.apache.lucene.index.TermsEnum;
+import org.apache.lucene.search.DocIdSetIterator;
 import org.apache.lucene.util.BytesRef;
 
 import com.github.oeuvres.alix.util.IOUtil;
@@ -27,7 +29,7 @@ import com.github.oeuvres.alix.util.NumWriter;
 import com.github.oeuvres.alix.util.Report;
 
 /**
- * Forward positional rail for one Lucene field, built from term vectors.
+ * Forward positional rail for one Lucene field, built from the inverted-index postings.
  * <p>
  * Maps each {@code (docId, position)} to a single {@code termId}, where {@code termId} is assigned
  * by a {@link TermLexicon} built from the same index snapshot.
@@ -55,7 +57,8 @@ import com.github.oeuvres.alix.util.Report;
  *
  * <h2>Index requirements</h2>
  * <p>
- * The source field must have term vectors with positions stored.
+ * The source field must be indexed with positions
+ * ({@link IndexOptions#DOCS_AND_FREQS_AND_POSITIONS} or higher). Term vectors are not used.
  * </p>
  * <h2>Semantic contract</h2>
  * <p>
@@ -66,14 +69,15 @@ import com.github.oeuvres.alix.util.Report;
  * </p>
  * <h2>Build strategy</h2>
  * <p>
- * Two passes over different sources:
+ * Two passes over the inverted-index postings:
  * </p>
  * <ol>
- * <li>One pass over the inverted-index postings (via {@link TermStats#docWidths}) to compute each
- * document's width and size the offset table.</li>
- * <li>One pass over the term vectors to fill the {@code (docId, position) → termId} array.
- * Term-vector positions for a document are required to fit within its postings-derived width; an
- * out-of-range position aborts the build.</li>
+ * <li>One pass (via {@link TermStats#docWidths}) to compute each document's width and size the
+ * offset table.</li>
+ * <li>One pass, term by term, writing each {@code termId} at its {@code (docId, position)} slot
+ * through a read-write mapping of the data file. Writes follow term order, so they are scattered
+ * across the file: the build runs at memory speed while the data file fits in the operating system
+ * page cache, and becomes disk-bound beyond.</li>
  * </ol>
  * <h2>Memory mapping and I/O</h2>
  * <p>
@@ -139,16 +143,15 @@ public final class TermRail implements Closeable
      * are deleted.
      * </p>
      *
-     * @param reader index reader; field must have term vectors with positions
+     * @param reader index reader; field must be indexed with positions
      * @param sideDir directory for the output files
      * @param field indexed field name
      * @param lexicon term lexicon mapping terms to dense ids; id {@link #NO_TERM} is reserved
      * @param report progress reporter; {@code null} accepted, mapped to a no-op reporter
      * @throws IOException on I/O failure
-     * @throws IllegalArgumentException if the field has no term vectors, or term vectors for some
-     * document have no positions
-     * @throws IllegalStateException if a document has stacked tokens or term-vector positions outside
-     * its postings-derived width
+     * @throws IllegalArgumentException if the field is absent or not indexed with positions
+     * @throws IllegalStateException if a document has stacked tokens, a position outside its width,
+     * or a term is absent from {@code lexicon}
      * @throws NullPointerException if {@code reader}, {@code sideDir}, {@code field}, or
      * {@code lexicon} is {@code null}
      */
@@ -168,8 +171,8 @@ public final class TermRail implements Closeable
             report = Report.ReportNull.INSTANCE;
 
         final FieldInfo fi = FieldInfos.getMergedFieldInfos(reader).fieldInfo(field);
-        if (fi == null || !fi.hasTermVectors()) {
-            throw new IllegalArgumentException("field \"" + field + "\" has no term vectors");
+        if (fi == null || fi.getIndexOptions().compareTo(IndexOptions.DOCS_AND_FREQS_AND_POSITIONS) < 0) {
+            throw new IllegalArgumentException("field \"" + field + "\" is not indexed with positions");
         }
 
         final Path idxFinal = idxPath(sideDir, field);
@@ -181,7 +184,6 @@ public final class TermRail implements Closeable
         final BitSet liveDocs = TermStats.liveDocs(reader);
         final int[] docWidths = TermStats.docWidths(reader, field, report);
 
-        int widthMax = 0;
         final long[] offsets = new long[maxDoc + 1];
         long totalBytes = 0L;
         for (int docId = 0; docId < maxDoc; docId++) {
@@ -189,8 +191,6 @@ public final class TermRail implements Closeable
                 docWidths[docId] = 0;
             }
             offsets[docId] = totalBytes;
-            if (docWidths[docId] > widthMax)
-                widthMax = docWidths[docId];
             totalBytes += (long) docWidths[docId] * Integer.BYTES;
         }
         offsets[maxDoc] = totalBytes;
@@ -204,48 +204,56 @@ public final class TermRail implements Closeable
         final Path datTmp = IOUtil.tmpPath(datFinal);
         IOUtil.deleteIfExists(datTmp);
 
-        try (NumWriter railWriter = NumWriter.open(datTmp, totalBytes)) {
-            final int[] rail = new int[widthMax];
-            final TermVectors termVectors = reader.termVectors();
-            for (int docId = 0; docId < maxDoc; docId++) {
-                final int docWidth = docWidths[docId];
-                if (docWidth == 0)
-                    continue;
-                final Fields fields = termVectors.get(docId);
-                if (fields == null)
-                    continue;
-                final Terms terms = fields.terms(field);
-                if (terms == null)
-                    continue;
-                if (!terms.hasPositions()) {
-                    throw new IllegalArgumentException(
-                            "field \"" + field + "\" term vectors for docId=" + docId + " have no positions");
-                }
-                Arrays.fill(rail, 0, docWidth, NO_TERM);
-                final TermsEnum termsEnum = terms.iterator();
-                BytesRef term;
-                while ((term = termsEnum.next()) != null) {
-                    final int termId = lexicon.id(term);
-                    final PostingsEnum postings = termsEnum.postings(null, PostingsEnum.POSITIONS);
-                    postings.nextDoc();
-                    final int freq = postings.freq();
-                    for (int i = 0; i < freq; i++) {
-                        final int pos = postings.nextPosition();
-                        if (pos < 0 || pos >= docWidth) {
+        // Arena declared last, closed first: unmapped before the channel closes and the file is moved.
+        try (FileChannel channel = FileChannel.open(datTmp,
+                StandardOpenOption.CREATE_NEW, StandardOpenOption.READ, StandardOpenOption.WRITE);
+                Arena buildArena = Arena.ofConfined()) {
+            if (totalBytes > 0) {
+                final MemorySegment rail = channel.map(FileChannel.MapMode.READ_WRITE, 0L, totalBytes, buildArena);
+                rail.fill((byte) 0); // every slot NO_TERM (== 0), gaps included
+                for (final LeafReaderContext leaf : reader.leaves()) {
+                    final Terms terms = leaf.reader().terms(field);
+                    if (terms == null)
+                        continue;
+                    final TermsEnum termsEnum = terms.iterator();
+                    PostingsEnum postings = null;
+                    BytesRef term;
+                    while ((term = termsEnum.next()) != null) {
+                        final int termId = lexicon.id(term);
+                        if (termId <= NO_TERM) {
                             throw new IllegalStateException(
-                                    "term-vector position out of range: docId=" + docId + ", pos=" + pos + ", docWidth="
-                                            + docWidth + ", term=" + term.utf8ToString());
+                                    "term absent from lexicon: \"" + term.utf8ToString()
+                                            + "\" (lexicon and reader must come from the same index snapshot)");
                         }
-                        if (rail[pos] != NO_TERM) {
-                            throw new IllegalStateException(
-                                    "stacked token at docId=" + docId + ", pos=" + pos + ": existing termId="
-                                            + rail[pos] + ", new termId=" + termId + ", new term="
-                                            + term.utf8ToString());
+                        postings = termsEnum.postings(postings, PostingsEnum.POSITIONS);
+                        for (int doc = postings.nextDoc(); doc != DocIdSetIterator.NO_MORE_DOCS; doc = postings.nextDoc()) {
+                            final int docId = leaf.docBase + doc;
+                            final int docWidth = docWidths[docId];
+                            if (docWidth == 0)
+                                continue; // deleted at build time
+                            final long base = offsets[docId];
+                            final int freq = postings.freq();
+                            for (int i = 0; i < freq; i++) {
+                                final int pos = postings.nextPosition();
+                                if (pos < 0 || pos >= docWidth) {
+                                    throw new IllegalStateException(
+                                            "position out of range: docId=" + docId + ", pos=" + pos + ", docWidth="
+                                                    + docWidth + ", term=" + term.utf8ToString());
+                                }
+                                final long at = base + (long) pos * Integer.BYTES;
+                                final int existing = rail.get(ValueLayout.JAVA_INT_UNALIGNED, at);
+                                if (existing != NO_TERM) {
+                                    throw new IllegalStateException(
+                                            "stacked token at docId=" + docId + ", pos=" + pos + ": existing termId="
+                                                    + existing + ", new termId=" + termId + ", new term="
+                                                    + term.utf8ToString());
+                                }
+                                rail.set(ValueLayout.JAVA_INT_UNALIGNED, at, termId);
+                            }
                         }
-                        rail[pos] = termId;
                     }
                 }
-                railWriter.put(offsets[docId], rail, 0, docWidth);
+                rail.force();
             }
         }
 

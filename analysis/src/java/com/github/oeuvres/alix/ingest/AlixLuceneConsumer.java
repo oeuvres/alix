@@ -56,9 +56,6 @@ public final class AlixLuceneConsumer implements AlixDocumentConsumer
         ti.setStored(false); // derived fields must not duplicate the stored source
         ti.setTokenized(true);
         ti.setIndexOptions(IndexOptions.DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS);
-        ti.setStoreTermVectors(true);
-        ti.setStoreTermVectorPositions(true); // for rails
-        ti.setStoreTermVectorOffsets(true); // for highlights
         ti.freeze();
         TEXT_INDEXED_TS = ti;
 
