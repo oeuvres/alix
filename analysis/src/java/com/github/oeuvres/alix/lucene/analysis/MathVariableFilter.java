@@ -17,20 +17,27 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.util.Char;
 
 /**
- * Protects mathematical variables before lexical normalization. A single
- * letter with a subscript, numeric superscript or punctuation prime is strong
- * evidence. Bare letters, ASCII apostrophes and letter superscripts require
- * explicit operators, configured lexical cues, or a coordinated list of capital
- * letters. Isolated letters and initials remain ordinary tokens. No terms,
- * offsets or positions are changed.
+ * Protects mathematical variables before lexical normalization.
+ * Strong evidence includes a single letter with an index or punctuation prime,
+ * short subscripted letter groups (Pr₁), consecutive indexed groups (A₁b₁c₁),
+ * and short Latin/Greek labels (Pαβ). Each group of a concatenated indexed
+ * expression must carry its own strong suffix: A₁et is not accepted as a whole.
+ * Bare letters, short Greek sequences, ASCII apostrophes and letter
+ * superscripts require contextual evidence. Ordinary words, Roman ordinals,
+ * initials and editorial keywords are not changed merely because of their shape.
+ * Terms, offsets and positions are unchanged.
  *
- * <p>Run after markup boundary recognition but before clitic splitting,
- * dictionary replacement and numerical recognition. Protected variables carry
- * SYMmath and KeywordAttribute. The clitic splitter must respect the keyword
+ * <p>Run before clitic splitting, dictionary replacement and numerical
+ * recognition; preceding structural boundaries must be available to this filter.
+ * Protected variables carry SYMmath and KeywordAttribute. The clitic splitter must respect the keyword
  * flag and must not propagate a preceding boundary to split-off tokens.</p>
  */
 public final class MathVariableFilter extends TokenFilter
 {
+    /** Maximum number of plain letters in one indexed group. */
+    private static final int MAX_GROUP = 3;
+    /** Maximum number of letters from either script in a bare mixed label. */
+    private static final int MAX_MIXED = 2;
     /** Largest inspected window: operand, operator, operand, optional variable. */
     private static final int LOOKAHEAD = 4;
     /** No pending lexical cue. */
@@ -107,8 +114,8 @@ public final class MathVariableFilter extends TokenFilter
         final AttributeSource left = queue.get(0);
         if (barrier(left)) cueState = listState = NONE;
         if (variable(left)) {
-            // Indexed forms and genuine Unicode primes are stronger evidence than a bare letter.
-            if (indexed(left) || (capital(left) && ((!dotted(left) && cueState != NONE)
+            // Indexed groups and short mixed-script labels need no additional cue.
+            if (strongNotation(left) || (capital(left) && ((!dotted(left) && cueState != NONE)
                     || listState == CONNECTOR))) {
                 protect(left);
             }
@@ -221,22 +228,147 @@ public final class MathVariableFilter extends TokenFilter
     }
 
     /**
-     * Tests for strong typographic evidence. A letter superscript may mark
-     * an abbreviation, an ASCII apostrophe may mark elision, and modifier-letter
-     * primes may belong to transliteration; these require additional context.
+     * Tests for notation that can be protected without a contextual cue.
      * @param slot buffered variable candidate
-     * @return true when the token contains a strong mathematical suffix
+     * @return true for an indexed form or a short Latin/Greek label
      */
-    private static boolean indexed(final AttributeSource slot)
+    private static boolean strongNotation(final AttributeSource slot)
     {
-        if (!variable(slot)) return false;
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
-        for (int i = 1; i < term.length(); i++) {
+        final int end = term.length() - (dotted(slot) ? 1 : 0);
+        return indexedGroups(term, end) || mixedLabel(term, end)
+            || (singleLetter(term, end) && hasStrongSuffix(term, 1, end, false));
+    }
+
+    /**
+     * Recognizes a single base letter followed only by notation suffixes.
+     * @param term original token
+     * @param end exclusive end, without a retained abbreviation dot
+     * @return true for the original single-letter variable grammar
+     */
+    private static boolean singleLetter(final CharSequence term, final int end)
+    {
+        if (end == 0) return false;
+        final char first = term.charAt(0);
+        if (!Char.isLetter(first) || suffix(first)) return false;
+        for (int i = 1; i < end; i++) {
+            if (!suffix(term.charAt(i))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Tests whether a character is admissible after a variable base.
+     * @param c UTF-16 code unit
+     * @return true for a script character or prime
+     */
+    private static boolean suffix(final char c)
+    {
+        return c == '\'' || Char.isPrime(c) || Char.isSubscript(c) || Char.isSuperscript(c);
+    }
+
+    /**
+     * Checks for an unambiguous index or punctuation prime in a suffix.
+     * A letter superscript or ASCII apostrophe alone is not strong evidence.
+     * @param term token containing the suffix
+     * @param start inclusive suffix start
+     * @param end exclusive suffix end
+     * @param subscriptOnly require a subscript for a multi-letter base,
+     *                      leaving superscripted measurement units to QuantityFilter
+     * @return true if the suffix provides the required mathematical evidence
+     */
+    private static boolean hasStrongSuffix(final CharSequence term, final int start, final int end,
+        final boolean subscriptOnly)
+    {
+        for (int i = start; i < end; i++) {
             final char c = term.charAt(i);
-            if (Char.isSubscript(c) || (Char.isPrime(c) && !Char.isLetter(c))
-                    || (Char.isSuperscript(c) && Character.getType(c) == Character.OTHER_NUMBER)) return true;
+            if (Char.isSubscript(c)) return true;
+            if (!subscriptOnly && ((Char.isPrime(c) && !Char.isLetter(c))
+                    || (Char.isSuperscript(c) && Character.getType(c) == Character.OTHER_NUMBER))) return true;
         }
         return false;
+    }
+
+    /**
+     * Tests a plain ASCII Latin letter, excluding digits and script characters.
+     * @param c UTF-16 code unit
+     * @return true for a Latin letter in the restricted notation alphabet
+     */
+    private static boolean latin(final char c)
+    {
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+    }
+
+    /**
+     * Tests an ordinary unaccented Greek letter or a common mathematical variant.
+     * @param c UTF-16 code unit
+     * @return true for a letter in the restricted Greek notation alphabet
+     */
+    private static boolean greek(final char c)
+    {
+        return (c >= 'Α' && c <= 'Ω' && c != '\u03A2') || (c >= 'α' && c <= 'ω')
+            || "ϑϕϖϱϵϰ".indexOf(c) >= 0;
+    }
+
+    /**
+     * Recognizes one or more short indexed groups, each with its own strong suffix.
+     * Multi-letter bases require a subscript, not merely a superscript.
+     * Rejects an unindexed trailing letter group, which may be glued prose.
+     * @param term original token
+     * @param end exclusive end, without a retained abbreviation dot
+     * @return true for a complete indexed expression
+     */
+    private static boolean indexedGroups(final CharSequence term, final int end)
+    {
+        int i = 0;
+        while (i < end) {
+            final int start = i;
+            while (i < end && (latin(term.charAt(i)) || greek(term.charAt(i)))) {
+                if (++i - start > MAX_GROUP) return false;
+            }
+            if (i == start) return false;
+            final int suffixStart = i;
+            while (i < end && suffix(term.charAt(i))) i++;
+            if (!hasStrongSuffix(term, suffixStart, i, suffixStart - start > 1)) return false;
+        }
+        return i != 0;
+    }
+
+    /**
+     * Recognizes a short Latin label containing Greek indices written on the baseline.
+     * A Latin initial and at most two letters from each script limit false positives
+     * caused by mixed-script OCR or foreign prose.
+     * @param term original token
+     * @param end exclusive end, without a retained abbreviation dot
+     * @return true for a short mixed-script label
+     */
+    private static boolean mixedLabel(final CharSequence term, final int end)
+    {
+        if (end < 2 || end > 2 * MAX_MIXED || !latin(term.charAt(0))) return false;
+        int latinCount = 0;
+        int greekCount = 0;
+        for (int i = 0; i < end; i++) {
+            final char c = term.charAt(i);
+            if (latin(c)) latinCount++;
+            else if (greek(c)) greekCount++;
+            else return false;
+        }
+        return latinCount <= MAX_MIXED && greekCount > 0 && greekCount <= MAX_MIXED;
+    }
+
+    /**
+     * Tests a short unaccented Greek sequence that requires contextual evidence.
+     * @param term original token
+     * @param end exclusive end, without a retained abbreviation dot
+     * @return true for two or three Greek letters
+     */
+    private static boolean greekSequence(final CharSequence term, final int end)
+    {
+        if (end < 2 || end > MAX_GROUP) return false;
+        for (int i = 0; i < end; i++) {
+            if (!greek(term.charAt(i))) return false;
+        }
+        return true;
     }
 
     /**
@@ -329,12 +461,10 @@ public final class MathVariableFilter extends TokenFilter
     }
 
     /**
-     * Tests a single BMP letter optionally followed by prime marks or script
-     * characters. Ordinary words and pre-existing editorial
-     * keywords are not candidates. A retained final dot is allowed, but is
-     * not itself mathematical evidence.
+     * Tests the shape and annotation of a candidate variable. Some admissible
+     * shapes need additional evidence from an operator, cue or coordinated list.
      * @param slot buffered token, possibly null
-     * @return true if the token has the shape of a variable
+     * @return true if the token can represent mathematical notation
      */
     private static boolean variable(final AttributeSource slot)
     {
@@ -343,18 +473,8 @@ public final class MathVariableFilter extends TokenFilter
         if (pos != Upos.TOKEN.ordinal() && pos != Upos.SYMmath.ordinal()) return false;
         if (pos != Upos.SYMmath.ordinal() && slot.getAttribute(KeywordAttribute.class).isKeyword()) return false;
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
-        // A single-letter final dot may have survived as a brevidot. It is
-        // admissible in a formula or list, but never evidence on its own.
         final int end = term.length() - (dotted(slot) ? 1 : 0);
-        if (end == 0) return false;
-        final char first = term.charAt(0);
-        if (!Char.isLetter(first) || Char.isSubscript(first) || Char.isSuperscript(first)
-                || Char.isPrime(first)) return false;
-        for (int i = 1; i < end; i++) {
-            final char c = term.charAt(i);
-            if (c == '\'' || Char.isPrime(c) || Char.isSubscript(c) || Char.isSuperscript(c)) continue;
-            return false;
-        }
-        return true;
+        return singleLetter(term, end) || indexedGroups(term, end)
+            || mixedLabel(term, end) || greekSequence(term, end);
     }
 }
