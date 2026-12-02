@@ -73,7 +73,7 @@ public class SpanQueryParser
 
     /** optional stopwords to filter from query */
     private final CharArraySet stopwords;
-    
+
     /** Tokenizer used to normalize user text. */
     private final WordTokenizer tokenizer;
 
@@ -204,9 +204,6 @@ public class SpanQueryParser
                     break;
 
                 case OR_CLOSE:
-                    if (orDepth == 0) {
-                        break;
-                    }
                     if (orDepth == 2) {
                         addFocus(groupFocuses, innerClauses, innerTerms);
                         innerClauses = null;
@@ -231,10 +228,13 @@ public class SpanQueryParser
                     }
 
                     if (orDepth == 0) {
-                        clauses.add(resolved.query());
-                        queryClauses.add(renderGroup(List.of(
+                        final String rendered = renderGroup(List.of(
                             renderAlternatives(resolved.queryTerms())
-                        )));
+                        ));
+                        if (!queryClauses.contains(rendered)) {
+                            clauses.add(resolved.query());
+                            queryClauses.add(rendered);
+                        }
                     }
                     else if (orDepth == 1) {
                         groupFocuses.add(new Focus(
@@ -251,16 +251,6 @@ public class SpanQueryParser
             }
         }
 
-        if (orDepth >= 2) {
-            addFocus(groupFocuses, innerClauses, innerTerms);
-        }
-        if (orDepth >= 1) {
-            final List<Focus> added = addGroup(clauses, queryClauses, groupFocuses);
-            if (added != null) {
-                lastFocuses = added;
-            }
-        }
-
         final List<Focus> focuses =
             clauses.size() == 1 && lastFocuses != null && lastFocuses.size() > 1
                 ? List.copyOf(lastFocuses)
@@ -271,6 +261,28 @@ public class SpanQueryParser
             String.join(" ", queryClauses),
             focuses
         );
+    }
+
+    /**
+     * Closes a nested group as one focus of the enclosing top-level group.
+     *
+     * @param groupFocuses destination focus list
+     * @param innerClauses resolved queries collected in the nested group
+     * @param innerTerms rendered alternatives collected in the nested group
+     */
+    private static void addFocus(
+        final List<Focus> groupFocuses,
+        final List<SpanQuery> innerClauses,
+        final List<String> innerTerms
+    ) {
+        if (innerClauses == null || innerClauses.isEmpty()) {
+            return;
+        }
+
+        groupFocuses.add(new Focus(
+            combineOr(innerClauses),
+            renderAlternatives(innerTerms)
+        ));
     }
 
     /**
@@ -303,31 +315,43 @@ public class SpanQueryParser
             queries.add(focus.spanQuery());
         }
 
-        clauses.add(combineOr(queries));
-        queryClauses.add(renderGroup(new ArrayList<>(seen)));
+        final String rendered = renderGroup(new ArrayList<>(seen));
+        if (!queryClauses.contains(rendered)) {
+            clauses.add(combineOr(queries));
+            queryClauses.add(rendered);
+        }
         return distinct;
     }
 
     /**
-     * Closes a nested group as one focus of the enclosing top-level group.
+     * Appends quoted text as one multiword term after normalization by the
+     * configured tokenizer, without clitic decomposition.
      *
-     * @param groupFocuses destination focus list
-     * @param innerClauses resolved queries collected in the nested group
-     * @param innerTerms rendered alternatives collected in the nested group
+     * @param tokens destination token list
+     * @param text text found between double quotes
      */
-    private static void addFocus(
-        final List<Focus> groupFocuses,
-        final List<SpanQuery> innerClauses,
-        final List<String> innerTerms
+    private void addQuotedTerm(
+        final List<QueryToken> tokens,
+        final CharSequence text
     ) {
-        if (innerClauses == null || innerClauses.isEmpty()) {
+        if (text.isEmpty()) {
             return;
         }
 
-        groupFocuses.add(new Focus(
-            combineOr(innerClauses),
-            renderAlternatives(innerTerms)
-        ));
+        final StringBuilder term = new StringBuilder();
+        for (final String word : tokenizer.tokenizeRaw(text)) {
+            if (word.isBlank()) {
+                continue;
+            }
+            if (!term.isEmpty()) {
+                term.append(' ');
+            }
+            term.append(word);
+        }
+
+        if (!term.isEmpty()) {
+            tokens.add(QueryToken.term(term.toString(), true));
+        }
     }
 
     /**
@@ -361,37 +385,6 @@ public class SpanQueryParser
                     tokens.add(QueryToken.term(part, false));
                 }
             }
-        }
-    }
-
-    /**
-     * Appends quoted text as one multiword term after normalization by the
-     * configured tokenizer, without clitic decomposition.
-     *
-     * @param tokens destination token list
-     * @param text text found between double quotes
-     */
-    private void addQuotedTerm(
-        final List<QueryToken> tokens,
-        final CharSequence text
-    ) {
-        if (text.isEmpty()) {
-            return;
-        }
-
-        final StringBuilder term = new StringBuilder();
-        for (final String word : tokenizer.tokenizeRaw(text)) {
-            if (word.isBlank()) {
-                continue;
-            }
-            if (!term.isEmpty()) {
-                term.append(' ');
-            }
-            term.append(word);
-        }
-
-        if (!term.isEmpty()) {
-            tokens.add(QueryToken.term(term.toString(), true));
         }
     }
 
@@ -480,8 +473,8 @@ public class SpanQueryParser
      * query and adding the leading-case alternative when available.
      *
      * @param text term known to contain {@code *} or {@code ?}
-     * @return wrapped multi-term span query, or {@code null} for a bare
-     *         {@code *}
+     * @return wrapped multi-term span query, or {@code null} when the pattern
+     *         contains no letter or digit
      */
     private SpanQuery jokerClause(final String text)
     {
@@ -507,20 +500,21 @@ public class SpanQueryParser
      * Builds the wildcard clause for one exact wildcard spelling.
      *
      * @param text term known to contain {@code *} or {@code ?}
-     * @return wrapped multi-term span query, or {@code null} for a bare
-     *         {@code *}
+     * @return wrapped multi-term span query, or {@code null} when the pattern
+     *         contains no letter or digit
      */
     private SpanQuery jokerFor(final String text)
     {
+        if (text.codePoints().noneMatch(Character::isLetterOrDigit)) {
+            return null;
+        }
+
         final int firstStar = text.indexOf('*');
         final boolean isPrefix = text.indexOf('?') < 0
             && firstStar == text.length() - 1;
 
         if (isPrefix) {
             final String stem = text.substring(0, text.length() - 1);
-            if (stem.isBlank()) {
-                return null;
-            }
             return wrap(new PrefixQuery(new Term(field, stem)));
         }
 
@@ -652,70 +646,62 @@ public class SpanQueryParser
         if (stopwords != null && stopwords.contains(text)) {
             return null;
         }
-        
+
         final Term exactTerm = new Term(field, text);
-        if (isCompound(text) && reader.docFreq(exactTerm) > 0) {
-            return new ResolvedTerm(
+        final ResolvedTerm surface = reader.docFreq(exactTerm) > 0
+            ? new ResolvedTerm(
                 new SpanTermQuery(exactTerm),
                 List.of(renderTerm(text, false))
-            );
+            )
+            : null;
+
+        if (surface != null && isCompound(text)) {
+            return surface;
         }
 
         // TODO MWE
-        if (hunspell != null && text.indexOf(' ') < 0) {
-            final LinkedHashSet<String> roots =
-                new LinkedHashSet<>(hunspell.getRoots(text));
-
-            // If the typed form is itself a lemma, do not broaden it with
-            // alternative analyses returned by Hunspell.
-            if (roots.contains(text) && reader.docFreq(exactTerm) > 0) {
-                return new ResolvedTerm(
-                    new SpanTermQuery(exactTerm),
-                    List.of(renderTerm(text, false))
-                );
-            }
-
-            final List<SpanQuery> rootClauses = new ArrayList<>();
-            final List<String> rootTerms = new ArrayList<>();
-
-            for (final String root : roots) {
-                final Term term = new Term(field, root);
-                if (reader.docFreq(term) <= 0) {
-                    continue;
-                }
-
-                rootClauses.add(new SpanTermQuery(term));
-                rootTerms.add(renderTerm(root, false));
-            }
-
-            if (!rootClauses.isEmpty()) {
-                final SpanQuery query = rootClauses.size() == 1
-                    ? rootClauses.get(0)
-                    : new SpanOrQuery(
-                        rootClauses.toArray(new SpanQuery[0])
-                    );
-
-                return new ResolvedTerm(query, List.copyOf(rootTerms));
-            }
+        if (hunspell == null || text.indexOf(' ') >= 0) {
+            return surface;
         }
 
-        if (reader.docFreq(exactTerm) <= 0) {
-            return null;
+        final LinkedHashSet<String> roots =
+            new LinkedHashSet<>(hunspell.getRoots(text));
+
+        // If the typed form is itself a lemma, do not broaden it with
+        // alternative analyses returned by Hunspell.
+        if (surface != null && roots.contains(text)) {
+            return surface;
         }
 
-        return new ResolvedTerm(
-            new SpanTermQuery(exactTerm),
-            List.of(renderTerm(text, false))
-        );
+        final List<SpanQuery> rootClauses = new ArrayList<>();
+        final List<String> rootTerms = new ArrayList<>();
+
+        for (final String root : roots) {
+            final Term term = new Term(field, root);
+            if (reader.docFreq(term) <= 0) {
+                continue;
+            }
+
+            rootClauses.add(new SpanTermQuery(term));
+            rootTerms.add(renderTerm(root, false));
+        }
+
+        if (rootClauses.isEmpty()) {
+            return surface;
+        }
+
+        return new ResolvedTerm(combineOr(rootClauses), List.copyOf(rootTerms));
     }
 
     /**
      * Splits raw query text into ordinary terms, quoted multiword terms, and
-     * parenthesis markers. Serialized because the tokenizer is mutable and
-     * the parser may be shared by concurrent requests.
+     * parenthesis markers. Parentheses are balanced in the result: an unmatched
+     * closing parenthesis is dropped, and an unmatched opening parenthesis is
+     * closed at the end of the text. Serialized because the tokenizer is mutable
+     * and the parser may be shared by concurrent requests.
      *
      * @param queryText non-blank raw query text
-     * @return lexical query tokens
+     * @return lexical query tokens, with balanced parenthesis markers
      * @throws IOException if indexed terms cannot be read
      */
     private synchronized List<QueryToken> tokenize(final String queryText) throws IOException
@@ -723,6 +709,7 @@ public class SpanQueryParser
         final List<QueryToken> tokens = new ArrayList<>();
         final StringBuilder text = new StringBuilder();
         boolean quoted = false;
+        int depth = 0;
 
         for (int i = 0; i < queryText.length(); i++) {
             final char character = queryText.charAt(i);
@@ -742,11 +729,14 @@ public class SpanQueryParser
             if (!quoted && (character == '(' || character == ')')) {
                 addTerms(tokens, text);
                 text.setLength(0);
-                tokens.add(
-                    character == '('
-                        ? QueryToken.orOpen()
-                        : QueryToken.orClose()
-                );
+                if (character == '(') {
+                    depth++;
+                    tokens.add(QueryToken.orOpen());
+                }
+                else if (depth > 0) {
+                    depth--;
+                    tokens.add(QueryToken.orClose());
+                }
                 continue;
             }
 
@@ -758,6 +748,9 @@ public class SpanQueryParser
         }
         else {
             addTerms(tokens, text);
+        }
+        for (; depth > 0; depth--) {
+            tokens.add(QueryToken.orClose());
         }
 
         return tokens;
