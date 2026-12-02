@@ -91,7 +91,7 @@ public class Md2tsv
 
         int processed = 0;
         int total = files.size();
-        try (FrenchAnalyzer analyzer = new FrenchAnalyzer(MarkupMode.NONE)) {
+        try (FrenchAnalyzer analyzer = new FrenchAnalyzer(MarkupMode.TEXT)) {
             if (configPath != null) {
                 IngestConfig cfg = IngestConfig.load(configPath, report);
                 analyzer.addNormalizations(cfg.files(NORMALIZATIONS));

@@ -12,7 +12,7 @@
  *
  * Alix has been started in 2009 under the javacrim project
  * https://sf.net/projects/javacrim/
- * for a java course at Inalco  http://www.lat-mosaique.com/
+ * for a java course at Inalco  http://www.er-tim.fr/
  * Alix continues the concepts of SDX under another licence
  * «Système de Documentation XML»
  * 2000-2010  Ministère de la culture et de la communication (France), AJLSM.

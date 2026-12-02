@@ -404,7 +404,13 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             new CharArraySet(List.of("variable", "variables", "classe", "classes",
                 "ensemble", "ensembles", "relation", "relations"), true),
             new CharArraySet(List.of("entre", "de"), true),
-            new CharArraySet(List.of("et", "ou"), true));
+            new CharArraySet(List.of("et", "ou"), true),
+            new CharArraySet(List.of("segment", "segments", "droite", "droites",
+                "angle", "angles", "triangle", "triangles", "carré", "carrés",
+                "rectangle", "rectangles", "quadrilatère", "quadrilatères",
+                "côté", "côtés", "diagonale", "diagonales", "vecteur", "vecteurs",
+                "distance", "distances", "longueur", "longueurs"), true),
+            ucwords);
         stream = new FrenchCliticSplitFilter(stream);
         stream = new ReplaceFilter(stream, normalizer);
         stream = new NumberFilter(stream, numbers);
@@ -545,7 +551,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         @Override
         protected TokenStreamComponents createComponents(final String fieldName)
         {
-            final Tokenizer tokenizer = new MarkupTokenizer(brevidots, MarkupMode.NONE);
+            final Tokenizer tokenizer = new MarkupTokenizer(brevidots, MarkupMode.TEXT);
             TokenStream stream = tokenizer;
             stream = new FrenchCliticSplitFilter(stream);
             stream = new ReplaceFilter(stream, normalizer);

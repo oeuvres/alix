@@ -14,6 +14,7 @@ import org.apache.lucene.util.AttributeSource;
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.util.Char;
 
 /**
@@ -25,7 +26,9 @@ import com.github.oeuvres.alix.util.Char;
  * Bare letters, short ASCII labels (A1, B2), short Greek sequences, ASCII apostrophes and letter
  * superscripts require contextual evidence. Ordinary words, Roman ordinals,
  * initials and editorial keywords are not changed merely because of their shape.
- * Terms, offsets and positions are unchanged.
+ * Detached script characters are tagged SYM. Geometrical labels supported by
+ * context carry SYMmath and the lemma [géométrie]. Surface terms, offsets and
+ * positions are unchanged.
  *
  * <p>Run after markup boundary recognition and before clitic splitting,
  * dictionary replacement and numerical recognition.
@@ -51,6 +54,9 @@ public final class MathVariableFilter extends TokenFilter
     /** A list connector has followed a protected variable. */
     private static final int CONNECTOR = 2;
 
+    /** Canonical lemma for recognized geometrical labels. */
+    public static final String GEOMETRY = "[géométrie]";
+    private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
@@ -60,10 +66,14 @@ public final class MathVariableFilter extends TokenFilter
     private final CharArraySet cues;
     private final CharArraySet bridges;
     private final CharArraySet conjunctions;
+    private final CharArraySet geometryCues;
+    private final CharArraySet protectedLabels;
     private TokenStateQueue queue;
     private boolean exhausted;
     private int cueState;
     private int listState;
+    private int geometryCueState;
+    private boolean geometryList;
 
     /**
      * Creates a language-independent recognizer for explicit formulas and
@@ -85,7 +95,25 @@ public final class MathVariableFilter extends TokenFilter
     public MathVariableFilter(final TokenStream input, final CharArraySet cues,
         final CharArraySet bridges, final CharArraySet conjunctions)
     {
+        this(input, cues, bridges, conjunctions, CharArraySet.EMPTY_SET, CharArraySet.EMPTY_SET);
+    }
+
+    /**
+     * Creates a recognizer with separate geometric cues and protected uppercase forms.
+     * @param input upstream token stream
+     * @param cues general mathematical cue words
+     * @param bridges words permitted between a cue and a label
+     * @param conjunctions words coordinating labels
+     * @param geometryCues nouns introducing geometrical labels
+     * @param protectedLabels known uppercase words and acronyms, matched exactly
+     */
+    public MathVariableFilter(final TokenStream input, final CharArraySet cues,
+        final CharArraySet bridges, final CharArraySet conjunctions,
+        final CharArraySet geometryCues, final CharArraySet protectedLabels)
+    {
         super(input);
+        this.geometryCues = geometryCues;
+        this.protectedLabels = protectedLabels;
         this.cues = cues;
         this.bridges = bridges;
         this.conjunctions = conjunctions;
@@ -104,7 +132,8 @@ public final class MathVariableFilter extends TokenFilter
                 exhausted = true;
                 return false;
             }
-            if (!operand(this)) {
+            markDetachedScript(this);
+            if (!operand(this) && !geometryLabel(this)) {
                 remember(this);
                 return true;
             }
@@ -112,7 +141,27 @@ public final class MathVariableFilter extends TokenFilter
             queue.addLast(this);
         }
         final AttributeSource left = queue.get(0);
-        if (barrier(left)) cueState = listState = NONE;
+        if (barrier(left)) clearContext();
+        if (geometryLabel(left)) {
+            if (geometryCueState != NONE || (geometryList && listState == CONNECTOR)
+                    || consecutiveGeometry(left)) {
+                protectGeometry(left);
+            }
+            if (connector(at(1))) {
+                final AttributeSource right = at(2);
+                if (geometryLabel(right) && (geometryMarked(left) || adjoiningSegments(left, right))) {
+                    protectGeometry(left);
+                    protectGeometry(right);
+                }
+            }
+            if (operator(at(1))) {
+                final AttributeSource right = at(2);
+                if (geometryLabel(right) && !(romanLetters(left) && romanLetters(right))) {
+                    protectGeometry(left);
+                    protectGeometry(right);
+                }
+            }
+        }
         if (variable(left)) {
             // Indexed groups and short mixed-script labels need no additional cue.
             if (strongNotation(left) || (capital(left) && ((!dotted(left) && cueState != NONE)
@@ -156,7 +205,148 @@ public final class MathVariableFilter extends TokenFilter
         super.reset();
         if (queue != null) queue.clear();
         exhausted = false;
-        cueState = listState = NONE;
+        clearContext();
+    }
+
+    /** Clears mathematical and geometrical context at a structural barrier or reset. */
+    private void clearContext()
+    {
+        cueState = listState = geometryCueState = NONE;
+        geometryList = false;
+    }
+
+    /**
+     * Tests a two- to four-letter uppercase label, excluding configured acronyms.
+     * The shape alone is not normally sufficient evidence for geometry.
+     * @param slot current or buffered token, possibly null
+     * @return true for an eligible geometrical label
+     */
+    private boolean geometryLabel(final AttributeSource slot)
+    {
+        if (slot == null) return false;
+        if (geometryMarked(slot)) return true;
+        if (slot.getAttribute(PosAttribute.class).getPos() != Upos.TOKEN.ordinal()
+                || slot.getAttribute(KeywordAttribute.class).isKeyword()) return false;
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        return geometryShape(term) && !protectedLabels.contains(term.buffer(), 0, term.length());
+    }
+
+    /**
+     * Tests the ASCII shape of a short uppercase point sequence.
+     * @param term surface token
+     * @return true for two to four capital letters
+     */
+    private static boolean geometryShape(final CharSequence term)
+    {
+        if (term.length() < 2 || term.length() > 4) return false;
+        for (int i = 0; i < term.length(); i++) {
+            final char c = term.charAt(i);
+            if (c < 'A' || c > 'Z') return false;
+        }
+        return true;
+    }
+
+    /**
+     * Recognizes conventional sequences of four consecutively named points, e.g. ABCD.
+     * @param slot eligible geometrical label
+     * @return true for a four-letter consecutive sequence
+     */
+    private static boolean consecutiveGeometry(final AttributeSource slot)
+    {
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        if (term.length() != 4) return false;
+        for (int i = 1; i < 4; i++) {
+            if (term.charAt(i) != term.charAt(i - 1) + 1) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Tests whether two two-letter segments share an endpoint, as in AB et BC.
+     * @param left first eligible label
+     * @param right second eligible label
+     * @return true for different two-letter labels sharing a point
+     */
+    private static boolean adjoiningSegments(final AttributeSource left, final AttributeSource right)
+    {
+        final CharTermAttribute a = left.getAttribute(CharTermAttribute.class);
+        final CharTermAttribute b = right.getAttribute(CharTermAttribute.class);
+        if (a.length() != 2 || b.length() != 2 || (romanLetters(left) && romanLetters(right))) return false;
+        if (a.charAt(0) == b.charAt(0) && a.charAt(1) == b.charAt(1)) return false;
+        return a.charAt(0) == b.charAt(0) || a.charAt(0) == b.charAt(1)
+            || a.charAt(1) == b.charAt(0) || a.charAt(1) == b.charAt(1);
+    }
+
+    /**
+     * Checks whether an eligible label contains only letters used as Roman numerals.
+     * @param slot geometrical candidate
+     * @return true for an all-Roman alphabet sequence
+     */
+    private static boolean romanLetters(final AttributeSource slot)
+    {
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        for (int i = 0; i < term.length(); i++) {
+            if ("IVXLCDM".indexOf(term.charAt(i)) < 0) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Tests whether this filter has already recognized a geometrical label.
+     * @param slot token, possibly null
+     * @return true for a protected geometrical annotation
+     */
+    private static boolean geometryMarked(final AttributeSource slot)
+    {
+        return slot != null && slot.getAttribute(PosAttribute.class).getPos() == Upos.SYMmath.ordinal()
+            && slot.getAttribute(KeywordAttribute.class).isKeyword()
+            && GEOMETRY.contentEquals(slot.getAttribute(LemmaAttribute.class));
+    }
+
+    /**
+     * Protects a geometrical label while preserving the surface and offsets.
+     * @param slot eligible geometrical label
+     */
+    private static void protectGeometry(final AttributeSource slot)
+    {
+        slot.getAttribute(PosAttribute.class).setPos(Upos.SYMmath.ordinal());
+        slot.getAttribute(KeywordAttribute.class).setKeyword(true);
+        slot.getAttribute(LemmaAttribute.class).setEmpty();
+        slot.getAttribute(LemmaAttribute.class).append(GEOMETRY);
+    }
+
+    /**
+     * Classifies a token consisting only of detached script characters as SYM.
+     * Their function (index, exponent, footnote) is not inferred from typography.
+     * @param slot current or buffered token
+     */
+    private static void markDetachedScript(final AttributeSource slot)
+    {
+        final int pos = slot.getAttribute(PosAttribute.class).getPos();
+        if ((pos != Upos.TOKEN.ordinal() && pos != Upos.NUM.ordinal())
+                || slot.getAttribute(KeywordAttribute.class).isKeyword()) return;
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        if (!detachedScript(term)) return;
+        slot.getAttribute(PosAttribute.class).setPos(Upos.SYM.ordinal());
+        slot.getAttribute(KeywordAttribute.class).setKeyword(true);
+    }
+
+    /**
+     * Tests for a nonempty run of standalone script letters or numbers.
+     * Ordinal indicators and compatibility signs such as trademarks are excluded.
+     * @param term surface token
+     * @return true for detached subscript or superscript letters and numbers
+     */
+    private static boolean detachedScript(final CharSequence term)
+    {
+        if (term.length() == 0) return false;
+        for (int i = 0; i < term.length(); i++) {
+            final char c = term.charAt(i);
+            if (c == 'º' || c == 'ª' || Char.isPrime(c)) return false;
+            if (!Char.isSubscript(c) && !Char.isSuperscript(c)) return false;
+            if (!Char.isLetter(c) && Character.getType(c) != Character.OTHER_NUMBER) return false;
+        }
+        return true;
     }
 
     /**
@@ -193,6 +383,7 @@ public final class MathVariableFilter extends TokenFilter
                     exhausted = true;
                     return null;
                 }
+                markDetachedScript(this);
                 queue.addLast(this);
             }
             final AttributeSource slot = queue.get(i);
@@ -444,8 +635,25 @@ public final class MathVariableFilter extends TokenFilter
      */
     private void remember(final AttributeSource slot)
     {
-        if (barrier(slot)) cueState = listState = NONE;
+        if (barrier(slot)) clearContext();
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        if (geometryMarked(slot)) {
+            geometryList = true;
+            listState = VARIABLE;
+            cueState = geometryCueState = NONE;
+            return;
+        }
+        geometryList = geometryList && listState == VARIABLE && connector(slot);
+        if (slot.getAttribute(KeywordAttribute.class).isKeyword()) {
+            geometryCueState = NONE;
+        }
+        else if (geometryCues.contains(term.buffer(), 0, term.length())) {
+            geometryCueState = CUE;
+        }
+        else if (geometryCueState == CUE && bridges.contains(term.buffer(), 0, term.length())) {
+            geometryCueState = BRIDGE;
+        }
+        else geometryCueState = NONE;
         final boolean protectedVariable = slot.getAttribute(KeywordAttribute.class).isKeyword()
             && slot.getAttribute(PosAttribute.class).getPos() == Upos.SYMmath.ordinal() && variable(slot);
         if (protectedVariable) {
