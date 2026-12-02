@@ -351,6 +351,19 @@
     tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6 | tei:div7
     ">
     <xsl:choose>
+      <!-- part with sections to split (as piaget-site.xsl): a chapter for its own content
+      before its first section, if substantial, then the sections -->
+      <xsl:when test="descendant::*[key('split', generate-id())]">
+        <xsl:variable name="before" select="generate-id((
+            tei:back | tei:body | tei:front | tei:group
+          | tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6
+          )[1])"/>
+        <xsl:variable name="blocks" select="tei:*[following-sibling::*[generate-id(.) = $before]]"/>
+        <xsl:if test="$blocks[not(self::tei:head)][not(self::tei:pb)][not(self::tei:index)][not(self::tei:note[@type = 'bibl'])]">
+          <xsl:call-template name="chapter"/>
+        </xsl:if>
+        <xsl:apply-templates select="*" mode="alix"/>
+      </xsl:when>
       <!-- declared section -->
       <xsl:when test="
            contains(@type, 'article')
