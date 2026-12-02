@@ -9,7 +9,10 @@ import java.util.Objects;
 
 import javax.xml.XMLConstants;
 
+import org.apache.lucene.analysis.Analyzer;
+import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.document.*;
+import org.apache.lucene.index.DocValuesType;
 import org.apache.lucene.index.IndexOptions;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.Term;
@@ -20,6 +23,7 @@ import net.sf.saxon.s9api.QName;
 import net.sf.saxon.s9api.XdmNode;
 import net.sf.saxon.s9api.XdmNodeKind;
 
+import com.github.oeuvres.alix.lucene.analysis.ParaBoundsFilter;
 import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportNull;
 import static com.github.oeuvres.alix.common.Names.*;
@@ -47,7 +51,7 @@ import static com.github.oeuvres.alix.common.Names.*;
  * Field forms:
  * - scalar: {@code <alix:field name type value/>}, no inline content;
  * - derived: {@code <alix:field name type="text" source/>}, no inline content, indexed with the
- * text of every base TEXT field named {@code source} in the same document;
+ * text of the base TEXT field named {@code source} in the same document;
  * - content: {@code <alix:field name type>mixed content</alix:field>}, the children written as
  * XML text: element names as produced by the XSLT (namespace declarations dropped), text and
  * attributes escaped, empty elements as {@code <x />}, comments and processing instructions dropped.
@@ -74,6 +78,8 @@ import static com.github.oeuvres.alix.common.Names.*;
  * text:
  * - base text: one field under name, stored and indexed
  * - derived text: indexed (not stored) under name
+ * - both carry paragraph bounds as BINARY DocValues under the same name;
+ *   text fields must be single-valued per document.
  *
  * All documents of one tree are built before the first is added: an error in the tree adds nothing.
  * They are added one by one with {@link IndexWriter#addDocument(Iterable)}; if adding one fails,
@@ -96,6 +102,7 @@ public final class AlixLuceneConsumer
         ti.setStored(false); // derived fields must not duplicate the stored source
         ti.setTokenized(true);
         ti.setIndexOptions(IndexOptions.DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS);
+        ti.setDocValuesType(DocValuesType.BINARY);
         ti.freeze();
         TEXT_INDEXED_TS = ti;
 
@@ -108,12 +115,19 @@ public final class AlixLuceneConsumer
     private final IndexWriter writer;
     private final Report report;
     /** Base TEXT values of the current document by field name, for derived fields. */
-    private final HashMap<String, List<String>> baseTexts = new HashMap<>();
+    private final HashMap<String, String> baseTexts = new HashMap<>();
+    /** Names of text fields already added to the current document. */
+    private final HashSet<String> textNames = new HashSet<>();
     /** Field names already given single-valued doc values (category, int) in the current document. */
     private final HashSet<String> singleValued = new HashSet<>();
     /** Reusable buffer for content fields. */
     private final StringBuilder xml = new StringBuilder();
 
+    /**
+     * Creates a consumer for one index writer.
+     * @param writer destination index writer
+     * @param report diagnostics reporter, or null
+     */
     public AlixLuceneConsumer(IndexWriter writer, Report report)
     {
         this.writer = Objects.requireNonNull(writer, "writer");
@@ -205,6 +219,7 @@ public final class AlixLuceneConsumer
         final Document doc = new Document();
         singleValued.clear();
         baseTexts.clear();
+        textNames.clear();
 
         doc.add(new StringField(ALIX_ID, docId, Field.Store.YES));
         doc.add(new SortedDocValuesField(ALIX_ID, new BytesRef(docId)));
@@ -247,15 +262,13 @@ public final class AlixLuceneConsumer
         for (XdmNode field : derived) {
             final String name = field.getAttributeValue(NAME);
             final String source = field.getAttributeValue(SOURCE);
-            final List<String> texts = baseTexts.get(source);
-            if (texts == null) {
+            final String text = baseTexts.get(source);
+            if (text == null) {
                 report.warn("docId=" + docId + " missing source='" + source
                         + "' for derived text field '" + name + "'");
                 continue;
             }
-            for (String text : texts) {
-                doc.add(new Field(name, text, TEXT_INDEXED_TS));
-            }
+            addText(doc, docId, name, text, false);
         }
         return doc;
     }
@@ -308,19 +321,68 @@ public final class AlixLuceneConsumer
             }
 
             case "text" -> {
-                // Base TEXT: stored and indexed under <name>
-                doc.add(new Field(name, value, TEXT_STORED));
-                baseTexts.computeIfAbsent(name, k -> new ArrayList<>()).add(value);
-
-                // Word-count/stats design note:
-                // If you need word counts known at analysis time:
-                // - wrap TokenStream with a counting TokenFilter and store counts externally,
-                //   then update docvalues in a second step (IndexWriter.updateDocValues), OR
-                // - run analysis twice (once to count, once to index).
+                addText(doc, docId, name, value, true);
+                baseTexts.put(name, value);
             }
 
             default -> throw new IllegalArgumentException(fieldLabel(name) + ": invalid @type=\"" + fieldType + "\"");
         }
+    }
+
+    /**
+     * Adds one existing Alix text field, with paragraph bounds calculated during inversion.
+     * Lucene 10.6 consumes the token stream before requesting the binary value.
+     * @param doc target document
+     * @param docId document identifier for diagnostics
+     * @param name text field name
+     * @param text exact source string to analyze and optionally store
+     * @param stored whether to store the source string
+     * @throws IllegalArgumentException if the text field occurs more than once
+     */
+    private void addText(final Document doc, final String docId, final String name,
+        final String text, final boolean stored)
+    {
+        if (!textNames.add(name)) {
+            throw new IllegalArgumentException("docId=" + docId + " duplicate text field '" + name + "'");
+        }
+        doc.add(new Field(name, stored ? TEXT_STORED : TEXT_INDEXED_TS) {
+            private BytesRef bounds;
+
+            /**
+             * Returns paragraph bounds after token inversion.
+             * @return binary DocValues value
+             * @throws IllegalStateException if analysis has not finished
+             */
+            @Override
+            public BytesRef binaryValue()
+            {
+                if (bounds == null) throw new IllegalStateException("Paragraph bounds not ready: " + name());
+                return bounds;
+            }
+
+            /**
+             * Returns the original text independently of the binary value.
+             * @return stored source or null for a derived field
+             */
+            @Override
+            public StoredValue storedValue()
+            {
+                return stored ? new StoredValue(text) : null;
+            }
+
+            /**
+             * Wraps the analyzer's reusable components in the final bounds filter.
+             * @param analyzer index analyzer
+             * @param reuse previous field stream, unused by this wrapper
+             * @return final lexical stream with paragraph bounds recording
+             */
+            @Override
+            public TokenStream tokenStream(final Analyzer analyzer, final TokenStream reuse)
+            {
+                bounds = null;
+                return new ParaBoundsFilter(analyzer.tokenStream(name(), text), value -> bounds = value);
+            }
+        });
     }
 
     /** Local name of an element in the Alix namespace, or {@code ""} for any other node. */

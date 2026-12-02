@@ -4,22 +4,28 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.ParseException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 import org.apache.lucene.analysis.CharArraySet;
 import org.apache.lucene.analysis.hunspell.Dictionary;
 import org.apache.lucene.analysis.hunspell.Hunspell;
 import org.apache.lucene.analysis.hunspell.SortingStrategy;
+import org.apache.lucene.index.BinaryDocValues;
 import org.apache.lucene.index.FieldInfo;
 import org.apache.lucene.index.IndexOptions;
 import org.apache.lucene.index.IndexReader;
 import org.apache.lucene.index.MultiTerms;
+import org.apache.lucene.index.ReaderUtil;
 import org.apache.lucene.index.Terms;
+import org.apache.lucene.util.BytesRef;
 
 import com.github.oeuvres.alix.lucene.snippets.SpanQueryParser;
 import com.github.oeuvres.alix.lucene.terms.TermLexicon;
@@ -63,15 +69,20 @@ import com.github.oeuvres.alix.util.fr.FrenchCliticTokenizer;
  * </p>
  *
  * <p>
- * Public resource accessors are synchronized. Loaded resources are shared by
+ * Lazy resource accessors are synchronized. Loaded resources are shared by
  * requests and are expected to be immutable or read-only. {@link #topTerms()}
- * returns a fresh mutable {@link TopTerms} object for each call.
+ * and {@link #paraBounds(int)} return fresh objects owned by the caller.
+ * Paragraph coordinates are read directly from the field's binary DocValues;
+ * they require no lazy resource or sidecar.
  * </p>
  *
  * @see Fluc#inferFields
  */
 public final class FlucText extends Fluc
 {
+    /** Number of integers per paragraph: startPos, startOff, endPos, endOff. */
+    public static final int PARA_STRIDE = 4;
+
     /** Whether norms are available for this field. */
     private final boolean hasNorms;
 
@@ -319,6 +330,67 @@ public final class FlucText extends Fluc
                 e
             );
         }
+    }
+
+    /**
+     * Reads this field's paragraph coordinates for one document directly from
+     * binary DocValues. Each call obtains an independent iterator and returns
+     * a fresh array; no synchronization or sidecar initialization is needed.
+     * The document ID must belong to this field's reader snapshot.
+     *
+     * @param docId global Lucene document ID, assumed live by the caller
+     * @return coordinates in paragraph order, an empty array for no prose,
+     *         or null if no paragraph data is present for this document
+     * @throws IOException if reading DocValues fails
+     * @throws IndexOutOfBoundsException if the document ID is invalid
+     * @throws IllegalArgumentException if the binary value has an invalid length
+     */
+    public int[] paraBounds(final int docId) throws IOException
+    {
+        Objects.checkIndex(docId, reader.maxDoc());
+        final var leaves = reader.leaves();
+        final var leaf = leaves.get(ReaderUtil.subIndex(docId, leaves));
+        final BinaryDocValues values = leaf.reader().getBinaryDocValues(name());
+        if (values == null || !values.advanceExact(docId - leaf.docBase)) return null;
+        return paraDecode(values.binaryValue());
+    }
+
+    /**
+     * Decodes a binary vector into an independent array of coordinates.
+     * Each paragraph consists of four big-endian integers, in the order
+     * {@code startPos, startOff, endPos, endOff}. Both intervals are half-open.
+     * Offsets are UTF-16 lexical offsets, not markup boundaries.
+     * @param bytes encoded coordinates, possibly a slice of a larger buffer
+     * @return flat vector in paragraph order
+     * @throws IllegalArgumentException if the encoded length is invalid
+     */
+    public static int[] paraDecode(final BytesRef bytes)
+    {
+        if (bytes.length % (PARA_STRIDE * Integer.BYTES) != 0) {
+            throw new IllegalArgumentException("Invalid paragraph bounds length: " + bytes.length);
+        }
+        final int[] bounds = new int[bytes.length / Integer.BYTES];
+        ByteBuffer.wrap(bytes.bytes, bytes.offset, bytes.length)
+            .order(ByteOrder.BIG_ENDIAN).asIntBuffer().get(bounds);
+        return bounds;
+    }
+
+    /**
+     * Encodes the used prefix of a coordinate vector.
+     * @param bounds coordinate buffer in paragraph order
+     * @param length number of used integers, a multiple of {@link #PARA_STRIDE}
+     * @return encoded coordinates, with no trailing unused capacity
+     * @throws IllegalArgumentException if the length is invalid
+     */
+    public static BytesRef paraEncode(final int[] bounds, final int length)
+    {
+        if (length < 0 || length > bounds.length || length % PARA_STRIDE != 0) {
+            throw new IllegalArgumentException("Invalid paragraph vector length: " + length);
+        }
+        final ByteBuffer buffer = ByteBuffer.allocate(Math.multiplyExact(length, Integer.BYTES))
+            .order(ByteOrder.BIG_ENDIAN);
+        buffer.asIntBuffer().put(bounds, 0, length);
+        return new BytesRef(buffer.array());
     }
 
     /**
