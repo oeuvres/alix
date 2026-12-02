@@ -168,7 +168,7 @@ public final class AgeFilter extends CompoundFilterBase
         }
         else {
             posAtt.setPos(NOUNqty.ordinal());
-            lemmaAtt.append("#durée");
+            lemmaAtt.append("[durée]");
         }
         previous = beforePrevious = Cue.OTHER;
         lenAtt.setPositionLength(1);
