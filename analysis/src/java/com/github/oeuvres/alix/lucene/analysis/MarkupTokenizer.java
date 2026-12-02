@@ -61,9 +61,12 @@ import com.github.oeuvres.alix.util.Char.Prop;
 /**
  * Tokenizer for Latin-script languages and markup-oriented lexical events. Keeps XML-like tags
  * as tokens (POS XML), clause punctuation as tokens (POS PUNCTclause), sentence punctuation
- * runs as tokens (POS PUNCTsent), numbers as tokens (POS NUM or ADJord), and runs of two or more
- * logical line endings as one token containing one {@value #LINE_BREAK_MARK} per line ending
- * (POS PUNCTstruct). Raw cardinal literals carry NUM; NumberFilter resolves
+ * runs as tokens (POS PUNCTsent), and numbers as tokens (POS NUM or ADJord).
+ * In {@link MarkupMode#TEXT TEXT} mode, runs of two or more logical line endings are emitted
+ * as one token containing one {@value #LINE_BREAK_MARK} per line ending (POS PUNCTstruct).
+ * In {@link MarkupMode#XML XML} mode, line endings are ordinary whitespace and structural
+ * information comes from markup, independently of serialization whitespace.
+ * Raw cardinal literals carry NUM; NumberFilter resolves
  * their canonical lemmas and promotes them to NUMcard.
  *
  * <p>An attached trailing dot is always retained by the raw character pass. Configured or
@@ -129,8 +132,13 @@ import com.github.oeuvres.alix.util.Char.Prop;
  */
 public class MarkupTokenizer extends Tokenizer
 {
-    /** Controls whether angle-bracket markup is parsed as XML tokens. */
-    public enum MarkupMode { NONE, XML }
+    /** Controls markup parsing and interpretation of line endings. */
+    public enum MarkupMode {
+        /** Plain text: angle brackets are literal; blank lines emit structural events. */
+        TEXT,
+        /** XML or XHTML: tags are markup events; line endings are ordinary whitespace. */
+        XML
+    }
 
     /** Symbols emitted independently of lexical words. */
     private static final int SYMBOL = Prop.MATH_TOKEN.mask | Prop.UNIT_SYMBOL.mask;
@@ -212,7 +220,7 @@ public class MarkupTokenizer extends Tokenizer
     /** Raw source end offset of {@link #pendingChar}. */
     private int pendingEnd;
 
-    /** True after an emitted colon, across horizontal spacing only. */
+    /** True after an emitted colon, across horizontal spacing (and XML line endings). */
     private boolean afterColon;
 
     /** True when the preceding raw token was a numeral or ordinal token. */
@@ -284,8 +292,9 @@ public class MarkupTokenizer extends Tokenizer
      * Build a tokenizer with configured brevidots, block tags, and markup mode.
      *
      * <p>In {@link MarkupMode#XML}, a {@code '<'} starts an XML-like token. In
-     * {@link MarkupMode#NONE}, angle brackets are mathematical punctuation and never start markup
-     * parsing.</p>
+     * {@link MarkupMode#TEXT}, angle brackets are mathematical punctuation and never start markup
+     * parsing. TEXT mode emits structural events for blank lines; XML mode discards
+     * line endings as ordinary whitespace.</p>
      *
      * @param brevidots forms whose final dot always remains inside the token; null means none
      * @param blockTags comma-separated element local-names ending any sentence pending a dot;
@@ -712,7 +721,7 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
-     * Consume a run of logical line endings separated only by spaces or tabs. In LF-normalized
+     * In TEXT mode, consume a run of logical line endings separated only by spaces or tabs. In LF-normalized
      * input this recognizes {@code \n(?:[ \t]*\n)+}. CRLF and lone CR are treated as equivalent
      * logical line endings.
      *
@@ -723,7 +732,7 @@ public class MarkupTokenizer extends Tokenizer
      *
      * <p>Horizontal whitespace after the last qualifying line ending is consumed as ordinary
      * discarded whitespace but excluded from the event offset. The tokenizer records only the
-     * physical line-ending run; a format-aware filter may later interpret it.</p>
+     * physical line-ending run; a downstream filter may interpret its structural strength.</p>
      *
      * @return {@code true} if a run of at least two logical line endings was emitted
      * @throws IOException if the input cannot be read
@@ -1328,8 +1337,13 @@ public class MarkupTokenizer extends Tokenizer
             final char ch = (char) c;
             final int props = Char.props(ch);
             if ((props & Prop.LINE_BREAK.mask) != 0) {
-                afterColon = false;
-                if (readLineBreakRun()) return true;
+                if (markupMode == MarkupMode.XML) {
+                    skip();
+                }
+                else {
+                    afterColon = false;
+                    if (readLineBreakRun()) return true;
+                }
                 continue;
             }
             if (inCdata && ch == ']' && rawStartsWith("]]>")) {
@@ -1365,7 +1379,7 @@ public class MarkupTokenizer extends Tokenizer
                 // Only promote the opening guillemet when the quoted text itself
                 // starts with uppercase/titlecase. Lowercase quotations such as
                 // ": « le courage... »" remain ordinary clause punctuation.
-                if (ch == '«' && colonBefore && uppercaseAfterHorizontalSpace()) {
+                if (ch == '«' && colonBefore && uppercaseAfterSpace()) {
                     posAtt.setPos(PUNCTsent.ordinal());
                 }
                 else {
@@ -1437,15 +1451,20 @@ public class MarkupTokenizer extends Tokenizer
 
 
     /**
-     * Consume horizontal spacing after an opening guillemet and test the next source character.
-     * Newlines are deliberately excluded: they remain structural input for {@link #readLineBreakRun()}.
+     * Consume spacing after an opening guillemet and test the next source character.
+     * In TEXT mode, line endings remain available to {@link #readLineBreakRun()}.
+     * In XML mode, line endings are treated like horizontal spacing.
+     *
+     * @return true if the next non-spacing character is uppercase or titlecase
+     * @throws IOException if the input cannot be read
      */
-    private boolean uppercaseAfterHorizontalSpace() throws IOException
+    private boolean uppercaseAfterSpace() throws IOException
     {
         int c;
         while ((c = peek()) >= 0) {
             final int props = Char.props((char) c);
-            if ((props & Prop.HORIZONTAL_SPACE.mask) == 0) {
+            if ((props & Prop.HORIZONTAL_SPACE.mask) == 0
+                    && !(markupMode == MarkupMode.XML && (props & Prop.LINE_BREAK.mask) != 0)) {
                 return (props & (Prop.UPPERCASE.mask | Prop.TITLECASE.mask)) != 0;
             }
             skip();
@@ -1653,7 +1672,7 @@ public class MarkupTokenizer extends Tokenizer
                 return;
             }
             if (isLineBreakEvent()) {
-                continue; // lexical event only; format semantics belong to a later filter
+                continue; // TEXT-mode structural event; downstream filters interpret its strength
             }
             if (startsSentence(this)) {
                 detachDots(null);
