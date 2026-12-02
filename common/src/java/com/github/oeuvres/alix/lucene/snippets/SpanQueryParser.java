@@ -46,7 +46,9 @@ import com.github.oeuvres.alix.util.WordTokenizer;
  * other terms, indexed Hunspell roots are preferred when available. Otherwise,
  * the indexed surface form is retained. Terms for which neither an indexed
  * root nor an indexed surface form exists are suppressed. Unquoted wildcard
- * and prefix expressions retain their original multi-term behaviour.
+ * and prefix expressions expand to at most {@link #MAX_EXPANSIONS} indexed
+ * terms per case alternative, ranked by document frequency and then total
+ * term frequency. Larger expansions are approximate.
  * </p>
  *
  * <p>
@@ -57,7 +59,7 @@ import com.github.oeuvres.alix.util.WordTokenizer;
  */
 public class SpanQueryParser
 {
-    /** Maximum number of terms accepted when rewriting a multi-term query. */
+    /** Maximum number of terms retained per wildcard or prefix expansion. */
     private static final int MAX_EXPANSIONS = 256;
 
     /** Lucene field queried by this parser. */
@@ -606,7 +608,7 @@ public class SpanQueryParser
      * <p>
      * Quoted terms match indexed terms literally, bypassing wildcard expansion,
      * stopword filtering, and Hunspell. Unquoted wildcard and prefix terms
-     * retain their existing behaviour. For an unquoted ordinary term, a form
+     * use bounded, frequency-ranked expansion. For an unquoted ordinary term, a form
      * containing an apostrophe or hyphen is kept unchanged if indexed, as is a
      * form that Hunspell itself reports as a root. Otherwise,
      * indexed Hunspell roots are preferred when available, then the indexed
@@ -763,6 +765,8 @@ public class SpanQueryParser
 
     /**
      * Wraps a multi-term query as a span query with bounded term expansion.
+     * Retains terms with the highest document frequency, breaking ties by
+     * total term frequency. Queries exceeding the limit are approximate.
      *
      * @param query prefix or wildcard query to wrap
      * @return span query rewriting to at most {@link #MAX_EXPANSIONS} terms
@@ -773,8 +777,9 @@ public class SpanQueryParser
             new SpanMultiTermQueryWrapper<>(query);
 
         wrapper.setRewriteMethod(
-            new SpanMultiTermQueryWrapper.TopTermsSpanBooleanQueryRewrite(
-                MAX_EXPANSIONS
+            new SpanMultiTermQueryWrapper.FrequentTermsSpanBooleanQueryRewrite(
+                MAX_EXPANSIONS,
+                SpanMultiTermQueryWrapper.FrequentTermsSpanBooleanQueryRewrite.DF_THEN_TTF_ORDER
             )
         );
 

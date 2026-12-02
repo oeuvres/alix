@@ -7,12 +7,13 @@ import java.nio.file.Path;
 import java.util.Set;
 import java.util.logging.Logger;
 
-import org.apache.lucene.document.IntPoint;
+import org.apache.lucene.document.IntField;
 import org.apache.lucene.index.Term;
 import org.apache.lucene.queries.spans.SpanQuery;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.BooleanQuery;
 import org.apache.lucene.search.BooleanQuery.Builder;
+import org.apache.lucene.search.MatchNoDocsQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermQuery;
 
@@ -342,8 +343,23 @@ public abstract class Op
      */
     static Query filterQuery(LuceneIndex index, HttpPars pars, MetaUtil meta) throws IOException
     {
+        return filterQuery(index, pars, meta, true);
+    }
+
+    /**
+     * Combines metadata filters, optionally omitting the chronological filter.
+     *
+     * @param index target index
+     * @param pars resolved parameters
+     * @param meta response metadata
+     * @param withYear whether to include the year interval
+     * @return combined query, or {@code null} if no filter applies
+     * @throws IOException if reading metadata fails
+     */
+    static Query filterQuery(LuceneIndex index, HttpPars pars, MetaUtil meta, boolean withYear) throws IOException
+    {
         Builder builder = new BooleanQuery.Builder();
-        Query q = yearQuery(index, pars);
+        Query q = withYear ? yearQuery(index, pars) : null;
         if (q != null)
             builder.add(q, BooleanClause.Occur.MUST);
         q = typeQuery(index, pars);
@@ -472,8 +488,8 @@ public abstract class Op
      *   <li>inverted bounds are silently swapped;</li>
      *   <li>open bounds are resolved to the corpus min and max;</li>
      *   <li>bounds are clamped to the corpus range; if clamping
-     *       collapses the range out of the corpus, {@code null} is
-     *       returned;</li>
+     *       collapses the range out of the corpus, a query matching no
+     *       documents is returned;</li>
      *   <li>if the requested range covers the whole corpus, {@code null}
      *       is returned so the caller can skip filtering entirely;</li>
      *   <li>if both bounds collapse to the same value, an exact-match
@@ -482,19 +498,31 @@ public abstract class Op
      *
      * @param index target Lucene index
      * @param pars  resolved parameters
-     * @return a {@code IntPoint} range or exact query, or {@code null}
+     * @return an integer range query, a match-none query, or {@code null}
      *         if no filter applies
      * @throws IOException if reading field metadata fails
      */
     static Query yearQuery(LuceneIndex index, HttpPars pars) throws IOException
     {
-        String yearName = pars.getString(FYEAR, index.year());
-        final FlucNum flucYear = index.flucNum(yearName);
-        if (flucYear == null) {
-            // no need to inform Op consumer
-            // problem may come from a generic interface
-            return null;
-        }
+        final FlucNum flucYear = index.flucNum(pars.getString(FYEAR, index.year()));
+        final int[] bounds = yearBounds(flucYear, pars);
+        if (bounds == null) return null;
+        if (bounds[0] > bounds[1]) return new MatchNoDocsQuery("Year interval outside corpus");
+        return IntField.newRangeQuery(flucYear.name(), bounds[0], bounds[1]);
+    }
+
+    /**
+     * Resolves the inclusive date bounds consistently for filtering and partitioning.
+     *
+     * @param flucYear numeric date field, or {@code null}
+     * @param pars resolved request parameters
+     * @return normalized bounds, or {@code null} if no date filter applies;
+     *         an inverted result denotes a disjoint interval
+     * @throws IOException if reading numeric metadata fails
+     */
+    static int[] yearBounds(final FlucNum flucYear, final HttpPars pars) throws IOException
+    {
+        if (flucYear == null) return null;
         int start = pars.getInt(START, Integer.MIN_VALUE);
         int end = pars.getInt(END, Integer.MAX_VALUE);
         if (start == Integer.MIN_VALUE && end == Integer.MAX_VALUE)
@@ -518,12 +546,7 @@ public abstract class Op
         // not a filter
         if (start == min && end == max)
             return null;
-        // after clamping, range may have collapsed out of corpus
-        if (start > end)
-            return null;
-        if (start == end)
-            return IntPoint.newExactQuery(flucYear.name(), start);
-        return IntPoint.newRangeQuery(flucYear.name(), start, end);
+        return new int[] {start, end};
     }
 
     static KeynessScorer tsort(final HttpPars pars)

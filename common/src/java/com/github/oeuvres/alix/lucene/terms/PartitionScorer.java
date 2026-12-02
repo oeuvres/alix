@@ -28,6 +28,11 @@ import com.github.oeuvres.alix.util.TopArray;
  * <p>
  * This class holds no per-call state and may be reused.
  * </p>
+ *
+ * <p>Performance reminder: investigate segment-level bulk postings only if
+ * profiling identifies this traversal as a bottleneck. Preserve exact integer
+ * counts and the global term/document-id mappings; merged postings currently
+ * use scalar decoding.</p>
  */
 public final class PartitionScorer
 {
