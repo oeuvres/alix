@@ -24,7 +24,7 @@ import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.ingest.IngestConfig;
 import com.github.oeuvres.alix.lucene.analysis.fr.FrenchAnalyzer;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ParaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportConsole;
@@ -152,10 +152,10 @@ public final class Corpus4vecs
     }
 
     /**
-     * Writes sequences at paragraph and section boundaries, preceding the carrying token. Debug
-     * mode retains punctuation, symbols and numeric-only sequences without
-     * collapsing repeated tokens. Training mode keeps lexical sequences of at least five emitted tokens. Sentence
-     * boundaries reset numeric deduplication but do not end a sequence.
+     * Writes one sequence per eligible prose unit. Debug mode retains punctuation,
+     * symbols and numeric-only sequences within prose. Training mode keeps
+     * lexical sequences of at least five emitted tokens and collapses adjacent
+     * identical numeric markers within the same paragraph.
      * @param tokens analyzed input stream
      * @param out destination writer
      * @param debug whether to retain diagnostic tokens and sequences
@@ -165,25 +165,34 @@ public final class Corpus4vecs
         final boolean debug) throws IOException
     {
         final CharTermAttribute term = tokens.addAttribute(CharTermAttribute.class);
-        final BoundaryAttribute boundary = tokens.addAttribute(BoundaryAttribute.class);
+        if (!tokens.hasAttribute(ParaAttribute.class)) {
+            throw new IllegalStateException("Analyzer does not provide ParaAttribute");
+        }
+        final ParaAttribute paraAtt = tokens.getAttribute(ParaAttribute.class);
         final PosAttribute posAtt = tokens.addAttribute(PosAttribute.class);
         final StringBuilder line = new StringBuilder();
         String previousNumber = null;
         boolean lexical = false;
         int count = 0;
+        int previousPara = 0;
         tokens.reset();
         while (tokens.incrementToken()) {
             final Upos pos = Upos.get(posAtt.getPos());
             if (pos == null) throw new IllegalStateException("Invalid POS: " + posAtt.getPos());
-            final int strength = boundary.getBoundary();
-            if (strength >= BoundaryAttribute.PARAGRAPH) {
+            final int para = paraAtt.getPara();
+            if (para != previousPara) {
                 flush(line, out, debug || (lexical && count >= MIN_TOKENS));
                 lexical = false;
                 count = 0;
+                previousNumber = null;
+                previousPara = para;
             }
-            if (strength != BoundaryAttribute.NONE) previousNumber = null;
-            if (pos == Upos.XML || pos == Upos.PUNCTpara || pos == Upos.PUNCTsection
-                    || pos == Upos.PUNCTstruct || term.length() == 0) continue;
+            if (para == 0 || pos == Upos.XML || term.length() == 0) continue;
+            if (pos == Upos.PUNCTsent) {
+                previousNumber = null;
+                // Synthetic block and blank-line delimiters are not text.
+                if (term.charAt(0) == '¶' || term.charAt(0) == '↵') continue;
+            }
             if (!debug && (pos.base() == Upos.PUNCT || pos.base() == Upos.SYM)) continue;
             final String value = term.toString().replace(' ', '_');
             final boolean numeric = pos.base() == Upos.NUM || pos == Upos.NOUNage

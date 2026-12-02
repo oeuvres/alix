@@ -12,6 +12,7 @@ import javax.xml.XMLConstants;
 import org.apache.lucene.document.*;
 import org.apache.lucene.index.IndexOptions;
 import org.apache.lucene.index.IndexWriter;
+import org.apache.lucene.index.Term;
 import org.apache.lucene.util.BytesRef;
 
 import net.sf.saxon.s9api.Axis;
@@ -74,8 +75,9 @@ import static com.github.oeuvres.alix.common.Names.*;
  * - base text: one field under name, stored and indexed
  * - derived text: indexed (not stored) under name
  *
- * All documents of one tree are added with one {@link IndexWriter#addDocuments(Iterable)} call:
- * an error anywhere in the tree adds nothing.
+ * All documents of one tree are built before the first is added: an error in the tree adds nothing.
+ * They are added one by one with {@link IndexWriter#addDocument(Iterable)}; if adding one fails,
+ * those already added for the file are deleted by ALIX_FILESTEM, which {@link IngestConfig} keeps unique.
  */
 public final class AlixLuceneConsumer
 {
@@ -119,7 +121,7 @@ public final class AlixLuceneConsumer
     }
 
     /**
-     * Indexes all the logical documents of one Alix tree, atomically.
+     * Indexes all the logical documents of one Alix tree, all or none.
      *
      * @param root     document node (or root element) of the Alix tree
      * @param fileStem value of ALIX_FILESTEM for all documents of the tree
@@ -139,7 +141,18 @@ public final class AlixLuceneConsumer
                 unit(top, fileStem, docs);
             }
         }
-        writer.addDocuments(docs);
+        int added = 0;
+        try {
+            for (Document doc : docs) {
+                writer.addDocument(doc);
+                added++;
+            }
+        } catch (IOException | RuntimeException e) {
+            if (added > 0 && writer.isOpen()) {
+                writer.deleteDocuments(new Term(ALIX_FILESTEM, fileStem));
+            }
+            throw e;
+        }
     }
 
     /** Appends the documents of one alix:book, alix:document or alix:article. */

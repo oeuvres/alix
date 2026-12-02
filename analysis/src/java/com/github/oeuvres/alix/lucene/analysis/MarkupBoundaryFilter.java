@@ -2,19 +2,16 @@
  * Alix, A Lucene Indexer for XML documents.
  *
  * Copyright 2026 Frédéric Glorieux <frederic.glorieux@fictif.org> & Unige
- * Copyright 2009 Pierre Dittgen <pierre@dittgen.org>
  * Copyright 2016 Frédéric Glorieux <frederic.glorieux@fictif.org>
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- * http://www.apache.org/licenses/LICENSE-2.0
+ * Copyright 2009 Pierre Dittgen <pierre@dittgen.org>
+ * Licensed under the Apache License, Version 2.0.
  */
 package com.github.oeuvres.alix.lucene.analysis;
 
 import static com.github.oeuvres.alix.common.Upos.*;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.Objects;
 
 import org.apache.lucene.analysis.CharArraySet;
@@ -23,305 +20,216 @@ import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 
 import com.github.oeuvres.alix.common.Upos;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
+import com.github.oeuvres.alix.lucene.analysis.MarkupTokenizer.MarkupMode;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ElementAttribute;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ParaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 
 /**
- * Removes XML markup, emits structural punctuation for configured closing tags,
- * and attaches the strongest boundary of a punctuation run to the next
- * non-punctuation token.
+ * Removes markup, inserts sentence barriers at block boundaries, and assigns
+ * positive identifiers to contiguous runs of eligible prose. Lexical tokens
+ * outside prose remain available for indexing, with paragraph identifier zero.
+ * In TEXT mode a run of blank lines starts a new prose unit. In XML mode only
+ * element events define prose units. Sentence punctuation is not a paragraph
+ * boundary. No lexical position or offset is assigned by this filter.
  *
- * <p>Paragraph and section tokens retain the source offsets and positions of
- * their triggering closing tags. Consecutive closing-tag requests with no
- * intervening visible token are coalesced, as before. Other punctuation is
- * emitted unchanged, including source line-break markers.</p>
- *
- * <p>Boundary annotation uses only the existing UPOS categories PUNCTsent,
- * PUNCTpara and PUNCTsection. No sentence recognition from spelling or
- * language-specific punctuation rules is performed here. PUNCTstruct does
- * not independently imply a paragraph or sentence boundary.</p>
- *
- * <p>The boundary event occurs BEFORE the annotated token. Punctuation tokens
- * carry NONE; the next non-punctuation token receives the strongest pending
- * boundary. A trailing boundary is available after {@link #end()}.</p>
- *
- * <p>Downstream linguistic filters can continue using POS to recognize
- * punctuation barriers without depending on BoundaryAttribute.</p>
+ * <p>Nested paragraphs own their text. A quotation inside a prose unit is
+ * inline by default, whereas a quote outside prose may be a prose unit.
+ * Excluded containers suppress membership, not lexical indexing. A parent
+ * prose unit resumed after other visible content receives a new identifier,
+ * so every positive identifier denotes one contiguous run.</p>
  */
 public final class MarkupBoundaryFilter extends TokenFilter
 {
-    /** Closing tags mapped to paragraph boundaries. */
-    public static final String DEFAULT_PARA_ELEMENTS =
-        "ab|address|blockquote|cell|dd|div|dt|h1|h2|h3|h4|h5|h6|head|item|l|label|li|p|pre|row|td|th|tr";
-    /** Closing tags mapped to section boundaries. */
-    public static final String DEFAULT_SECTION_ELEMENTS =
-        "article|back|body|chapter|div0|div1|div2|div3|div4|div5|div6|div7|front|group|main|section|text";
-    /** Synthetic paragraph punctuation term. */
-    public static final String PARA_MARK = "¶";
-    /** Synthetic section punctuation term. */
-    public static final String SECTION_MARK = "§";
+    /** Shared block names for tokenizer dot resolution and sentence barriers. */
+    public static final String SENTENCE_ELEMENTS = MarkupTokenizer.BLOCK_TAGS;
+    /** Prose-bearing elements; TEI quote is handled contextually. */
+    public static final String PARA_ELEMENTS = "p, ab, blockquote";
+    /** Containers whose content is not part of prose segmentation. */
+    public static final String EXCLUDED_ELEMENTS =
+        "table, row, cell, td, th, tr, figure, figcaption, caption, ul, ol, dl, list, li, item, "
+        + "head, h1, h2, h3, h4, h5, h6, teiHeader, nav, listBibl, bibl, note, formula";
+    /** Synthetic sentence delimiter for an XML block transition. */
+    public static final String BLOCK_MARK = "¶";
 
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
+    private final ElementAttribute elemAtt = addAttribute(ElementAttribute.class);
+    private final ParaAttribute paraAtt = addAttribute(ParaAttribute.class);
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
-    private final BoundaryAttribute boundaryAtt = addAttribute(BoundaryAttribute.class);
-    private final CharArraySet paraOnClose;
-    private final CharArraySet sectionOnClose;
+    private final MarkupMode mode;
+    private final CharArraySet sentenceElements;
+    private final CharArraySet paraElements;
+    private final CharArraySet excludedElements;
+    private final ArrayDeque<Frame> stack = new ArrayDeque<>();
+    private Frame lastOwner;
+    private int nextPara;
+    private int currentPara;
+    private boolean pendingSentence;
 
-    private int pendingBoundaryPos;
-    private State pendingBoundaryState;
-    private State deferredVisibleToken;
-    private boolean exhausted;
-    private int boundaryStrength = BoundaryAttribute.NONE;
+    /** XML element context; owner is the innermost eligible prose element. */
+    private static final class Frame
+    {
+        final String name;
+        final boolean blocked;
+        final boolean barrier;
+        final Frame owner;
+
+        /**
+         * Creates an element frame.
+         * @param name local element name
+         * @param parent parent frame, or null
+         * @param excluded whether this element excludes prose
+         * @param eligible whether this element can own prose
+         * @param barrier whether its edges delimit sentences
+         */
+        Frame(final String name, final Frame parent, final boolean excluded,
+            final boolean eligible, final boolean barrier)
+        {
+            this.name = name;
+            this.blocked = excluded || (parent != null && parent.blocked);
+            this.barrier = barrier;
+            this.owner = blocked ? null : eligible ? this : parent == null ? null : parent.owner;
+        }
+    }
 
     /**
-     * Creates a filter with the default XML closing-tag mappings.
-     * @param input upstream token stream
+     * Creates an XML filter with the default structural policy.
+     * @param input upstream tokenizer or zone-filtered stream
      */
     public MarkupBoundaryFilter(final TokenStream input)
     {
-        this(input, DEFAULT_PARA_ELEMENTS, DEFAULT_SECTION_ELEMENTS);
+        this(input, MarkupMode.XML);
     }
 
     /**
-     * Creates a filter with explicit XML closing-tag mappings.
-     * @param input upstream token stream
-     * @param paraElements pipe-separated local names for paragraph boundaries
-     * @param sectionElements pipe-separated local names for section boundaries
+     * Creates a filter with the default structural policy.
+     * @param input upstream stream
+     * @param mode tokenizer mode
      */
-    public MarkupBoundaryFilter(final TokenStream input, final String paraElements,
-        final String sectionElements)
+    public MarkupBoundaryFilter(final TokenStream input, final MarkupMode mode)
+    {
+        this(input, mode, SENTENCE_ELEMENTS, PARA_ELEMENTS, EXCLUDED_ELEMENTS);
+    }
+
+    /**
+     * Creates a filter with explicit comma-separated element policies.
+     * The sentence element configuration should match the tokenizer's block list.
+     * @param input upstream stream
+     * @param mode tokenizer mode
+     * @param sentenceElements elements that delimit linguistic sequences
+     * @param paraElements elements that may own significant prose
+     * @param excludedElements elements that suppress prose membership
+     */
+    public MarkupBoundaryFilter(final TokenStream input, final MarkupMode mode,
+        final String sentenceElements, final String paraElements, final String excludedElements)
     {
         super(Objects.requireNonNull(input, "input"));
-        paraOnClose = compileTagSet(paraElements);
-        sectionOnClose = compileTagSet(sectionElements);
+        this.mode = Objects.requireNonNull(mode, "mode");
+        this.sentenceElements = MarkupTokenizer.compileBlockTags(sentenceElements);
+        this.paraElements = MarkupTokenizer.compileBlockTags(paraElements);
+        this.excludedElements = MarkupTokenizer.compileBlockTags(excludedElements);
     }
 
     /**
-     * Compiles pipe-separated tag names into a case-insensitive local-name set.
-     * Namespace prefixes and surrounding whitespace are ignored.
-     * @param names pipe-separated names, or null for an empty set
-     * @return configured tag local names
-     */
-    public static CharArraySet compileTagSet(final String names)
-    {
-        final CharArraySet set = new CharArraySet(16, true);
-        if (names == null) return set;
-        int i = 0;
-        final int n = names.length();
-        while (i < n) {
-            while (i < n) {
-                final char c = names.charAt(i);
-                if (c == '|' || isSpace(c)) { i++; continue; }
-                break;
-            }
-            if (i >= n) break;
-            final int start = i;
-            while (i < n && names.charAt(i) != '|') i++;
-            int end = i;
-            while (end > start && isSpace(names.charAt(end - 1))) end--;
-            if (end > start) {
-                final int p = names.lastIndexOf(':', end - 1);
-                final int ls = (p >= start) ? p + 1 : start;
-                if (end > ls) set.add(names.substring(ls, end));
-            }
-        }
-        return set;
-    }
-
-    /**
-     * Finishes the stream, exposing any trailing boundary.
-     * @throws IOException if the upstream stream cannot finish
-     */
-    @Override
-    public void end() throws IOException
-    {
-        super.end();
-        boundaryAtt.setBoundary(boundaryStrength);
-        clearPending();
-    }
-
-    /**
-     * Emits the next visible or synthetic punctuation token. Boundaries are
-     * accumulated until the next non-punctuation token, without lookahead.
+     * Emits the next token, or a sentence delimiter derived from a block tag.
      * @return true if a token is available
-     * @throws IOException if reading the upstream stream fails
+     * @throws IOException if the input cannot advance
      */
     @Override
     public boolean incrementToken() throws IOException
     {
-        if (!readMarkupToken()) return false;
-        final Upos pos = get(posAtt.getPos());
-        if (isPunctuation(pos)) {
-            boundaryStrength = Math.max(boundaryStrength, strength(pos));
-            boundaryAtt.setBoundary(BoundaryAttribute.NONE);
-        }
-        else {
-            boundaryAtt.setBoundary(boundaryStrength);
-            boundaryStrength = BoundaryAttribute.NONE;
-        }
-        return true;
-    }
-
-    /**
-     * Resets all buffered tokens and boundary state for stream reuse.
-     * @throws IOException if resetting the upstream stream fails
-     */
-    @Override
-    public void reset() throws IOException
-    {
-        super.reset();
-        clearPending();
-        boundaryAtt.setBoundary(BoundaryAttribute.NONE);
-    }
-
-    /** Clears markup buffering and the pending boundary. */
-    private void clearPending()
-    {
-        pendingBoundaryPos = 0;
-        pendingBoundaryState = null;
-        deferredVisibleToken = null;
-        exhausted = false;
-        boundaryStrength = BoundaryAttribute.NONE;
-    }
-
-    /**
-     * Returns the boundary POS associated with the current closing XML tag.
-     * Section takes precedence when both mappings match.
-     * @return boundary POS ordinal, or zero for no boundary
-     */
-    private int closeTagBoundaryPos()
-    {
-        final char[] buf = termAtt.buffer();
-        final int len = termAtt.length();
-        if (len < 3 || buf[0] != '<' || buf[1] != '/') return 0;
-        final long span = readLocalTagNameSpan(buf, len, 2);
-        final int start = (int) (span >>> 32);
-        final int end = (int) span;
-        if (end <= start) return 0;
-        final int nameLen = end - start;
-        if (sectionOnClose.contains(buf, start, nameLen)) return PUNCTsection.ordinal();
-        if (paraOnClose.contains(buf, start, nameLen)) return PUNCTpara.ordinal();
-        return 0;
-    }
-
-    /** Emits a coalesced closing-tag boundary using its captured source state. */
-    private void emitPendingBoundary()
-    {
-        restoreState(pendingBoundaryState);
-        pendingBoundaryState = null;
-        posAtt.setPos(pendingBoundaryPos);
-        termAtt.setEmpty().append(pendingBoundaryPos == PUNCTsection.ordinal()
-            ? SECTION_MARK : PARA_MARK);
-        pendingBoundaryPos = 0;
-    }
-
-    /**
-     * Tests the UPOS punctuation family, including structural refinements.
-     * @param pos upstream grammatical annotation
-     * @return true for punctuation
-     */
-    private static boolean isPunctuation(final Upos pos)
-    {
-        return pos != null && pos.base() == PUNCT;
-    }
-
-    /**
-     * Tests XML whitespace.
-     * @param c character to inspect
-     * @return true for whitespace recognized in tag names
-     */
-    private static boolean isSpace(final char c)
-    {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f';
-    }
-
-    /**
-     * Finds the local-name span of an XML tag.
-     * @param tag tag buffer
-     * @param n tag length
-     * @param from index after the opening delimiter
-     * @return packed start and exclusive end offsets, or zero on failure
-     */
-    private static long readLocalTagNameSpan(final char[] tag, final int n, final int from)
-    {
-        int i = from;
-        while (i < n && isSpace(tag[i])) i++;
-        if (i >= n) return 0L;
-        final int nameStart = i;
-        while (i < n) {
-            final char ch = tag[i];
-            if (ch == '>' || ch == '/' || isSpace(ch)) break;
-            i++;
-        }
-        final int nameEnd = i;
-        if (nameEnd <= nameStart) return 0L;
-        int localStart = nameStart;
-        for (int k = nameStart; k < nameEnd; k++) {
-            if (tag[k] == ':') localStart = k + 1;
-        }
-        return ((long) localStart << 32) | (nameEnd & 0xFFFFFFFFL);
-    }
-
-    /**
-     * Reads one token using the existing markup removal and closing-tag
-     * coalescence policy, independently of punctuation-run annotation.
-     * @return true if a visible or synthetic token is available
-     * @throws IOException if the upstream stream cannot advance
-     */
-    private boolean readMarkupToken() throws IOException
-    {
-        if (deferredVisibleToken != null) {
-            restoreState(deferredVisibleToken);
-            deferredVisibleToken = null;
-            return true;
-        }
-        while (!exhausted) {
-            if (!input.incrementToken()) {
-                exhausted = true;
-                break;
-            }
-            if (posAtt.getPos() != XML.ordinal()) {
-                if (pendingBoundaryPos != 0) {
-                    deferredVisibleToken = captureState();
-                    emitPendingBoundary();
-                }
+        while (input.incrementToken()) {
+            if (posAtt.getPos() == XML.ordinal()) {
+                if (mode != MarkupMode.XML) continue;
+                if (!markupBarrier() || !pendingSentence) continue;
+                pendingSentence = false;
+                termAtt.setEmpty().append(BLOCK_MARK);
+                posAtt.setPos(PUNCTsent.ordinal());
+                elemAtt.setEmpty();
+                elemAtt.setEvent(ElementAttribute.NONE);
+                paraAtt.setPara(currentPara);
                 return true;
             }
-            final int boundaryPos = closeTagBoundaryPos();
-            if (boundaryPos != 0) requestBoundary(boundaryPos);
-        }
-        if (pendingBoundaryPos != 0) {
-            emitPendingBoundary();
+            final Upos pos = Upos.get(posAtt.getPos());
+            if (mode == MarkupMode.TEXT) {
+                if (pos == PUNCTsent && termAtt.length() >= 2 && termAtt.charAt(0) == '↵') {
+                    paraAtt.setPara(currentPara);
+                    currentPara = 0;
+                    pendingSentence = false;
+                    return true;
+                }
+                if (currentPara == 0) currentPara = ++nextPara;
+            }
+            else {
+                final Frame top = stack.peek();
+                final Frame owner = top == null ? null : top.owner;
+                if (owner != lastOwner) {
+                    currentPara = owner == null ? 0 : ++nextPara;
+                    lastOwner = owner;
+                }
+            }
+            paraAtt.setPara(currentPara);
+            if (pos == PUNCTsent) pendingSentence = false;
+            else if (pos != null && pos.base() != PUNCT && termAtt.length() != 0) pendingSentence = true;
             return true;
         }
         return false;
     }
 
     /**
-     * Retains a closing-tag boundary request, preferring section to paragraph.
-     * @param posCode recognized boundary POS ordinal
+     * Clears all structural state for analyzer reuse.
+     * @throws IOException if the input cannot reset
      */
-    private void requestBoundary(final int posCode)
+    @Override
+    public void reset() throws IOException
     {
-        if (pendingBoundaryPos == 0 || (pendingBoundaryPos == PUNCTpara.ordinal()
-            && posCode == PUNCTsection.ordinal())) {
-            pendingBoundaryPos = posCode;
-            pendingBoundaryState = captureState();
-        }
+        super.reset();
+        stack.clear();
+        lastOwner = null;
+        nextPara = currentPara = 0;
+        pendingSentence = false;
+        paraAtt.setPara(0);
     }
 
     /**
-     * Maps existing grammatical punctuation refinements to boundary strength.
-     * @param pos punctuation annotation
-     * @return structural separator strength
+     * Updates XML context using the tokenizer's element event. Closing tags
+     * not present in the retained stream are ignored; a mismatched closing tag
+     * with a matching ancestor closes that ancestor and its open descendants.
+     * @return true when the current tag requests a sentence barrier
      */
-    private static int strength(final Upos pos)
+    private boolean markupBarrier()
     {
-        return switch (pos) {
-            case PUNCTsent -> BoundaryAttribute.SENTENCE;
-            case PUNCTpara -> BoundaryAttribute.PARAGRAPH;
-            case PUNCTsection -> BoundaryAttribute.SECTION;
-            default -> BoundaryAttribute.NONE;
-        };
+        final byte event = elemAtt.getEvent();
+        if (event == ElementAttribute.NONE) {
+            throw new IllegalStateException("XML token without ElementAttribute: " + termAtt);
+        }
+        if (event == ElementAttribute.OTHER) return false;
+        final String name = elemAtt.toString();
+        if (event == ElementAttribute.CLOSE) {
+            Frame match = null;
+            for (Frame frame : stack) {
+                if (frame.name.equals(name)) {
+                    match = frame;
+                    break;
+                }
+            }
+            if (match == null) return false;
+            boolean barrier = false;
+            while (!stack.isEmpty()) {
+                final Frame frame = stack.pop();
+                barrier |= frame.barrier;
+                if (frame == match) break;
+            }
+            return barrier;
+        }
+        final Frame parent = stack.peek();
+        final boolean blockQuote = "quote".equalsIgnoreCase(name)
+            && (parent == null || parent.owner == null);
+        final boolean eligible = paraElements.contains(name) || blockQuote;
+        final boolean barrier = sentenceElements.contains(name) || eligible;
+        if (event == ElementAttribute.OPEN) {
+            stack.push(new Frame(name, parent, excludedElements.contains(name), eligible, barrier));
+        }
+        return barrier;
     }
 }

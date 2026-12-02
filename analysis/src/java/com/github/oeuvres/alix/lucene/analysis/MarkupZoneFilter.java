@@ -4,17 +4,17 @@
  * Copyright 2026 Frédéric Glorieux <frederic.glorieux@fictif.org> & Unige
  * Copyright 2016 Frédéric Glorieux <frederic.glorieux@fictif.org>
  * Copyright 2009 Pierre Dittgen <pierre@dittgen.org>
- *                Frédéric Glorieux <frederic.glorieux@fictif.org>
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
+ * Licensed under the Apache License, Version 2.0.
  */
 package com.github.oeuvres.alix.lucene.analysis;
 
-import static com.github.oeuvres.alix.common.Upos.*;
+import static com.github.oeuvres.alix.common.Upos.XML;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,422 +26,210 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ElementAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 
 /**
- * Streaming zone filter for token streams that contain explicit XML/HTML tag tokens.
- *
- * <h2>Input contract</h2>
- * <ul>
- *   <li>Upstream tokenizer emits XML/HTML tags as tokens (e.g. {@code "<div a='b'>"}, {@code "</p>"}).</li>
- *   <li>Tag tokens are identified by {@link PosAttribute#getPos()} == {@code XML.code}.</li>
- *   <li>Literal tag text (including {@code <} and {@code >}) is carried by {@link CharTermAttribute}.</li>
- * </ul>
- *
- * <h2>What it does</h2>
- * <ul>
- *   <li>Maintains a stack of open elements based on tag tokens.</li>
- *   <li>Maintains an “in-zone” boolean: inside at least one open element whose <b>start tag</b> matched {@code matchExpr}.</li>
- *   <li>Filters tokens according to {@link Mode}:
- *     <ul>
- *       <li>{@link Mode#INCLUDE}: keep tokens only when in-zone</li>
- *       <li>{@link Mode#EXCLUDE}: drop tokens when in-zone</li>
- *     </ul>
- *   </li>
- *   <li>Pop on CLOSE is done <b>after</b> keep/drop decision, so the closing tag of a matched zone is not lost.</li>
- * </ul>
- *
- * <h2>{@code matchExpr} syntax (OR only; spaces allowed)</h2>
- * {@code matchExpr} is a {@code |}-separated list of atoms. Spaces/newlines around {@code |} are allowed.
- * Each atom is either:
- * <ul>
- *   <li>An element name (QName allowed; prefix ignored): {@code teiHeader}, {@code tei:note}</li>
- *   <li>An attribute test with quoted value: {@code @data-tei-type='quote'} or {@code @data-tei-type="quote"}</li>
- *   <li>A boolean attribute presence test: {@code @disabled} (matches if the attribute appears, with or without value)</li>
- * </ul>
- *
- * <p><b>Not supported</b>: XPath, AND, predicates, wildcards.</p>
- *
- * <p><b>Delimiter rule</b>: this implementation splits on {@code |} without quote-awareness.
- * Therefore {@code |} must not appear inside quoted values. (Your RNG can enforce that.)</p>
- *
- * <h2>Tag parsing notes</h2>
- * <ul>
- *   <li>PI/comments/doctype/CDATA-like tokens (prefix {@code <?} or {@code <!}) are tagged as OTHER and ignored for the stack.</li>
- *   <li>Self-closing tags {@code <x/>} are recognized (EMPTY) but do not push/pop (preserves your current behaviour).</li>
- * </ul>
+ * Selects XML zones using the element events supplied by MarkupTokenizer.
+ * Expressions are an OR-list of local element names, attribute presence tests
+ * ({@code @name}), or exact quoted attribute tests ({@code @name='value'}).
+ * Namespace prefixes are ignored, names and values are case-sensitive.
+ * Matching start and end tags are retained in INCLUDE mode and removed in
+ * EXCLUDE mode, together with their contents. Empty elements do not open a
+ * scope. The zone filter never assigns linguistic or paragraph boundaries.
  */
 public final class MarkupZoneFilter extends TokenFilter
 {
+    /** Whether matching zones are retained or removed. */
     public enum Mode { INCLUDE, EXCLUDE }
 
-    // Split atoms on "|" with optional surrounding whitespace (tabs/newlines included by \s)
     private static final Pattern OR_SPLIT = Pattern.compile("\\s*\\|\\s*");
-
-    // @name                 (boolean attribute presence test)
-    // @name = 'value'       (quoted value)
-    // @name = "value"
-    //
-    // KISS constraints:
-    // - no whitespace in attribute name
-    // - value must be quoted (', ")
-    // - empty value allowed: @a='' or @a=""
-    //
-    // Group 1: qname, Group 2: quote, Group 3: value (optional if boolean form)
-    private static final Pattern ATTR_ATOM =
-        Pattern.compile("^@([^\\s=]+)(?:\\s*=\\s*(['\"])(.*?)\\2)?$");
-
-    /** Compiled OR-pattern: element local-names and/or attribute tests. */
-    private static final class CompiledMatch
-    {
-        final char[][] elemNames;    // local-names
-        final AttrTest[] attrTests;  // local-names for attribute names
-
-        CompiledMatch(char[][] elemNames, AttrTest[] attrTests) {
-            this.elemNames = elemNames;
-            this.attrTests = attrTests;
-        }
-
-        static CompiledMatch compile(final String expr) {
-            if (expr == null) throw new NullPointerException("matchExpr is null");
-            final String[] atoms = OR_SPLIT.split(expr.trim(), -1);
-
-            final List<char[]> elems = new ArrayList<>();
-            final List<AttrTest> attrs = new ArrayList<>();
-
-            for (String raw : atoms) {
-                final String s = raw.trim();
-                if (s.isEmpty()) continue;
-
-                if (s.charAt(0) == '@') {
-                    attrs.add(parseAttrAtom(s));
-                }
-                else {
-                    final String ln = localNameOfQName(s);
-                    if (!ln.isEmpty()) elems.add(ln.toCharArray());
-                }
-            }
-
-            if (elems.isEmpty() && attrs.isEmpty()) {
-                throw new IllegalArgumentException("matchExpr has no usable atoms: " + expr);
-            }
-
-            return new CompiledMatch(
-                elems.toArray(new char[0][]),
-                attrs.toArray(new AttrTest[0])
-            );
-        }
-
-        boolean matchesStartTag(char[] tag, int n, int elLocalStart, int elLocalEnd) {
-            // element-name OR attribute-test
-            if (elemNames.length != 0 && matchesAnyElemName(tag, elLocalStart, elLocalEnd, elemNames)) return true;
-            if (attrTests.length != 0 && matchesAnyAttrTest(tag, n, attrTests)) return true;
-            return false;
-        }
-
-        private static boolean matchesAnyElemName(char[] s, int start, int end, char[][] names) {
-            for (char[] needle : names) {
-                if (regionEquals(s, start, end, needle)) return true;
-            }
-            return false;
-        }
-
-        private static AttrTest parseAttrAtom(String atom) {
-            final Matcher m = ATTR_ATOM.matcher(atom);
-            if (!m.matches()) {
-                throw new IllegalArgumentException("Bad attribute atom: " + atom);
-            }
-
-            String qname = localNameOfQName(m.group(1));
-            final String value = m.group(3); // null => boolean presence test
-
-            if (value == null) {
-                return new AttrTest(qname.toCharArray(), null, true);
-            }
-            return new AttrTest(qname.toCharArray(), value.toCharArray(), false);
-        }
-    }
-
-    private static final class AttrTest
-    {
-        final char[] name;          // local-name
-        final char[] value;         // exact (no quotes), null if presenceOnly
-        final boolean presenceOnly; // true for "@attr"
-        AttrTest(char[] name, char[] value, boolean presenceOnly) {
-            this.name = name;
-            this.value = value;
-            this.presenceOnly = presenceOnly;
-        }
-    }
-
+    private static final Pattern ATTR_ATOM = Pattern.compile("^@([^\\s=]+)(?:\\s*=\\s*(['\"])(.*?)\\2)?$");
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final ElementAttribute elemAtt = addAttribute(ElementAttribute.class);
-
     private final Mode mode;
-    private final CompiledMatch match;
-
-    // For each open element: whether that element matched matchExpr.
+    private final char[][] elemNames;
+    private final AttrTest[] attrTests;
     private boolean[] matchStack = new boolean[32];
-    private int depth = 0;
-    private int matchDepth = 0;
+    private int depth;
+    private int matchDepth;
 
-    public MarkupZoneFilter(TokenStream input, String matchExpr, Mode mode) {
+    /** A compiled attribute test; null value denotes a presence test. */
+    private record AttrTest(char[] name, char[] value) {}
+
+    /**
+     * Compiles a zone selection expression.
+     * @param input upstream element-annotated token stream
+     * @param matchExpr pipe-separated local element names and attribute tests
+     * @param mode whether to retain or remove matching zones
+     */
+    public MarkupZoneFilter(final TokenStream input, final String matchExpr, final Mode mode)
+    {
         super(input);
-        if (mode == null) throw new NullPointerException("mode is null");
-        this.mode = mode;
-        this.match = CompiledMatch.compile(matchExpr);
+        this.mode = Objects.requireNonNull(mode, "mode");
+        final List<char[]> names = new ArrayList<>();
+        final List<AttrTest> attrs = new ArrayList<>();
+        for (String raw : OR_SPLIT.split(Objects.requireNonNull(matchExpr, "matchExpr").trim(), -1)) {
+            final String atom = raw.trim();
+            if (atom.isEmpty()) continue;
+            if (atom.charAt(0) == '@') {
+                final Matcher m = ATTR_ATOM.matcher(atom);
+                if (!m.matches()) throw new IllegalArgumentException("Bad attribute atom: " + atom);
+                attrs.add(new AttrTest(localName(m.group(1)).toCharArray(),
+                    m.group(3) == null ? null : m.group(3).toCharArray()));
+            }
+            else {
+                final String name = localName(atom);
+                if (!name.isEmpty()) names.add(name.toCharArray());
+            }
+        }
+        if (names.isEmpty() && attrs.isEmpty()) {
+            throw new IllegalArgumentException("matchExpr has no usable atoms: " + matchExpr);
+        }
+        elemNames = names.toArray(char[][]::new);
+        attrTests = attrs.toArray(AttrTest[]::new);
     }
 
-    @Override
-    public void reset() throws IOException {
-        super.reset();
-        depth = 0;
-        matchDepth = 0;
-    }
-
+    /**
+     * Emits the next token satisfying the zone selection.
+     * @return true if a retained token is available
+     * @throws IOException if reading the upstream stream fails
+     */
     @Override
     public boolean incrementToken() throws IOException
     {
-        while (input.incrementToken())
-        {
-            final boolean isXml = (posAtt.getPos() == XML.ordinal());
-
-            if (isXml) {
-                final char[] buf = termAtt.buffer();
-                final int len = termAtt.length();
-
-                // Set elemAtt and push for OPEN (no pop for CLOSE here).
-                processTag(buf, len);
-
-                final byte ev = elemAtt.getEvent();
-
-                // For CLOSE tags, in-zone must be tested BEFORE pop().
-                final boolean inZone = (matchDepth > 0);
-                final boolean keep = (mode == Mode.INCLUDE) ? inZone : !inZone;
-
-                if (ev == ElementAttribute.CLOSE) {
-                    pop();
-                }
-
-                if (keep) return true;
-                continue;
+        while (input.incrementToken()) {
+            final boolean xml = posAtt.getPos() == XML.ordinal();
+            final byte event = xml ? elemAtt.getEvent() : ElementAttribute.NONE;
+            if (xml && event == ElementAttribute.NONE) {
+                throw new IllegalStateException("XML token without ElementAttribute: " + termAtt);
             }
-
-            // Non-XML token: clear elemAtt to avoid stale values downstream.
-            elemAtt.setEmpty();
-            elemAtt.setEvent(ElementAttribute.NONE);
-
-            final boolean inZone = (matchDepth > 0);
-            final boolean keep = (mode == Mode.INCLUDE) ? inZone : !inZone;
-
+            if (event == ElementAttribute.OPEN) push(matchesStartTag());
+            final boolean keep = mode == Mode.INCLUDE ? matchDepth > 0 : matchDepth == 0;
+            if (event == ElementAttribute.CLOSE) pop();
             if (keep) return true;
         }
         return false;
     }
 
     /**
-     * Parse a tag token, set {@link ElementAttribute}, and update the match stack for OPEN tags.
-     * CLOSE tags do not pop here; pop is performed in {@link #incrementToken()} after keep/drop decision.
+     * Clears the zone stack for analyzer reuse.
+     * @throws IOException if resetting the input fails
      */
-    private void processTag(char[] tag, int n)
+    @Override
+    public void reset() throws IOException
     {
-        elemAtt.setEmpty();
-        elemAtt.setEvent(ElementAttribute.OTHER);
-
-        if (n < 3 || tag[0] != '<') return;
-
-        final char c1 = tag[1];
-        if (c1 == '?' || c1 == '!') return; // PI/comment/doctype/...
-
-        if (c1 == '/') {
-            // End tag: </name>
-            int i = 2;
-            while (i < n && isSpace(tag[i])) i++;
-            final int nameStart = i;
-
-            int localStart = nameStart;
-            while (i < n) {
-                final char ch = tag[i];
-                if (ch == ':') localStart = i + 1;
-                if (isSpace(ch) || ch == '>' || ch == '/') break;
-                i++;
-            }
-            final int nameEnd = i;
-
-            if (nameEnd > localStart) elemAtt.copyBuffer(tag, localStart, nameEnd - localStart);
-            elemAtt.setEvent(ElementAttribute.CLOSE);
-            return;
-        }
-
-        // Start tag: <name ...> or <name .../>
-        int i = 1;
-        while (i < n && isSpace(tag[i])) i++;
-        final int nameStart = i;
-
-        int localStart = nameStart;
-        while (i < n) {
-            final char ch = tag[i];
-            if (ch == ':') localStart = i + 1;
-            if (isSpace(ch) || ch == '>' || ch == '/') break;
-            i++;
-        }
-        final int nameEnd = i;
-
-        if (nameEnd > localStart) elemAtt.copyBuffer(tag, localStart, nameEnd - localStart);
-
-        final boolean selfClosing = isSelfClosing(tag, n);
-        elemAtt.setEvent(selfClosing ? ElementAttribute.EMPTY : ElementAttribute.OPEN);
-
-        final boolean matched = (nameEnd > localStart) && match.matchesStartTag(tag, n, localStart, nameEnd);
-
-        if (!selfClosing) {
-            push(matched);
-        }
-        // selfClosing: no scope (preserve current behaviour).
+        super.reset();
+        depth = matchDepth = 0;
     }
 
-    private void push(boolean matched)
+    /**
+     * Compares a local name or attribute value without allocating a string.
+     * @param source source buffer
+     * @param start inclusive start
+     * @param end exclusive end
+     * @param needle expected characters
+     * @return true for an exact match
+     */
+    private static boolean regionEquals(final char[] source, final int start,
+        final int end, final char[] needle)
     {
-        if (depth == matchStack.length) {
-            final boolean[] ns = new boolean[depth << 1];
-            System.arraycopy(matchStack, 0, ns, 0, depth);
-            matchStack = ns;
-        }
-        matchStack[depth++] = matched;
-        if (matched) matchDepth++;
-    }
-
-    private void pop()
-    {
-        if (depth == 0) return;
-        final boolean matched = matchStack[--depth];
-        if (matched) matchDepth--;
-    }
-
-    private static boolean isSpace(char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-    }
-
-    /** Detect "/>" ignoring whitespace before '>' */
-    private static boolean isSelfClosing(char[] tag, int n)
-    {
-        int i = n - 2; // char before last '>'
-        while (i > 0) {
-            final char ch = tag[i];
-            if (isSpace(ch)) { i--; continue; }
-            return ch == '/';
-        }
-        return false;
-    }
-
-    private static boolean regionEquals(char[] s, int start, int end, char[] needle) {
-        final int len = end - start;
-        if (len != needle.length) return false;
-        for (int i = 0; i < len; i++) {
-            if (s[start + i] != needle[i]) return false;
+        if (end - start != needle.length) return false;
+        for (int i = 0; i < needle.length; i++) {
+            if (source[start + i] != needle[i]) return false;
         }
         return true;
     }
 
     /**
-     * Minimal start-tag attribute scanner.
-     *
-     * <p>Matches rules of the form:</p>
-     * <ul>
-     *   <li>@attr        : presence test (matches boolean attributes and valued attributes)</li>
-     *   <li>@attr='v'    : exact value match (quotes not included)</li>
-     * </ul>
-     *
-     * <p>Accepts in the tag:</p>
-     * <ul>
-     *   <li>{@code attr} (boolean attribute)</li>
-     *   <li>{@code attr="v"} / {@code attr='v'}</li>
-     *   <li>{@code attr=v} (tolerated; useful for sloppy HTML)</li>
-     * </ul>
+     * Returns the local name of a qualified name.
+     * @param name qualified name
+     * @return name without its namespace prefix
      */
-    private static boolean matchesAnyAttrTest(char[] tag, int n, AttrTest[] tests)
+    private static String localName(final String name)
     {
-        int i = 1; // after '<'
+        return name.substring(name.lastIndexOf(':') + 1);
+    }
 
-        // skip element qname
-        while (i < n) {
-            final char ch = tag[i];
-            if (isSpace(ch) || ch == '>' || ch == '/') break;
-            i++;
+    /**
+     * Tests XML whitespace.
+     * @param c source character
+     * @return true for an XML whitespace character
+     */
+    private static boolean isSpace(final char c)
+    {
+        return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+    }
+
+    /**
+     * Matches the start tag using its existing local-name annotation, then
+     * scans raw attributes only when attribute rules are configured.
+     * @return true when any configured atom matches
+     */
+    private boolean matchesStartTag()
+    {
+        for (char[] name : elemNames) {
+            if (regionEquals(elemAtt.buffer(), 0, elemAtt.length(), name)) return true;
         }
-
-        while (i < n)
-        {
+        if (attrTests.length == 0) return false;
+        final char[] tag = termAtt.buffer();
+        final int n = termAtt.length();
+        int i = 1;
+        // Skip the qualified element name to locate the first attribute.
+        while (i < n && isSpace(tag[i])) i++;
+        while (i < n && !isSpace(tag[i]) && tag[i] != '>' && tag[i] != '/') i++;
+        while (i < n) {
             while (i < n && isSpace(tag[i])) i++;
-            if (i >= n) break;
-
-            char ch = tag[i];
-            if (ch == '>' || ch == '/') break;
-
-            // attr qname [nameStart,nameEnd), plus localStart within it
-            // final int nameStart = i;
+            if (i >= n || tag[i] == '>' || tag[i] == '/') break;
             int localStart = i;
-
             while (i < n) {
-                ch = tag[i];
-                if (ch == ':') localStart = i + 1;
-                if (isSpace(ch) || ch == '=' || ch == '>' || ch == '/') break;
+                final char c = tag[i];
+                if (c == ':') localStart = i + 1;
+                if (isSpace(c) || c == '=' || c == '>' || c == '/') break;
                 i++;
             }
             final int nameEnd = i;
-
-            if (nameEnd <= localStart) {
-                // malformed, skip one char to avoid infinite loop
-                i++;
-                continue;
-            }
-
+            if (nameEnd <= localStart) { i++; continue; }
             while (i < n && isSpace(tag[i])) i++;
-
             boolean hasValue = false;
             int vStart = 0, vEnd = 0;
-
             if (i < n && tag[i] == '=') {
                 hasValue = true;
-                i++; // '='
+                i++;
                 while (i < n && isSpace(tag[i])) i++;
                 if (i >= n) break;
-
                 final char q = tag[i];
                 if (q == '"' || q == '\'') {
-                    i++;
-                    vStart = i;
+                    vStart = ++i;
                     while (i < n && tag[i] != q) i++;
                     vEnd = i;
-                    if (i < n) i++; // consume closing quote
+                    if (i < n) i++;
                 }
                 else {
                     vStart = i;
-                    while (i < n) {
-                        ch = tag[i];
-                        if (isSpace(ch) || ch == '>' || ch == '/') break;
-                        i++;
-                    }
+                    while (i < n && !isSpace(tag[i]) && tag[i] != '>' && tag[i] != '/') i++;
                     vEnd = i;
                 }
             }
-            // else: boolean attribute (presence only)
-
-            // Compare against rules (few rules => linear scan is fine)
-            for (AttrTest t : tests) {
-                if (!regionEquals(tag, localStart, nameEnd, t.name)) continue;
-
-                if (t.presenceOnly) return true;
-                if (hasValue && regionEquals(tag, vStart, vEnd, t.value)) return true;
+            for (AttrTest test : attrTests) {
+                if (!regionEquals(tag, localStart, nameEnd, test.name())) continue;
+                if (test.value() == null || (hasValue && regionEquals(tag, vStart, vEnd, test.value()))) return true;
             }
-
-            // continue scanning
         }
-
         return false;
     }
 
-    private static String localNameOfQName(String qname)
+    /** Removes the most recently opened element from the selection stack. */
+    private void pop()
     {
-        final int p = qname.lastIndexOf(':');
-        return (p >= 0) ? qname.substring(p + 1) : qname;
+        if (depth != 0 && matchStack[--depth]) matchDepth--;
+    }
+
+    /**
+     * Records a newly opened element.
+     * @param matched whether its start tag matched a selection rule
+     */
+    private void push(final boolean matched)
+    {
+        if (depth == matchStack.length) matchStack = Arrays.copyOf(matchStack, depth * 2);
+        matchStack[depth++] = matched;
+        if (matched) matchDepth++;
     }
 }

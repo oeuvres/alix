@@ -1,4 +1,4 @@
-package com.github.oeuvres.alix.lucene.analysis;
+package com.github.oeuvres.alix.lucene.analysis.fr;
 
 import java.io.IOException;
 
@@ -12,6 +12,7 @@ import org.apache.lucene.analysis.tokenattributes.PositionLengthAttribute;
 import org.apache.lucene.util.AttributeSource;
 
 import com.github.oeuvres.alix.common.Upos;
+import com.github.oeuvres.alix.lucene.analysis.TokenStateQueue;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
@@ -35,7 +36,7 @@ import com.github.oeuvres.alix.util.Char;
  * Protected variables carry SYMmath and KeywordAttribute. The clitic splitter must respect the keyword
  * flag and must not propagate a preceding boundary to split-off tokens.</p>
  */
-public final class MathVariableFilter extends TokenFilter
+public final class FrenchMathVariableFilter extends TokenFilter
 {
     /** Maximum number of plain letters in one indexed group. */
     private static final int MAX_GROUP = 3;
@@ -80,7 +81,7 @@ public final class MathVariableFilter extends TokenFilter
      * indexed variables. Commas may coordinate capital-letter variables.
      * @param input upstream token stream
      */
-    public MathVariableFilter(final TokenStream input)
+    public FrenchMathVariableFilter(final TokenStream input)
     {
         this(input, CharArraySet.EMPTY_SET, CharArraySet.EMPTY_SET, CharArraySet.EMPTY_SET);
     }
@@ -92,7 +93,7 @@ public final class MathVariableFilter extends TokenFilter
      * @param bridges words permitted once between a cue and a label, such as entre
      * @param conjunctions words coordinating variables, such as et or ou
      */
-    public MathVariableFilter(final TokenStream input, final CharArraySet cues,
+    public FrenchMathVariableFilter(final TokenStream input, final CharArraySet cues,
         final CharArraySet bridges, final CharArraySet conjunctions)
     {
         this(input, cues, bridges, conjunctions, CharArraySet.EMPTY_SET, CharArraySet.EMPTY_SET);
@@ -107,7 +108,7 @@ public final class MathVariableFilter extends TokenFilter
      * @param geometryCues nouns introducing geometrical labels
      * @param protectedLabels known uppercase words and acronyms, matched exactly
      */
-    public MathVariableFilter(final TokenStream input, final CharArraySet cues,
+    public FrenchMathVariableFilter(final TokenStream input, final CharArraySet cues,
         final CharArraySet bridges, final CharArraySet conjunctions,
         final CharArraySet geometryCues, final CharArraySet protectedLabels)
     {

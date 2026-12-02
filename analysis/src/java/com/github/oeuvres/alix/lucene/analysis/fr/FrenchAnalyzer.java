@@ -50,7 +50,6 @@ import org.apache.lucene.analysis.Tokenizer;
 import com.github.oeuvres.alix.lucene.analysis.CleanupFilter;
 import com.github.oeuvres.alix.lucene.analysis.LemmaFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupBoundaryFilter;
-import com.github.oeuvres.alix.lucene.analysis.MathVariableFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupZoneFilter;
 import com.github.oeuvres.alix.lucene.analysis.MweFilter;
 import com.github.oeuvres.alix.lucene.analysis.NumberFilter;
@@ -400,7 +399,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     private TokenStream canonicChain(TokenStream stream)
     {
         stream = new MarkupBoundaryFilter(stream);
-        stream = new MathVariableFilter(stream,
+        stream = new FrenchMathVariableFilter(stream,
             new CharArraySet(List.of("variable", "variables", "classe", "classes",
                 "ensemble", "ensembles", "relation", "relations"), true),
             new CharArraySet(List.of("entre", "de"), true),
