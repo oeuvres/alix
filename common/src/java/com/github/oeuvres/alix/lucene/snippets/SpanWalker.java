@@ -37,7 +37,8 @@ import com.github.oeuvres.alix.lucene.util.BitsCollectorManager;
  * pass over the filter's matching documents up front, paid once per walker. Filtering at the call
  * site is then a single bit test per visited document, which is the relevant cost on
  * {@link #visit(int)} for hit-list pages. For exhaustive walks the cost is amortized across every
- * accepted document.</p>
+ * accepted document. A caller that already materialized the same filter may supply
+ * its bit set to avoid a second collection.</p>
  *
  * <p>The visit cache stores one forward-only cursor per leaf. When the next visited document in a
  * leaf is greater than the last visited document in that leaf, the existing cursor advances.
@@ -142,6 +143,30 @@ public final class SpanWalker
             final DocSnippets snippets,
             final Query filterQuery) throws IOException
     {
+        this(searcher, spanQuery, snippets, filterQuery, null);
+    }
+
+    /**
+     * Creates a walker, optionally reusing a materialized filter.
+     *
+     * @param searcher index searcher
+     * @param spanQuery span query to enumerate
+     * @param snippets reusable per-document snippet collector
+     * @param filterQuery optional filter query, retained for {@link #hits()}
+     * @param acceptedDocs optional read-only bit set of exactly the filter matches
+     *        from the same reader; {@code null} materializes the filter normally
+     * @throws IOException if query rewrite, weight creation, or collection fails
+     * @throws IllegalArgumentException if a supplied bit set has no query, has
+     *         the wrong length, or the rewritten span query is not a span query
+     * @throws NullPointerException if a required argument is null
+     */
+    public SpanWalker(
+            final IndexSearcher searcher,
+            final SpanQuery spanQuery,
+            final DocSnippets snippets,
+            final Query filterQuery,
+            final FixedBitSet acceptedDocs) throws IOException
+    {
         this.searcher = Objects.requireNonNull(searcher, "searcher");
         Objects.requireNonNull(spanQuery, "spanQuery");
         this.snippets = Objects.requireNonNull(snippets, "snippets");
@@ -160,13 +185,17 @@ public final class SpanWalker
         this.spanQuery = (SpanQuery) rewrittenSpan;
         this.spanWeight = this.spanQuery.createWeight(searcher, ScoreMode.COMPLETE_NO_SCORES, 1f);
 
+        if (acceptedDocs != null && (filterQuery == null || acceptedDocs.length() != maxDoc)) {
+            throw new IllegalArgumentException("acceptedDocs must match the filter and reader");
+        }
         if (filterQuery == null) {
             this.filterQuery = null;
             this.acceptedDocs = null;
         }
         else {
             this.filterQuery = searcher.rewrite(filterQuery);
-            this.acceptedDocs = searcher.search(this.filterQuery, new BitsCollectorManager(searcher));
+            this.acceptedDocs = acceptedDocs != null ? acceptedDocs
+                : searcher.search(this.filterQuery, new BitsCollectorManager(searcher));
         }
     }
 

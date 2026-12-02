@@ -691,6 +691,7 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
      * <p>
      * This method prepares a local population but does not produce a ranking.
      * Call {@link #rank(KeynessScorer, int)} or another ranking method afterwards.
+     * Sparse subsets use postings skipping; dense subsets retain scalar iteration.
      * </p>
      *
      * @param reader reader snapshot matching this instance
@@ -710,6 +711,9 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
 
         final Terms terms = requireTerms(r);
         useLocal();
+        final int selected = bits.cardinality();
+        if (selected == 0) return this;
+        final boolean sparse = selected <= r.maxDoc() / 2;
 
         final TermsEnum tenum = terms.iterator();
         PostingsEnum postings = null;
@@ -719,8 +723,17 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
         while (tenum.next() != null) {
             postings = tenum.postings(postings, PostingsEnum.FREQS);
 
-            for (int docId = postings.nextDoc(); docId != DocIdSetIterator.NO_MORE_DOCS; docId = postings.nextDoc()) {
+            int docId = postings.nextDoc();
+            while (docId != DocIdSetIterator.NO_MORE_DOCS) {
                 if (!bits.get(docId)) {
+                    if (sparse) {
+                        final int accepted = bits.nextSetBit(docId);
+                        if (accepted == DocIdSetIterator.NO_MORE_DOCS || accepted >= r.maxDoc()) break;
+                        docId = postings.advance(accepted);
+                    }
+                    else {
+                        docId = postings.nextDoc();
+                    }
                     continue;
                 }
                 final int freq = postings.freq();
@@ -728,13 +741,14 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
                 termDocs[termId]++;
                 termContexts[termId]++;
                 tokenCount += freq;
+                docId = postings.nextDoc();
             }
 
             termId++;
         }
 
         tokens = tokenCount;
-        this.docs = bits.cardinality();
+        this.docs = selected;
         this.contexts = this.docs;
         return this;
     }

@@ -114,8 +114,9 @@ public final class OpTerms extends Op
 
         final Query filterQuery = filterQuery(index, pars, meta);
         TopTerms corpus = null;
+        FixedBitSet corpusDocs = null;
         if (filterQuery != null) {
-            final FixedBitSet corpusDocs = index.searcher().search(
+            corpusDocs = index.searcher().search(
                 filterQuery,
                 new BitsCollectorManager(index.searcher())
             );
@@ -136,7 +137,7 @@ public final class OpTerms extends Op
         final FocusPivots result = new FocusPivots(rewritten, contentFluc.termStats(),
             contentLexicon, contentFluc.termRail(), corpus, left, right, labels, focusIds);
         final SpanWalker walker = new SpanWalker(index.searcher(), rewritten,
-            new DocSnippets(DocSnippets.Usage.POSITIONS, slop), filterQuery);
+            new DocSnippets(DocSnippets.Usage.POSITIONS, slop), filterQuery, corpusDocs);
         walker.walk(result);
         final boolean common = labels.size() >= 2 && "common".equals(pars.getString("focusrank", "common"));
         result.complete(scorer, terms, incIds, excIds, common, tflags);
@@ -238,31 +239,39 @@ public final class OpTerms extends Op
         // no coocs, doc filter query, contrastive terms from a part
         else if (spanQuery == null) {
             final KeynessScorer scorer = tsort(pars);
-            // partition query on dates
-            Query yearQuery = yearQuery(index, pars);
-            // TODO tags
-            Query typeQuery = typeQuery(index, pars);
-            FixedBitSet bits = null;
-            if (typeQuery != null) {
-                bits = index.searcher().search(typeQuery, new BitsCollectorManager(index.searcher()));
+            final FlucNum fyears = index.flucNum(pars.getString(FYEAR, index.year()));
+            final int[] bounds = yearBounds(fyears, pars);
+            if (bounds != null && bounds[0] <= bounds[1]) {
+                // Compare periods within the same non-chronological metadata selection.
+                final Query metadataQuery = filterQuery(index, pars, meta, false);
+                final FixedBitSet bits = metadataQuery == null ? null
+                    : index.searcher().search(metadataQuery, new BitsCollectorManager(index.searcher()));
+                final int[] docTokens = contentFluc.termStats().docTokens();
+                boolean focus = false;
+                boolean rest = false;
+                for (int docId = 0; docId < docTokens.length; docId++) {
+                    if (docTokens[docId] <= 0 || (bits != null && !bits.get(docId))
+                            || !fyears.hasValue(docId)) continue;
+                    final int year = fyears.docValue(docId);
+                    if (year >= bounds[0] && year <= bounds[1]) focus = true;
+                    else rest = true;
+                    if (focus && rest) break;
+                }
+                // A chronological contrast requires text in both populations.
+                if (focus && rest) {
+                    final Partition partition = Partition.build(fyears, contentFluc,
+                        bounds[0], bounds[1], bits);
+                    return new PartitionScorer(partition, new PartScorer.LogLikelihoodTail())
+                        .score(index.reader(), topTerms, terms);
+                }
             }
-            
-            if (yearQuery != null) {
-                FlucNum fyears = index.flucNum(YEAR);
-                final int start = pars.getInt(START, (int)fyears.min());
-                int end = pars.getInt(END, (int)fyears.max());
-                
-                // TODO filter by tags
-                final Partition partition = Partition.build(fyears, contentFluc, start, end, bits);
-                
-                final PartScorer partScorer = new PartScorer.LogLikelihoodTail();
-                return new PartitionScorer(partition, partScorer)
-                    .score(index.reader(), topTerms, terms);
-            }
-            
-            // focus % all rest
-            final FixedBitSet focusDocs = index.searcher().search(filterQuery, new BitsCollectorManager(index.searcher()));
-            return topTerms.select(index.reader(), focusDocs).rank(scorer, terms, tflags);
+
+            // Empty selections and selections without a comparison period use ordinary ranking.
+            final FixedBitSet focusDocs = index.searcher().search(filterQuery,
+                new BitsCollectorManager(index.searcher()));
+            topTerms.select(index.reader(), focusDocs);
+            if (topTerms.tokens() == 0L) return topTerms.rank(terms, tflags);
+            return topTerms.rank(scorer, terms, tflags);
         }
         else {
             final KeynessScorer scorer = tsort(pars);
@@ -273,8 +282,9 @@ public final class OpTerms extends Op
             // A filtered co-occurrence focus must be scored against the same
             // filtered corpus. Null means the immutable whole field.
             TopTerms corpus = null;
+            FixedBitSet corpusDocs = null;
             if (filterQuery != null) {
-                final FixedBitSet corpusDocs = index.searcher().search(
+                corpusDocs = index.searcher().search(
                     filterQuery,
                     new BitsCollectorManager(index.searcher())
                 );
@@ -289,7 +299,8 @@ public final class OpTerms extends Op
                 index.searcher(),
                 spanQuery,
                 new DocSnippets(DocSnippets.Usage.POSITIONS, slop),
-                filterQuery
+                filterQuery,
+                corpusDocs
             );
             
             final TopTerms.Population population = topTerms.beginPopulation();

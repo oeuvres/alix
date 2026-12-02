@@ -156,7 +156,8 @@ public class OpResults extends Op {
             index.searcher(),
             spanQuery,
             snippets,
-            filterQuery
+            filterQuery,
+            bits
         );
         int nextDoc = 0;
 
@@ -183,7 +184,8 @@ public class OpResults extends Op {
                 index.searcher(),
                 spanQuery,
                 posSnips,
-                filterQuery
+                filterQuery,
+                bits
             );
 
             final TopSnippetCollector topSnips = new TopSnippetCollector(

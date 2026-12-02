@@ -123,6 +123,19 @@ public class BitsCollectorManager implements CollectorManager<BitsCollectorManag
             hits++;
         }
 
+        /**
+         * Collects a contiguous range of matching leaf document IDs.
+         *
+         * @param min first leaf document ID, inclusive
+         * @param max last leaf document ID, exclusive
+         */
+        @Override
+        public void collectRange(final int min, final int max)
+        {
+            bits.set(docBase + min, docBase + max);
+            hits += max - min;
+        }
+
         @Override
         public ScoreMode scoreMode()
         {
