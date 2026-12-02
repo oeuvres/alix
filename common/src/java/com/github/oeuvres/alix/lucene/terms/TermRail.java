@@ -39,16 +39,17 @@ import com.github.oeuvres.alix.util.Report;
  * <ul>
  * <li><b>{@code <field>.rail.dat}</b> — flat {@code int[]} of term ids, concatenated document by
  * document; may exceed 2&nbsp;GB.</li>
- * <li><b>{@code <field>.rail.off}</b> — {@code long[maxDoc + 1]} of <em>byte</em> offsets into the
- * data file; {@code off[d]} is the byte position where the rail of document {@code d} starts.</li>
+ * <li><b>{@code <field>.rail.idx}</b> — {@code long[maxDoc + 1]} of <em>byte</em> offsets into the
+ * data file; {@code idx[d]} is the byte position where the rail of document {@code d} starts.
+ * The index does not contain source character offsets.</li>
  * </ul>
  * <p>
  * For document {@code d}, the slice is:
  * </p>
  *
  * <pre>{@code
- * long base = off[d];
- * int len = (int) ((off[d + 1] - off[d]) / Integer.BYTES);
+ * long base = idx[d];
+ * int len = (int) ((idx[d + 1] - idx[d]) / Integer.BYTES);
  * int termId = dat.get(JAVA_INT, base + p * 4L);
  * }</pre>
  *
@@ -97,7 +98,7 @@ public final class TermRail implements Closeable
     private final MemorySegment dat;
     private final int docCount;
     private final String field;
-    private final MemorySegment off;
+    private final MemorySegment idx;
     private final Path sideDir;
     private final long totalPositions;
 
@@ -110,7 +111,7 @@ public final class TermRail implements Closeable
      * @param totalPositions total number of position slots across all documents
      * @param arena shared arena owning both mappings
      * @param dat mapped {@code <field>.rail.dat} segment
-     * @param off mapped {@code <field>.rail.off} segment
+     * @param idx mapped {@code <field>.rail.idx} segment
      */
     private TermRail(
         final Path sideDir,
@@ -119,7 +120,7 @@ public final class TermRail implements Closeable
         final long totalPositions,
         final Arena arena,
         final MemorySegment dat,
-        final MemorySegment off
+        final MemorySegment idx
     ) {
         this.sideDir = sideDir;
         this.field = field;
@@ -127,13 +128,13 @@ public final class TermRail implements Closeable
         this.totalPositions = totalPositions;
         this.arena = arena;
         this.dat = dat;
-        this.off = off;
+        this.idx = idx;
     }
 
     /**
      * Builds the term-id rail for the given field and writes it to disk.
      * <p>
-     * Produces {@code <field>.rail.dat} and {@code <field>.rail.off} under {@code sideDir}, written to
+     * Produces {@code <field>.rail.dat} and {@code <field>.rail.idx} under {@code sideDir}, written to
      * temporary paths first and renamed atomically on success. On failure all temporary and final files
      * are deleted.
      * </p>
@@ -171,10 +172,10 @@ public final class TermRail implements Closeable
             throw new IllegalArgumentException("field \"" + field + "\" has no term vectors");
         }
 
-        final Path offFinal = offPath(sideDir, field);
-        IOUtil.ensureAbsent(offFinal);
-        final Path offTmp = IOUtil.tmpPath(offFinal);
-        IOUtil.deleteIfExists(offTmp);
+        final Path idxFinal = idxPath(sideDir, field);
+        IOUtil.ensureAbsent(idxFinal);
+        final Path idxTmp = IOUtil.tmpPath(idxFinal);
+        IOUtil.deleteIfExists(idxTmp);
 
         final int maxDoc = reader.maxDoc();
         final BitSet liveDocs = TermStats.liveDocs(reader);
@@ -194,7 +195,7 @@ public final class TermRail implements Closeable
         }
         offsets[maxDoc] = totalBytes;
 
-        try (NumWriter offsetsWriter = NumWriter.open(offTmp, (long) offsets.length * Long.BYTES)) {
+        try (NumWriter offsetsWriter = NumWriter.open(idxTmp, (long) offsets.length * Long.BYTES)) {
             offsetsWriter.put(0L, offsets, 0, offsets.length);
         }
 
@@ -250,12 +251,12 @@ public final class TermRail implements Closeable
 
         try {
             IOUtil.moveTemp(datTmp, datFinal);
-            IOUtil.moveTemp(offTmp, offFinal);
+            IOUtil.moveTemp(idxTmp, idxFinal);
         } catch (IOException | RuntimeException e) {
             IOUtil.deleteIfExists(datTmp);
-            IOUtil.deleteIfExists(offTmp);
+            IOUtil.deleteIfExists(idxTmp);
             IOUtil.deleteIfExists(datFinal);
-            IOUtil.deleteIfExists(offFinal);
+            IOUtil.deleteIfExists(idxFinal);
             throw e;
         }
     }
@@ -346,7 +347,7 @@ public final class TermRail implements Closeable
     ) {
         Objects.requireNonNull(sideDir, "sideDir");
         Objects.requireNonNull(field, "field");
-        return Files.isRegularFile(datPath(sideDir, field)) && Files.isRegularFile(offPath(sideDir, field));
+        return Files.isRegularFile(datPath(sideDir, field)) && Files.isRegularFile(idxPath(sideDir, field));
     }
 
     /**
@@ -369,10 +370,10 @@ public final class TermRail implements Closeable
      * </p>
      * <ul>
      * <li>both files exist as regular files</li>
-     * <li>{@code off} file size is a multiple of 8 and contains at least two entries</li>
+     * <li>{@code idx} file size is a multiple of 8 and contains at least two entries</li>
      * <li>{@code dat} file size is a multiple of 4</li>
-     * <li>{@code off[0] == 0}</li>
-     * <li>{@code off[last] == dat byte size}</li>
+     * <li>{@code idx[0] == 0}</li>
+     * <li>{@code idx[last] == dat byte size}</li>
      * <li>offsets are monotonically non-decreasing, sampled for very large corpora</li>
      * </ul>
      *
@@ -390,18 +391,18 @@ public final class TermRail implements Closeable
         Objects.requireNonNull(field, "field");
 
         final Path datPath = datPath(sideDir, field);
-        final Path offPath = offPath(sideDir, field);
+        final Path idxPath = idxPath(sideDir, field);
         IOUtil.ensureRegularFile(datPath);
-        IOUtil.ensureRegularFile(offPath);
+        IOUtil.ensureRegularFile(idxPath);
 
-        final long offBytes = Files.size(offPath);
-        if ((offBytes & 7L) != 0L) {
-            throw new IOException("off file size not a multiple of 8: " + offPath);
+        final long idxBytes = Files.size(idxPath);
+        if ((idxBytes & 7L) != 0L) {
+            throw new IOException("idx file size not a multiple of 8: " + idxPath);
         }
-        if (offBytes < 2L * Long.BYTES) {
-            throw new IOException("off file too small (need at least 2 entries): " + offPath);
+        if (idxBytes < 2L * Long.BYTES) {
+            throw new IOException("idx file too small (need at least 2 entries): " + idxPath);
         }
-        final long offsetCountLong = offBytes / Long.BYTES;
+        final long offsetCountLong = idxBytes / Long.BYTES;
         if (offsetCountLong > Integer.MAX_VALUE) {
             throw new IOException("too many rail offsets for int doc ids: " + offsetCountLong);
         }
@@ -414,23 +415,23 @@ public final class TermRail implements Closeable
 
         final Arena arena = Arena.ofShared();
         try {
-            final MemorySegment off = IOUtil.mapReadOnly(offPath, arena);
+            final MemorySegment idx = IOUtil.mapReadOnly(idxPath, arena);
             final MemorySegment dat = IOUtil.mapReadOnly(datPath, arena);
 
-            if (offset(off, 0) != 0L) {
-                throw new IOException("off[0] != 0 in " + offPath);
+            if (offset(idx, 0) != 0L) {
+                throw new IOException("idx[0] != 0 in " + idxPath);
             }
-            final long lastOffset = offset(off, offsetCount - 1);
+            final long lastOffset = offset(idx, offsetCount - 1);
             if (lastOffset != datBytes) {
                 throw new IOException(
-                    "off/dat mismatch: last offset=" + lastOffset + ", dat bytes=" + datBytes
+                    "idx/dat mismatch: last offset=" + lastOffset + ", dat bytes=" + datBytes
                         + " in " + datPath);
             }
-            validateMonotonic(off, offsetCount, offPath);
+            validateMonotonic(idx, offsetCount, idxPath);
 
             final int docCount = offsetCount - 1;
             final long totalPositions = datBytes / Integer.BYTES;
-            return new TermRail(sideDir, field, docCount, totalPositions, arena, dat, off);
+            return new TermRail(sideDir, field, docCount, totalPositions, arena, dat, idx);
         }
         catch (IOException | RuntimeException e) {
             arena.close();
@@ -582,43 +583,43 @@ public final class TermRail implements Closeable
     }
 
     /**
-     * Reads one byte offset from this rail's offset segment.
+     * Reads one byte offset from this rail's document-index segment.
      *
-     * @param index offset-table index
+     * @param index document-index entry
      * @return byte offset into the data segment
      */
     private long offset(
         final int index
     ) {
-        return offset(off, index);
+        return offset(idx, index);
     }
 
     /**
-     * Reads one native-endian long value from an offset segment.
+     * Reads one native-endian long value from an document-index segment.
      *
-     * @param off offset segment
+     * @param idx document-index segment
      * @param index long-value index
      * @return stored long value
      */
     private static long offset(
-        final MemorySegment off,
+        final MemorySegment idx,
         final int index
     ) {
-        return off.get(ValueLayout.JAVA_LONG_UNALIGNED, (long) index * Long.BYTES);
+        return idx.get(ValueLayout.JAVA_LONG_UNALIGNED, (long) index * Long.BYTES);
     }
 
     /**
-     * Resolves the path of the offset file for one field.
+     * Resolves the path of the document index file for one field.
      *
      * @param dir side directory
      * @param field indexed field name
-     * @return path of {@code <field>.rail.off} under {@code dir}
+     * @return path of {@code <field>.rail.idx} under {@code dir}
      */
-    private static Path offPath(
+    private static Path idxPath(
         final Path dir,
         final String field
     ) {
-        return dir.resolve(field + ".rail.off");
+        return dir.resolve(field + ".rail.idx");
     }
 
     /**
@@ -628,36 +629,36 @@ public final class TermRail implements Closeable
      * the final entry is checked to keep opening cost bounded.
      * </p>
      *
-     * @param off mapped offset segment
+     * @param idx mapped document-index segment
      * @param offsetCount number of long offsets stored in the segment
-     * @param offPath offset-file path used in error messages
+     * @param idxPath document-index file path used in error messages
      * @throws IOException if a sampled offset decreases
      */
     private static void validateMonotonic(
-        final MemorySegment off,
+        final MemorySegment idx,
         final int offsetCount,
-        final Path offPath
+        final Path idxPath
     ) throws IOException {
         final int stride = offsetCount > 1_048_576 ? 4096 : 1;
         int previousIndex = 0;
-        long previous = offset(off, 0);
+        long previous = offset(idx, 0);
         for (int index = stride; index < offsetCount; index += stride) {
-            final long current = offset(off, index);
+            final long current = offset(idx, index);
             if (current < previous) {
                 throw new IOException(
                     "rail offsets not monotonic between indices " + previousIndex + " and " + index
-                        + ": " + previous + " -> " + current + " in " + offPath);
+                        + ": " + previous + " -> " + current + " in " + idxPath);
             }
             previousIndex = index;
             previous = current;
         }
         final int last = offsetCount - 1;
         if (previousIndex != last) {
-            final long current = offset(off, last);
+            final long current = offset(idx, last);
             if (current < previous) {
                 throw new IOException(
                     "rail offsets not monotonic between indices " + previousIndex + " and " + last
-                        + ": " + previous + " -> " + current + " in " + offPath);
+                        + ": " + previous + " -> " + current + " in " + idxPath);
             }
         }
     }
