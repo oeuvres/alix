@@ -2,7 +2,7 @@ package com.github.oeuvres.alix.ingest;
 
 import org.xml.sax.Attributes;
 import org.xml.sax.SAXException;
-import org.xml.sax.ext.DefaultHandler2;
+import org.xml.sax.helpers.DefaultHandler;
 
 import javax.xml.XMLConstants;
 import java.util.ArrayDeque;
@@ -12,10 +12,11 @@ import java.util.Objects;
 import static com.github.oeuvres.alix.common.Names.*;
 
 /**
- * SAX content handler for the Alix ingestion XML format ({@value #ALIX_NS}).
+ * SAX content handler for the Alix ingestion XML format
+ * ({@value com.github.oeuvres.alix.common.Names#ALIX_NS}).
  *
  * <h2>Expected document grammar</h2>
- * 
+ *
  * <pre>{@code
  * <alix:set>             <!-- optional wrapper, at most one -->
  *   <alix:book xml:id>   <!-- compound document: emitted as BOOK, then chapters -->
@@ -36,14 +37,16 @@ import static com.github.oeuvres.alix.common.Names.*;
  * <li><b>Scalar</b>: {@code <alix:field name="..." type="..." value="v"/>}
  * — value comes from the attribute; inline content is forbidden (whitespace tolerated).</li>
  * <li><b>Derived</b>: {@code <alix:field name="..." type="text" source="srcName"/>}
- * — inherits content from a prior base TEXT field; inline content is forbidden.</li>
+ * — inherits content from a base TEXT field of the same document (any position); inline content is forbidden.</li>
  * <li><b>Content</b>: {@code <alix:field name="..." type="...">mixed content</alix:field>}
- * — non-alix child elements are serialized as escaped XML into the field buffer.</li>
+ * — non-alix child elements are serialized as escaped XML into the field buffer.
+ * CDATA sections are not preserved: their text is escaped like any other text.</li>
  * </ul>
  *
  * <h2>Synthetic fields</h2>
  * The handler injects synthetic {@code CATEGORY} and {@code INT} fields for:
- * {@link com.github.oeuvres.alix.common.Names#ALIX_FILESTEM ALIX_FILENAME} (all documents),
+ * {@link com.github.oeuvres.alix.common.Names#ALIX_FILESTEM ALIX_FILESTEM} (all documents),
+ * {@link com.github.oeuvres.alix.common.Names#ALIX_TYPE ALIX_TYPE} (all documents),
  * {@link com.github.oeuvres.alix.common.Names#ALIX_BOOKID ALIX_BOOKID} (chapters),
  * {@link com.github.oeuvres.alix.common.Names#ALIX_ORD ALIX_ORD} (chapters).
  *
@@ -51,31 +54,28 @@ import static com.github.oeuvres.alix.common.Names.*;
  * Not thread-safe. Intended for single-threaded SAX parsing.
  *
  * @see AlixDocument
- * @see AlixDocument.Consumer
+ * @see AlixDocumentConsumer
  */
-public final class AlixSaxHandler extends DefaultHandler2
+public final class AlixSaxHandler extends DefaultHandler
 {
     /** Cached reference to the standard {@code xml:} namespace URI. */
     private static final String XML_NS = XMLConstants.XML_NS_URI;
-    
+
     /** Accumulator for the current logical document. */
     private final AlixDocument doc;
-    
+
     /** Sink invoked once per completed logical document. */
     private final AlixDocumentConsumer consumer;
-    
+
     /** Filename stem used for synthetic {@link com.github.oeuvres.alix.common.Names#ALIX_FILESTEM} fields. */
     private final String fileStem;
-    
+
     /**
-     * The <br/>
-     * bug, pending start tag text, or null if no tag is waiting to be closed.
+     * True when a start tag has been written without its closing {@code >}, waiting to know
+     * whether it closes as {@code >} (content follows) or as {@code  />} (empty element).
      */
-    private String pendingTag = null;
-    
-    /** To control escaping in CDATA */
-    private boolean inCDATA = false;
-    
+    private boolean pendingTag = false;
+
     /**
      * Structural scopes, pushed/popped as the parser enters/leaves
      * {@code alix:set}, {@code alix:book}, {@code alix:document}, {@code alix:chapter}.
@@ -84,7 +84,7 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         ROOT, SET, BOOK, DOCUMENT, CHAPTER
     }
-    
+
     /**
      * Tracks which kind of logical document is currently being accumulated.
      * {@code NONE} means no document is open.
@@ -93,7 +93,7 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         NONE, BOOK, DOCUMENT, CHAPTER
     }
-    
+
     /**
      * Tracks what kind of {@code <alix:field>} is currently open.
      * <ul>
@@ -107,15 +107,14 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         NONE, SCALAR, CONTENT, DERIVED
     }
-    
+
     private final Deque<Scope> scopes = new ArrayDeque<>();
+    /** Open logical document; {@code BOOK} means the book document is not yet emitted. */
     private OpenDoc openDoc = OpenDoc.NONE;
     private FieldMode fieldMode = FieldMode.NONE;
     /** Name of the currently open field, or {@code null} outside a field. */
     private String fieldName = null;
-    
-    /** True once the book-level document has been emitted (before or at {@code </alix:book>}). */
-    private boolean bookEmitted = false;
+
     /** {@code xml:id} of the current {@code <alix:book>}, or {@code null} outside a book. */
     private String currentBookId;
     /** 1-based ordinal of the current chapter within its book. */
@@ -125,10 +124,10 @@ public final class AlixSaxHandler extends DefaultHandler2
      * Zero means the next non-alix start element is the outermost payload element.
      */
     private int payloadDepth = 0;
-    
+
     /** Reusable buffer for serializing start/end tags into the field content. */
     private final StringBuilder tagBuf = new StringBuilder(256);
-    
+
     /**
      * Creates a handler that accumulates fields into {@code doc} and emits
      * completed documents to {@code consumer}.
@@ -143,117 +142,7 @@ public final class AlixSaxHandler extends DefaultHandler2
         this.consumer = Objects.requireNonNull(consumer, "consumer");
         this.fileStem = (fileStem == null || fileStem.isBlank()) ? "???" : fileStem;
     }
-    
-    /** Resets all handler state for a new SAX parse. */
-    @Override
-    public void startDocument()
-    {
-        scopes.clear();
-        scopes.push(Scope.ROOT);
-        openDoc = OpenDoc.NONE;
-        fieldMode = FieldMode.NONE;
-        fieldName = null;
-        bookEmitted = false;
-        currentBookId = null;
-        chapterOrd = 0;
-        payloadDepth = 0;
-        tagBuf.setLength(0);
-    }
-    
-    /**
-     * Validates that all structural scopes, logical documents, and fields
-     * have been properly closed.
-     *
-     * @throws SAXException if any scope remains open
-     */
-    @Override
-    public void endDocument() throws SAXException
-    {
-        if (fieldMode != FieldMode.NONE) {
-            throw new SAXException("Unclosed " + fieldLabel(fieldName) + " at end of input");
-        }
-        if (openDoc != OpenDoc.NONE) {
-            throw new SAXException("Unclosed logical document at end of input: " + openDoc);
-        }
-        if (scopes.size() != 1 || scopes.peek() != Scope.ROOT) {
-            throw new SAXException("Unclosed XML structure at end of input: " + scopes);
-        }
-    }
-    
-    /**
-     * Dispatches start elements.
-     *
-     * <p>
-     * Non-alix elements inside a {@link FieldMode#CONTENT} field are serialized
-     * as escaped XML markup into the field buffer. Non-alix elements outside a
-     * content field are rejected.
-     * </p>
-     */
-    @Override
-    public void startElement(String uri, String localName, String qName, Attributes atts) throws SAXException
-    {
-        // Inside a content field with nested non-alix markup: serialize as XML.
-        if (fieldMode == FieldMode.CONTENT && payloadDepth > 0) {
-            appendStartTag(nameForTag(qName, localName), atts);
-            payloadDepth++;
-            return;
-        }
-        
-        if (ALIX_NS.equals(uri)) {
-            switch (localName) {
-                case "set" -> startSet();
-                case "book" -> startBook(atts);
-                case "document", "article" -> startArticle(atts, localName);
-                case "chapter" -> startChapter(atts);
-                case "field" -> startField(atts);
-                default -> throw new SAXException("Unsupported alix element: " + nameForTag(qName, localName));
-            }
-            return;
-        }
-        
-        // First non-alix element in a content field: enter payload mode.
-        if (fieldMode == FieldMode.CONTENT) {
-            payloadDepth = 1;
-            appendStartTag(nameForTag(qName, localName), atts);
-            return;
-        }
-        
-        throw new SAXException(
-                "Unexpected non-alix element outside alix:field content: " + nameForTag(qName, localName));
-    }
-    
-    /**
-     * Dispatches end elements.
-     *
-     * <p>
-     * Non-alix end elements inside a content field are serialized as closing tags.
-     * Non-alix end elements at payload depth zero are silently ignored (the matching
-     * start element would already have been rejected if invalid).
-     * </p>
-     */
-    @Override
-    public void endElement(String uri, String localName, String qName) throws SAXException
-    {
-        if (fieldMode == FieldMode.CONTENT && payloadDepth > 0) {
-            appendEndTag(nameForTag(qName, localName));
-            payloadDepth--;
-            return;
-        }
-        
-        if (!ALIX_NS.equals(uri))
-            return;
-        
-        switch (localName) {
-            case "field" -> endField();
-            case "chapter" -> endChapter();
-            case "document", "article" -> endArticle(localName);
-            case "book" -> endBook();
-            case "set" -> endSet();
-            default -> {
-                /* ignore unknown alix end tags (startElement already validated) */ }
-        }
-    }
-    
+
     /**
      * Handles character data.
      *
@@ -280,13 +169,62 @@ public final class AlixSaxHandler extends DefaultHandler2
                                     + " must not have inline content");
                 }
             }
-            case CONTENT -> {
-                if (inCDATA) doc.fieldChars(ch, start, length);
-                else appendEscapedText(ch, start, length);
-            }
+            case CONTENT -> appendEscapedText(ch, start, length);
         }
     }
-    
+
+    /**
+     * Validates that all structural scopes, logical documents, and fields
+     * have been properly closed.
+     *
+     * @throws SAXException if any scope remains open
+     */
+    @Override
+    public void endDocument() throws SAXException
+    {
+        if (fieldMode != FieldMode.NONE) {
+            throw new SAXException("Unclosed " + fieldLabel(fieldName) + " at end of input");
+        }
+        if (openDoc != OpenDoc.NONE) {
+            throw new SAXException("Unclosed logical document at end of input: " + openDoc);
+        }
+        if (scopes.size() != 1 || scopes.peek() != Scope.ROOT) {
+            throw new SAXException("Unclosed XML structure at end of input: " + scopes);
+        }
+    }
+
+    /**
+     * Dispatches end elements.
+     *
+     * <p>
+     * Non-alix end elements inside a content field are serialized as closing tags.
+     * Non-alix end elements at payload depth zero are silently ignored (the matching
+     * start element would already have been rejected if invalid).
+     * </p>
+     */
+    @Override
+    public void endElement(String uri, String localName, String qName) throws SAXException
+    {
+        if (fieldMode == FieldMode.CONTENT && payloadDepth > 0) {
+            appendEndTag(nameForTag(qName, localName));
+            payloadDepth--;
+            return;
+        }
+
+        if (!ALIX_NS.equals(uri))
+            return;
+
+        switch (localName) {
+            case "field" -> endField();
+            case "chapter" -> endChapter();
+            case "document", "article" -> endArticle(localName);
+            case "book" -> endBook();
+            case "set" -> endSet();
+            default -> {
+                /* ignore unknown alix end tags (startElement already validated) */ }
+        }
+    }
+
     /**
      * Delegates to {@link #characters(char[], int, int)}.
      *
@@ -301,22 +239,68 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         characters(ch, start, length);
     }
-    
+
+    /** Resets all handler state for a new SAX parse. */
     @Override
-    public void startCDATA()
+    public void startDocument()
     {
-        inCDATA = true;
+        scopes.clear();
+        scopes.push(Scope.ROOT);
+        openDoc = OpenDoc.NONE;
+        fieldMode = FieldMode.NONE;
+        fieldName = null;
+        currentBookId = null;
+        chapterOrd = 0;
+        payloadDepth = 0;
+        pendingTag = false;
+        tagBuf.setLength(0);
     }
-    
-    @Override
-    public void endCDATA()
-    {
-        inCDATA = false;
-    }
-    
+
     /**
-     * Serializes an opening tag (with attributes) into the field buffer via {@code tagBuf}.
-     * Attribute values are XML-escaped.
+     * Dispatches start elements.
+     *
+     * <p>
+     * Non-alix elements inside a {@link FieldMode#CONTENT} field are serialized
+     * as escaped XML markup into the field buffer. Non-alix elements outside a
+     * content field are rejected.
+     * </p>
+     */
+    @Override
+    public void startElement(String uri, String localName, String qName, Attributes atts) throws SAXException
+    {
+        // Inside a content field with nested non-alix markup: serialize as XML.
+        if (fieldMode == FieldMode.CONTENT && payloadDepth > 0) {
+            appendStartTag(nameForTag(qName, localName), atts);
+            payloadDepth++;
+            return;
+        }
+
+        if (ALIX_NS.equals(uri)) {
+            switch (localName) {
+                case "set" -> startSet();
+                case "book" -> startBook(atts);
+                case "document", "article" -> startArticle(atts, localName);
+                case "chapter" -> startChapter(atts);
+                case "field" -> startField(atts);
+                default -> throw new SAXException("Unsupported alix element: " + nameForTag(qName, localName));
+            }
+            return;
+        }
+
+        // First non-alix element in a content field: enter payload mode.
+        if (fieldMode == FieldMode.CONTENT) {
+            payloadDepth = 1;
+            appendStartTag(nameForTag(qName, localName), atts);
+            return;
+        }
+
+        throw new SAXException(
+                "Unexpected non-alix element outside alix:field content: " + nameForTag(qName, localName));
+    }
+
+    /**
+     * Writes an opening tag (with attributes) into the field buffer, without its closing
+     * {@code >}, which is written by the next event. Attribute values are XML-escaped.
      */
     private void appendStartTag(String name, Attributes atts)
     {
@@ -333,17 +317,19 @@ public final class AlixSaxHandler extends DefaultHandler2
             appendEscapedAttrValue(atts.getValue(i));
             tagBuf.append('"');
         }
-        pendingTag = tagBuf.toString(); // store without closing >
+        doc.fieldText(tagBuf);
+        pendingTag = true;
     }
-    
+
+    /** Closes a pending start tag with {@code >}, content follows. */
     private void flushPendingTag()
     {
-        if (pendingTag != null) {
-            doc.fieldText(pendingTag + ">");
-            pendingTag = null;
+        if (pendingTag) {
+            doc.fieldText(">");
+            pendingTag = false;
         }
     }
-    
+
     /**
      * Appends XML-escaped text content directly to the field buffer.
      * Escapes {@code &}, {@code <}, {@code >}.
@@ -370,7 +356,7 @@ public final class AlixSaxHandler extends DefaultHandler2
         if (end > last)
             doc.fieldChars(ch, last, end - last);
     }
-    
+
     /**
      * Appends an XML-escaped attribute value into {@link #tagBuf}.
      * Escapes {@code &}, {@code <}, {@code "}.
@@ -389,20 +375,20 @@ public final class AlixSaxHandler extends DefaultHandler2
             }
         }
     }
-    
-    /** Serializes a closing tag into the field buffer via {@code tagBuf}. */
+
+    /** Writes a closing tag into the field buffer, or self-closes a pending empty start tag. */
     private void appendEndTag(String name)
     {
-        if (pendingTag != null) {
-            doc.fieldText(pendingTag + " />"); // self-closing
-            pendingTag = null;
+        if (pendingTag) {
+            doc.fieldText(" />"); // self-closing
+            pendingTag = false;
         } else {
             tagBuf.setLength(0);
             tagBuf.append("</").append(name).append('>');
             doc.fieldText(tagBuf);
         }
     }
-    
+
     /**
      * Opens an {@code <alix:set>} scope. Only allowed as the root element.
      *
@@ -417,7 +403,7 @@ public final class AlixSaxHandler extends DefaultHandler2
         ensureOpenDoc(OpenDoc.NONE, "alix:set");
         scopes.push(Scope.SET);
     }
-    
+
     private void endSet() throws SAXException
     {
         ensureNoField("</alix:set>");
@@ -425,7 +411,7 @@ public final class AlixSaxHandler extends DefaultHandler2
         ensureOpenDoc(OpenDoc.NONE, "</alix:set>");
         scopes.pop();
     }
-    
+
     /**
      * Opens an {@code <alix:book>} compound document.
      *
@@ -446,19 +432,18 @@ public final class AlixSaxHandler extends DefaultHandler2
             throw new SAXException("alix:book not allowed inside " + parent);
         }
         ensureOpenDoc(OpenDoc.NONE, "alix:book");
-        
+
         currentBookId = requiredXmlId(atts, "alix:book");
         chapterOrd = 0;
-        bookEmitted = false;
-        
-        doc.openDocument(BOOK, currentBookId);
+
+        doc.openDocument(currentBookId);
         openDoc = OpenDoc.BOOK;
         scopes.push(Scope.BOOK);
-        
+
         addMetaField(ALIX_FILESTEM, AlixDocument.FieldType.CATEGORY, fileStem);
         addMetaField(ALIX_TYPE, AlixDocument.FieldType.CATEGORY, BOOK);
     }
-    
+
     /**
      * Closes an {@code <alix:book>}. If the book document was never emitted
      * (no chapters), it is emitted now.
@@ -467,20 +452,17 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         ensureNoField("</alix:book>");
         ensureScope(Scope.BOOK, "</alix:book>");
-        
-        if (openDoc == OpenDoc.BOOK && !bookEmitted) {
+
+        if (openDoc == OpenDoc.BOOK) {
             emitAndCloseCurrent();
             openDoc = OpenDoc.NONE;
-            bookEmitted = true;
-        } else if (openDoc != OpenDoc.NONE) {
-            throw new SAXException("Unexpected open logical document at </alix:book>: " + openDoc);
         }
-        
+
         scopes.pop();
         currentBookId = null;
         chapterOrd = 0;
     }
-    
+
     /**
      * Opens an {@code <alix:document>} or {@code <alix:article>} — a standalone
      * atomic document (not part of a book).
@@ -496,33 +478,33 @@ public final class AlixSaxHandler extends DefaultHandler2
             throw new SAXException("alix:" + eltName + " not allowed inside " + parent);
         }
         ensureOpenDoc(OpenDoc.NONE, "alix:" + eltName);
-        
-        doc.openDocument(DOCUMENT, requiredXmlId(atts, "alix:" + eltName));
+
+        doc.openDocument(requiredXmlId(atts, "alix:" + eltName));
         openDoc = OpenDoc.DOCUMENT;
         scopes.push(Scope.DOCUMENT);
-        
+
         addMetaField(ALIX_FILESTEM, AlixDocument.FieldType.CATEGORY, fileStem);
         addMetaField(ALIX_TYPE, AlixDocument.FieldType.CATEGORY, ARTICLE);
     }
-    
+
     private void endArticle(String eltName) throws SAXException
     {
         ensureNoField("</alix:" + eltName + ">");
         ensureScope(Scope.DOCUMENT, "</alix:" + eltName + ">");
         ensureOpenDoc(OpenDoc.DOCUMENT, "</alix:" + eltName + ">");
-        
+
         emitAndCloseCurrent();
         openDoc = OpenDoc.NONE;
         scopes.pop();
     }
-    
+
     /**
      * Opens an {@code <alix:chapter>} inside a book.
      *
      * <p>
      * If the book-level document has not yet been emitted, it is emitted now
      * (all book-level fields accumulated so far). Chapters get synthetic
-     * {@code ALIX_FILENAME}, {@code ALIX_BOOKID}, and {@code ALIX_ORD} fields.
+     * {@code ALIX_FILESTEM}, {@code ALIX_TYPE}, {@code ALIX_BOOKID}, and {@code ALIX_ORD} fields.
      * </p>
      *
      * <p>
@@ -536,59 +518,58 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         ensureNoField("alix:chapter");
         ensureScope(Scope.BOOK, "alix:chapter");
-        
+
         // Emit the book-level document before the first chapter.
-        if (openDoc == OpenDoc.BOOK && !bookEmitted) {
+        if (openDoc == OpenDoc.BOOK) {
             emitAndCloseCurrent();
             openDoc = OpenDoc.NONE;
-            bookEmitted = true;
         }
-        
+
         if (openDoc != OpenDoc.NONE) {
             throw new SAXException("Cannot open alix:chapter while another logical document is open: " + openDoc);
         }
         if (currentBookId == null || currentBookId.isBlank()) {
             throw new SAXException("alix:chapter without current book id");
         }
-        
+
         chapterOrd++;
         String id = xmlId(atts);
         if (id == null || id.isBlank()) {
             id = currentBookId + "-" + padOrdinal(chapterOrd);
         }
-        
-        doc.openDocument(CHAPTER, id);
+
+        doc.openDocument(id);
         openDoc = OpenDoc.CHAPTER;
         scopes.push(Scope.CHAPTER);
-        
+
         addMetaField(ALIX_FILESTEM, AlixDocument.FieldType.CATEGORY, fileStem);
         addMetaField(ALIX_TYPE, AlixDocument.FieldType.CATEGORY, CHAPTER);
         addMetaField(ALIX_BOOKID, AlixDocument.FieldType.CATEGORY, currentBookId);
         addMetaField(ALIX_ORD, AlixDocument.FieldType.INT, Integer.toString(chapterOrd));
     }
-    
+
     private void endChapter() throws SAXException
     {
         ensureNoField("</alix:chapter>");
         ensureScope(Scope.CHAPTER, "</alix:chapter>");
         ensureOpenDoc(OpenDoc.CHAPTER, "</alix:chapter>");
-        
+
         emitAndCloseCurrent();
         openDoc = OpenDoc.NONE;
         scopes.pop();
     }
-    
+
     /**
      * Closes the current logical document in the accumulator and passes it to the consumer.
      *
-     * @throws SAXException propagated from {@link AlixDocument.Consumer#accept(AlixDocument)}
+     * @throws SAXException propagated from {@link AlixDocumentConsumer#accept(AlixDocument)}
      */
     private void emitAndCloseCurrent() throws SAXException
     {
         doc.closeDocument();
         consumer.accept(doc);
     }
-    
+
     /**
      * Opens an {@code <alix:field>} and determines the field mode.
      *
@@ -610,15 +591,11 @@ public final class AlixSaxHandler extends DefaultHandler2
         if (fieldMode != FieldMode.NONE) {
             throw new SAXException("Nested alix:field inside " + fieldLabel(fieldName));
         }
-        
-        Scope scope = currentScope();
-        if (scope == Scope.ROOT || scope == Scope.SET) {
-            throw new SAXException("alix:field is not allowed inside " + scope);
-        }
+        // also covers ROOT and SET scopes, where no logical document is ever open
         if (openDoc == OpenDoc.NONE) {
             throw new SAXException("alix:field outside any logical document");
         }
-        
+
         String name = requiredAttr(atts, "name", "alix:field");
         String typeValue = requiredAttr(atts, "type", fieldLabel(name));
         AlixDocument.FieldType type;
@@ -629,14 +606,14 @@ public final class AlixSaxHandler extends DefaultHandler2
         }
         String value = blankToNull(attr(atts, "value"));
         String source = blankToNull(attr(atts, "source"));
-        
+
         if (value != null && source != null) {
             throw new SAXException(fieldLabel(name) + ": cannot have both @value and @source");
         }
-        
+
         doc.openField(name, type, source);
         fieldName = name;
-        
+
         if (value != null) {
             fieldMode = FieldMode.SCALAR;
             doc.fieldText(value);
@@ -645,10 +622,10 @@ public final class AlixSaxHandler extends DefaultHandler2
         } else {
             fieldMode = FieldMode.CONTENT;
         }
-        
+
         payloadDepth = 0;
     }
-    
+
     /**
      * Closes the current {@code <alix:field>} and resets field state.
      *
@@ -665,7 +642,7 @@ public final class AlixSaxHandler extends DefaultHandler2
         payloadDepth = 0;
         tagBuf.setLength(0);
     }
-    
+
     /**
      * Opens, populates, and immediately closes a synthetic field in one step.
      *
@@ -679,13 +656,13 @@ public final class AlixSaxHandler extends DefaultHandler2
         doc.fieldText(value);
         doc.closeField();
     }
-    
+
     /** Returns the current structural scope (top of stack). */
     private Scope currentScope()
     {
         return scopes.peek();
     }
-    
+
     /** Throws if a field is currently open. */
     private void ensureNoField(String where) throws SAXException
     {
@@ -693,7 +670,7 @@ public final class AlixSaxHandler extends DefaultHandler2
             throw new SAXException(where + " inside " + fieldLabel(fieldName));
         }
     }
-    
+
     /** Throws if the current scope does not match {@code expected}. */
     private void ensureScope(Scope expected, String where) throws SAXException
     {
@@ -701,7 +678,7 @@ public final class AlixSaxHandler extends DefaultHandler2
             throw new SAXException("Unexpected " + where + " in scope " + currentScope() + ", expected " + expected);
         }
     }
-    
+
     /** Throws if the open document state does not match {@code expected}. */
     private void ensureOpenDoc(OpenDoc expected, String where) throws SAXException
     {
@@ -710,7 +687,7 @@ public final class AlixSaxHandler extends DefaultHandler2
                     "Unexpected " + where + " with open logical document " + openDoc + ", expected " + expected);
         }
     }
-    
+
     /**
      * Returns the best available element name for serialization.
      * Prefers qualified name ({@code qName}) when available, falls back to {@code localName}.
@@ -719,7 +696,7 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         return (qName != null && !qName.isEmpty()) ? qName : localName;
     }
-    
+
     /**
      * Formats an {@code alix:field} reference for diagnostics.
      *
@@ -749,15 +726,15 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         if (atts == null)
             return null;
-        
+
         String v = atts.getValue("", localName);
         if (v != null)
             return v;
-        
+
         v = atts.getValue(localName);
         if (v != null)
             return v;
-        
+
         for (int i = 0; i < atts.getLength(); i++) {
             if (localName.equals(atts.getLocalName(i)) || localName.equals(atts.getQName(i))) {
                 return atts.getValue(i);
@@ -765,7 +742,7 @@ public final class AlixSaxHandler extends DefaultHandler2
         }
         return null;
     }
-    
+
     /**
      * Like {@link #attr(Attributes, String)} but throws if the value is absent or blank.
      *
@@ -783,7 +760,7 @@ public final class AlixSaxHandler extends DefaultHandler2
         }
         return v;
     }
-    
+
     /**
      * Retrieves {@code xml:id} (or fallback {@code id}) from the given attributes.
      *
@@ -797,18 +774,18 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         if (atts == null)
             return null;
-        
+
         String v = atts.getValue(XML_NS, "id");
         if (v != null)
             return v;
-        
+
         v = atts.getValue("xml:id");
         if (v != null)
             return v;
-        
+
         return atts.getValue("id");
     }
-    
+
     /**
      * Like {@link #xmlId(Attributes)} but throws if no id is found.
      *
@@ -823,13 +800,13 @@ public final class AlixSaxHandler extends DefaultHandler2
         }
         return id;
     }
-    
+
     /** Returns {@code null} if the string is null or blank, the string otherwise. */
     private static String blankToNull(String s)
     {
         return (s == null || s.isBlank()) ? null : s;
     }
-    
+
     /** Returns {@code true} if the region contains only whitespace. */
     private static boolean isAllWhitespace(char[] ch, int start, int len)
     {
@@ -840,7 +817,7 @@ public final class AlixSaxHandler extends DefaultHandler2
         }
         return true;
     }
-    
+
     /**
      * Zero-pads an ordinal to at least two digits.
      * Values &ge; 100 are returned as-is (not truncated).
@@ -849,5 +826,5 @@ public final class AlixSaxHandler extends DefaultHandler2
     {
         return (n < 10) ? "0" + n : Integer.toString(n);
     }
-    
+
 }

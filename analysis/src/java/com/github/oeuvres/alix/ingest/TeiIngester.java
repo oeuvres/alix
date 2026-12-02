@@ -7,6 +7,7 @@ import com.github.oeuvres.alix.util.XsltJarResolver;
 import net.sf.saxon.TransformerFactoryImpl;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
+import org.apache.lucene.index.Term;
 import org.apache.lucene.store.FSDirectory;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -37,6 +38,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 
+import static com.github.oeuvres.alix.common.Names.ALIX_FILESTEM;
 import static org.apache.lucene.index.IndexWriterConfig.OpenMode.CREATE;
 
 /**
@@ -105,13 +107,24 @@ public final class TeiIngester
      * Ingest one corpus described by {@link IngestConfig} into the staging directory
      * {@code luceneRoot/name.tmp}, with its {@code alix.xml}. The live index is not touched;
      * call {@link #publish(IngestConfig)} once sidecars have been added to the returned directory.
+     * <p>
+     * A file that fails is reported and removed from the index (by its {@code ALIX_FILESTEM}),
+     * so no partial book is kept; ingestion goes on with the next file. A failure of the
+     * {@link IndexWriter} itself aborts the whole run.
+     * </p>
+     * <p>
+     * {@code iwc} is modified (open mode set to {@code CREATE}) and, as any Lucene
+     * {@link IndexWriterConfig}, cannot be reused for another {@link IndexWriter}: pass a new
+     * instance on each call.
+     * </p>
+     *
+     * @param config ingest configuration
+     * @param iwc    a fresh index writer configuration, consumed by this call
      * @return the staged index directory
-     * @throws IOException
-     * @throws ParserConfigurationException
-     * @throws SAXException
-     * @throws TransformerConfigurationException
+     * @throws IOException on I/O failure, or if the IndexWriter fails during ingestion
+     * @throws TransformerConfigurationException if the pre-processing XSLT does not compile
      */
-    public Path ingest(IngestConfig config, IndexWriterConfig iwc) throws IOException, TransformerConfigurationException, SAXException, ParserConfigurationException
+    public Path ingest(IngestConfig config, IndexWriterConfig iwc) throws IOException, TransformerConfigurationException
     {
         Objects.requireNonNull(config, "IngestConfig");
         Objects.requireNonNull(iwc, "IndexWriterConfig");
@@ -128,7 +141,6 @@ public final class TeiIngester
         // Optional preprocess templates (per config)
         Templates preTpl = compilePre(config.prexslt);
         
-        // Analyzer choice: keep consistent with your demo; change here if needed.
         iwc.setOpenMode(CREATE);
         
         try (FSDirectory dir = FSDirectory.open(tmp);
@@ -142,7 +154,13 @@ public final class TeiIngester
                     ingestOneFile(tei, preTpl, indexer);
                 }
                 catch(Exception e) {
-                    // An error in one file must not stop ingestion of the remaining corpus.
+                    // A broken IndexWriter fails every following file: stop here.
+                    if (!writer.isOpen()) {
+                        throw new IOException("IndexWriter closed, ingestion aborted at " + tei, e);
+                    }
+                    // An error in one file must not stop ingestion of the remaining corpus,
+                    // but its documents already added (book, first chapters) must go.
+                    writer.deleteDocuments(new Term(ALIX_FILESTEM, Dir.stem(tei)));
                     rep.error(formatError(tei, e));
                     if (Boolean.getBoolean(DEBUG_PROPERTY)) {
                         e.printStackTrace(System.err);
@@ -150,8 +168,8 @@ public final class TeiIngester
                 }
             }
             
-            writer.commit();
             writer.forceMerge(1);
+            writer.commit();
         }
         
         final Path propsFile = tmp.resolve("alix.xml");
@@ -270,12 +288,9 @@ public final class TeiIngester
     private void ingestOneFile(Path tei, Templates preTpl, AlixLuceneConsumer indexer) throws IOException, SAXException, ParserConfigurationException, TransformerConfigurationException
     {
         rep.info(tei.toString());
-        String filename = tei.getFileName().toString();
-        int dot = filename.lastIndexOf('.');
-        filename = (dot > 0) ? filename.substring(0, dot) : filename;
-        // Fresh per file (not shared)
+        // Fresh per file (not shared): an error inside a field leaves the accumulator unusable
         AlixDocument acc = new AlixDocument();
-        AlixSaxHandler sink = new AlixSaxHandler(acc, indexer, filename);
+        AlixSaxHandler sink = new AlixSaxHandler(acc, indexer, Dir.stem(tei));
         
         TransformerHandler first = buildXsltChain(preTpl, sink);
         
@@ -312,7 +327,14 @@ public final class TeiIngester
         return hPre;
     }
     
-    private static SAXParserFactory newSecureSaxFactory()
+    /**
+     * Namespace-aware SAX factory refusing external entities and external DTD loading.
+     * DOCTYPE declarations are accepted (internal subsets may be required by documents).
+     * Shared with {@link AlixXmlIngester}.
+     *
+     * @return configured factory
+     */
+    static SAXParserFactory newSecureSaxFactory()
     {
         SAXParserFactory spf = SAXParserFactory.newInstance();
         spf.setNamespaceAware(true);
@@ -339,7 +361,13 @@ public final class TeiIngester
         return spf;
     }
     
-    private static void secureXmlReader(XMLReader xr)
+    /**
+     * Forbids external DTD and schema access on one reader and resolves every external
+     * entity to empty content. Shared with {@link AlixXmlIngester}.
+     *
+     * @param xr reader to configure
+     */
+    static void secureXmlReader(XMLReader xr)
     {
         // JAXP access control properties (supported by many JDK parser stacks)
         try {

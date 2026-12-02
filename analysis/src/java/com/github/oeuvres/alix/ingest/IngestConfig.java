@@ -15,15 +15,14 @@ import java.util.*;
  * <h2>Keys</h2>
  * <ul>
  * <li><b>tei</b> (required): multi-line list of glob patterns selecting TEI/XML input files.</li>
- * <li><b>luceneRoot</b> (required): directory containing multiple Lucene index directories.</li>
+ * <li><b>luceneroot</b> (required): directory containing multiple Lucene index directories.</li>
  * <li><b>exclude</b> (optional): multi-line list of glob patterns removing files from the expanded inputs.</li>
  * <li><b>prexslt</b> (optional): path to an XSLT stylesheet, resolved relative to the config file directory.</li>
  * <li><b>name</b> (optional): corpus id; if absent, defaults to the config filename stem.</li>
  * <li><b>label</b> (optional): display label.</li>
- * <li><b>brevidots</b>, <b>expressions</b>, <b>hunspell</b>, <b>normalizations</b>, <b>stopwords</b>,
- * <b>ucwords</b> (optional): multi-line
- * lists of dictionary file paths, resolved relative to the config file directory. One key per
- * {@link KeyGlob} constant (its lowercased name); exposed via {@link #files(KeyGlob)}.</li>
+ * <li>one optional key per {@link KeyGlob} constant (its lowercased name, e.g. <b>stopwords</b>):
+ * multi-line lists of dictionary file paths, resolved relative to the config file directory;
+ * exposed via {@link #files(KeyGlob)}.</li>
  * </ul>
  *
  * <h2>Resolution model</h2>
@@ -43,6 +42,11 @@ import java.util.*;
  * <p>
  * If multiple {@code tei} globs match the same file, the first occurrence is kept and subsequent ones
  * are reported via {@link Report#warn(String)} (no duplicate list is stored).
+ * </p>
+ * <p>
+ * File stems ({@link Dir#stem(Path)}) must be unique: they identify a file in the index
+ * ({@code ALIX_FILESTEM}). A different file with an already seen stem is reported via
+ * {@link Report#error(String)} and skipped.
  * </p>
  */
 public final class IngestConfig
@@ -119,8 +123,7 @@ public final class IngestConfig
      */
     public List<Path> files(KeyGlob list)
     {
-        List<Path> v = fileLists.get(list);
-        return (v == null) ? Collections.emptyList() : v;
+        return fileLists.get(list);
     }
 
     /**
@@ -169,8 +172,7 @@ public final class IngestConfig
 
         EnumMap<KeyGlob, List<Path>> fileLists = new EnumMap<>(KeyGlob.class);
         for (KeyGlob fl : KeyGlob.values()) {
-            report.setAttribute("key", fl.key());
-            List<Path> resolved = resolveFiles(baseDir, lines(props, fl.key()), report);
+            List<Path> resolved = resolveFiles(baseDir, fl.key(), lines(props, fl.key()), report);
             fileLists.put(fl, Collections.unmodifiableList(resolved));
             props.remove(fl.key());
         }
@@ -232,11 +234,15 @@ public final class IngestConfig
         }
     }
 
-    /** Expand globs in config order into absolute normalized paths, deduping and warning on repeats. */
+    /**
+     * Expand globs in config order into absolute normalized paths, deduping and warning on repeats,
+     * skipping with an error a different file whose stem is already used.
+     */
     private static List<Path> expandTeiFiles(List<String> teiGlobs, Report rep) throws IOException
     {
         List<Path> out = new ArrayList<>();
         Set<Path> seen = new HashSet<>();
+        Map<String, Path> stems = new HashMap<>();
 
         for (String glob : teiGlobs) {
             List<Path> matches = Dir.ls(glob);
@@ -248,6 +254,11 @@ public final class IngestConfig
                 Path abs = p.toAbsolutePath().normalize();
                 if (!seen.add(abs)) {
                     rep.warn("Duplicate tei file (ignored repeat): " + abs);
+                    continue;
+                }
+                Path first = stems.putIfAbsent(Dir.stem(abs), abs);
+                if (first != null) {
+                    rep.error("Duplicate file stem, " + abs + " skipped, already used by " + first);
                     continue;
                 }
                 out.add(abs);
@@ -292,7 +303,7 @@ public final class IngestConfig
     }
 
     /** Resolve relative/absolute dictionary paths against {@code baseDir}, warning on missing files. */
-    private static List<Path> resolveFiles(Path baseDir, List<String> relOrAbsList, Report report)
+    private static List<Path> resolveFiles(Path baseDir, String key, List<String> relOrAbsList, Report report)
     {
         if (relOrAbsList.isEmpty())
             return Collections.emptyList();
@@ -300,7 +311,7 @@ public final class IngestConfig
         for (String s : relOrAbsList) {
             Path path = Dir.resolve(baseDir, s);
             if (!Files.isRegularFile(path)) {
-                report.warn(path + " for " + report.getAttribute("key", "?") + " not exists");
+                report.warn(path + " for " + key + " not exists");
                 continue;
             }
             out.add(path);

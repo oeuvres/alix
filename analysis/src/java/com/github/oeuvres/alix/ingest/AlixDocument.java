@@ -1,7 +1,5 @@
 package com.github.oeuvres.alix.ingest;
 
-import java.io.CharArrayReader;
-import java.io.Reader;
 import java.util.Objects;
 
 /**
@@ -13,12 +11,13 @@ import java.util.Objects;
  *       {@code char[]} buffer in encounter order.</li>
  *   <li>Each {@code <alix:field>} occurrence is represented by an {@link AlixField} containing an
  *       {@code (off,len)} slice into that buffer.</li>
- *   <li>No per-field {@link String} is required unless a consumer explicitly asks for it.</li>
+ *   <li>A field value is materialized as a {@link String} on demand, by
+ *       {@link AlixField#getValueAsString()}.</li>
  * </ul>
  *
  * <h2>Lifecycle and invariants</h2>
  * <ul>
- *   <li>Exactly one logical document scope is active between {@link #openDocument(String, String)}
+ *   <li>Exactly one logical document scope is active between {@link #openDocument(String)}
  *       and {@link #closeDocument()}.</li>
  *   <li>At most one field can be open at a time. Calls must be properly nested:
  *       {@code openField → (fieldChars|fieldText)* → closeField}.</li>
@@ -29,10 +28,14 @@ import java.util.Objects;
  * <h2>Re-use and object ownership</h2>
  * <p>
  * {@link AlixField} instances are <b>reused</b> across documents to reduce allocation.
- * Any reference to an {@code AlixField} is only valid until the next {@link #openDocument(String, String)}
- * (or the next {@link #openField(String, FieldType, String, String, String)} that reuses that slot).
+ * Any reference to an {@code AlixField} is only valid until the next {@link #openDocument(String)}
+ * (or the next {@link #openField(String, FieldType, String)} that reuses that slot).
  * If you must retain data beyond the current document, copy out what you need (e.g. {@code name/type}
- * and {@code getValueAsString()} or a defensive copy of the slice).
+ * and {@code getValueAsString()}).
+ * </p>
+ * <p>
+ * After an exception inside an open field, the accumulator stays in the open-field state and
+ * {@link #openDocument(String)} refuses it: use a new instance per input file.
  * </p>
  *
  * <h2>Thread-safety</h2>
@@ -63,7 +66,7 @@ public final class AlixDocument
         /**
          * Parse an XML attribute value into a {@link FieldType}.
          *
-         * @param s XML value (expected: {@code store|int|category|facet|meta|text})
+         * @param s XML value (expected: {@code store|int|category|facet|text})
          * @return the corresponding {@link FieldType}
          * @throws NullPointerException if {@code s} is null
          * @throws IllegalArgumentException if {@code s} is not a known type
@@ -95,7 +98,7 @@ public final class AlixDocument
      * <h2>Value representation</h2>
      * <p>
      * The value is always stored as {@code (off,len)} into the owning {@link AlixDocument}'s
-     * internal buffer (no mandatory {@link String} allocation).
+     * internal buffer. {@code len == -1} while the field is open.
      * </p>
      *
      * <h2>Derived fields</h2>
@@ -113,8 +116,8 @@ public final class AlixDocument
      *
      * <h2>Field openness</h2>
      * <p>
-     * Accessors that expose the value ({@link #getValueAsString()}, {@link #openReader()},
-     * {@link #getCharSequence()}) require the field to be closed (i.e. after {@link AlixDocument#closeField()}).
+     * {@link #getValueAsString()} requires the field to be closed (i.e. after
+     * {@link AlixDocument#closeField()}).
      * </p>
      */
     public static final class AlixField
@@ -131,35 +134,14 @@ public final class AlixDocument
         /** Start offset (inclusive) into {@link AlixDocument#buffer}. */
         public int off;
 
-        /** Slice length into {@link AlixDocument#buffer}. */
+        /** Slice length into {@link AlixDocument#buffer}; {@code -1} while the field is open. */
         public int len;
 
         /** Optional source field name for derived fields; otherwise null. */
         public String source;
 
-        /**
-         * Internal: start offset while accumulating.
-         * <ul>
-         *   <li>{@code tmpOff >= 0} means "field currently open"</li>
-         *   <li>{@code tmpOff == -1} means "field closed or reset"</li>
-         * </ul>
-         */
-        private int tmpOff;
-
         /** Cached String materialization (optional, computed on demand after close). */
         private String cache;
-
-        private void reset()
-        {
-            doc = null;
-            name = null;
-            type = null;
-            off = -1;
-            len = -1;
-            source = null;
-            tmpOff = -1;
-            cache = null;
-        }
 
         /**
          * Return this field value as a {@link String}. The string is cached per field occurrence.
@@ -175,52 +157,6 @@ public final class AlixDocument
             return cache;
         }
 
-        /**
-         * Open a zero-copy {@link Reader} over this field slice.
-         *
-         * @return a reader over the internal buffer slice
-         * @throws IllegalStateException if the field is not closed yet
-         */
-        public Reader openReader()
-        {
-            requireClosed();
-            return new CharArrayReader(doc.buffer, off, len);
-        }
-
-        /**
-         * Return a zero-copy {@link CharSequence} view of the field slice.
-         * <p>
-         * The returned object allocates only the wrapper; it does not allocate a {@link String}
-         * unless {@link CharSequence#toString()} is called.
-         * </p>
-         *
-         * @return a {@link CharSequence} view over the internal buffer slice
-         * @throws IllegalStateException if the field is not closed yet
-         */
-        public CharSequence getCharSequence()
-        {
-            requireClosed();
-            return new CharSlice(doc.buffer, off, len);
-        }
-
-        /**
-         * @return true if this field has been closed via {@link AlixDocument#closeField()}
-         */
-        public boolean isClosed()
-        {
-            return tmpOff == -1 && doc != null;
-        }
-
-        private void requireClosed()
-        {
-            if (doc == null)
-                throw new IllegalStateException("Detached field (not associated with any document)");
-            if (tmpOff != -1)
-                throw new IllegalStateException("Field is still open: " + name);
-            if (off < 0 || len < 0)
-                throw new IllegalStateException("Field has not been initialized/reset correctly: " + name);
-        }
-
         @Override
         public String toString()
         {
@@ -228,13 +164,29 @@ public final class AlixDocument
                 (source != null ? ", source=" + source : "") +
                 "}";
         }
+
+        private void requireClosed()
+        {
+            if (doc == null)
+                throw new IllegalStateException("Detached field (not associated with any document)");
+            if (off < 0)
+                throw new IllegalStateException("Field has not been initialized/reset correctly: " + name);
+            if (len < 0)
+                throw new IllegalStateException("Field is still open: " + name);
+        }
+
+        private void reset()
+        {
+            doc = null;
+            name = null;
+            type = null;
+            off = -1;
+            len = -1;
+            source = null;
+            cache = null;
+        }
     }
 
-    // -------------------------
-    // State
-    // -------------------------
-
-    private String docType;
     private String docId;
 
     /** Internal content buffer; valid content is {@code buffer[0..length)}. */
@@ -252,49 +204,6 @@ public final class AlixDocument
     /** Currently open field, or null if no field is open. */
     private AlixField current = null;
 
-    // Optional per-ingest / per-document metadata (caller-managed policy).
-    private long ingestEpochMillis = 0L;
-    private int chapterOrdinal = -1; // -1 = unknown
-
-    /**
-     * Set an ingestion timestamp in epoch milliseconds.
-     * <p>
-     * This class does not enforce whether this is per-run or per-document; the caller defines the policy.
-     * </p>
-     *
-     * @param ms epoch milliseconds
-     */
-    public void setIngestEpochMillis(long ms)
-    {
-        this.ingestEpochMillis = ms;
-    }
-
-    /**
-     * @return ingestion timestamp (epoch milliseconds), default 0
-     */
-    public long getIngestEpochMillis()
-    {
-        return ingestEpochMillis;
-    }
-
-    /**
-     * Set a chapter ordinal for the current logical document.
-     *
-     * @param ord chapter ordinal, or -1 if unknown
-     */
-    public void setChapterOrdinal(int ord)
-    {
-        this.chapterOrdinal = ord;
-    }
-
-    /**
-     * @return chapter ordinal, or -1 if unknown
-     */
-    public int getChapterOrdinal()
-    {
-        return chapterOrdinal;
-    }
-
     /**
      * Create a new accumulator with pre-allocated reusable {@link AlixField} slots.
      */
@@ -302,35 +211,6 @@ public final class AlixDocument
     {
         for (int i = 0; i < fields.length; i++)
             fields[i] = new AlixField();
-    }
-
-    // -------------------------
-    // Lifecycle (handler callbacks)
-    // -------------------------
-
-    /**
-     * Open a new logical document scope (typically at {@code <alix:chapter>} start).
-     * <p>
-     * Resets internal buffer length and field count; does not shrink arrays.
-     * </p>
-     *
-     * @param type required document type (e.g. "chapter")
-     * @param id optional document id (may be null)
-     * @throws NullPointerException if {@code type} is null
-     * @throws IllegalStateException if a field is currently open
-     */
-    public void openDocument(String type, String id)
-    {
-        if (current != null)
-            throw new IllegalStateException("openDocument() while a field is open: " + current.name);
-
-        this.docType = Objects.requireNonNull(type, "document type");
-        this.docId = id; // may be null
-        this.length = 0;
-        this.fieldCount = 0;
-
-        // Reasonable default: per-document ordinal should not leak across documents.
-        this.chapterOrdinal = -1;
     }
 
     /**
@@ -349,16 +229,120 @@ public final class AlixDocument
     }
 
     /**
-     * Open a field occurrence with no optional parameters.
+     * Close the current field and finalize its {@code (off,len)} slice into the document buffer.
      *
-     * @param name field name (non-null)
-     * @param type field type (non-null)
-     * @throws NullPointerException if {@code name} or {@code type} is null
-     * @throws IllegalStateException if another field is already open
+     * @throws IllegalStateException if no field is open
      */
-    public void openField(String name, FieldType type)
+    public void closeField()
     {
-        openField(name, type, null);
+        if (current == null)
+            throw new IllegalStateException("closeField() without an open field");
+
+        current.len = length - current.off; // marks as closed
+        current = null;
+    }
+
+    /**
+     * @return current document id (may be null)
+     */
+    public String docId()
+    {
+        return docId;
+    }
+
+    /**
+     * Return the {@code i}-th field occurrence in encounter order.
+     *
+     * @param i index in {@code [0, fieldCount())}
+     * @return reusable {@link AlixField} instance for that occurrence
+     * @throws IndexOutOfBoundsException if {@code i} is out of range
+     */
+    public AlixField fieldAt(int i)
+    {
+        if (i < 0 || i >= fieldCount)
+            throw new IndexOutOfBoundsException("i=" + i + ", fieldCount=" + fieldCount);
+        return fields[i];
+    }
+
+    /**
+     * Append a chunk of characters to the currently open field (SAX-style).
+     * <p>
+     * Characters are appended verbatim; this method does not insert separators or normalize whitespace.
+     * </p>
+     *
+     * @param ch input buffer
+     * @param off offset in {@code ch}
+     * @param len number of characters to append
+     * @throws IllegalStateException if no field is open
+     * @throws NullPointerException if {@code ch} is null
+     * @throws OutOfMemoryError if growth would overflow
+     */
+    public void fieldChars(char[] ch, int off, int len)
+    {
+        if (current == null)
+            throw new IllegalStateException("fieldChars() without an open field");
+        Objects.requireNonNull(ch, "ch");
+        if (len <= 0)
+            return;
+
+        final int needed = safeAdd(length, len);
+        ensureBufferCapacity(needed);
+        System.arraycopy(ch, off, buffer, length, len);
+        length += len;
+    }
+
+    /**
+     * @return number of field occurrences accumulated in the current document scope
+     */
+    public int fieldCount()
+    {
+        return fieldCount;
+    }
+
+    /**
+     * Append an entire scalar value to the currently open field (JSON/CSV-style).
+     * <p>
+     * The content is appended verbatim; this method does not insert separators or normalize whitespace.
+     * </p>
+     *
+     * @param cs character sequence to append (nullable; null is treated as no-op)
+     * @throws IllegalStateException if no field is open
+     * @throws OutOfMemoryError if growth would overflow
+     */
+    public void fieldText(CharSequence cs)
+    {
+        if (current == null)
+            throw new IllegalStateException("fieldText() without an open field");
+        if (cs == null)
+            return;
+
+        final int n = cs.length();
+        if (n == 0)
+            return;
+
+        final int needed = safeAdd(length, n);
+        ensureBufferCapacity(needed);
+        for (int i = 0; i < n; i++)
+            buffer[length++] = cs.charAt(i);
+    }
+
+    /**
+     * Open a new logical document scope (typically at {@code <alix:chapter>} start).
+     * <p>
+     * Resets internal buffer length and field count; does not shrink arrays.
+     * </p>
+     *
+     * @param id optional document id (may be null)
+     * @throws IllegalStateException if a field is currently open
+     */
+    public void openDocument(String id)
+    {
+        if (current != null)
+            throw new IllegalStateException("openDocument() while a field is open: " + current.name);
+
+        this.docId = id; // may be null
+        this.length = 0;
+        this.fieldCount = 0;
     }
 
     /**
@@ -390,176 +374,11 @@ public final class AlixDocument
         f.type = Objects.requireNonNull(type, "field type");
         f.source = source;
 
-        f.tmpOff = length; // mark as open
         f.off = length;
-        f.len = 0;
+        f.len = -1; // marks as open
 
         current = f;
     }
-
-    /**
-     * Append a chunk of characters to the currently open field (SAX-style).
-     * <p>
-     * Characters are appended verbatim; this method does not insert separators or normalize whitespace.
-     * </p>
-     *
-     * @param ch input buffer
-     * @param off offset in {@code ch}
-     * @param len number of characters to append
-     * @throws IllegalStateException if no field is open
-     * @throws NullPointerException if {@code ch} is null
-     * @throws OutOfMemoryError if growth would overflow
-     */
-    public void fieldChars(char[] ch, int off, int len)
-    {
-        if (current == null)
-            throw new IllegalStateException("fieldChars() without an open field");
-        Objects.requireNonNull(ch, "ch");
-        if (len <= 0)
-            return;
-
-        final int needed = safeAdd(length, len);
-        ensureBufferCapacity(needed);
-        System.arraycopy(ch, off, buffer, length, len);
-        length += len;
-    }
-
-    /**
-     * Append an entire scalar value to the currently open field (JSON/CSV-style).
-     * <p>
-     * The content is appended verbatim; this method does not insert separators or normalize whitespace.
-     * </p>
-     *
-     * @param cs character sequence to append (nullable; null is treated as no-op)
-     * @throws IllegalStateException if no field is open
-     * @throws OutOfMemoryError if growth would overflow
-     */
-    public void fieldText(CharSequence cs)
-    {
-        if (current == null)
-            throw new IllegalStateException("fieldText() without an open field");
-        if (cs == null)
-            return;
-
-        final int n = cs.length();
-        if (n == 0)
-            return;
-
-        final int needed = safeAdd(length, n);
-        ensureBufferCapacity(needed);
-        for (int i = 0; i < n; i++)
-            buffer[length++] = cs.charAt(i);
-    }
-
-    /**
-     * Close the current field and finalize its {@code (off,len)} slice into the document buffer.
-     *
-     * @throws IllegalStateException if no field is open
-     */
-    public void closeField()
-    {
-        if (current == null)
-            throw new IllegalStateException("closeField() without an open field");
-
-        final AlixField f = current;
-        f.off = f.tmpOff;
-        f.len = length - f.tmpOff;
-        f.tmpOff = -1; // mark as closed
-        current = null;
-    }
-
-    // -------------------------
-    // Accessors for consumers
-    // -------------------------
-
-    /**
-     * @return current document type (non-null between openDocument/closeDocument)
-     */
-    public String docType()
-    {
-        return docType;
-    }
-
-    /**
-     * @return current document id (may be null)
-     */
-    public String docId()
-    {
-        return docId;
-    }
-
-    /**
-     * @return number of field occurrences accumulated in the current document scope
-     */
-    public int fieldCount()
-    {
-        return fieldCount;
-    }
-
-    /**
-     * Return the {@code i}-th field occurrence in encounter order.
-     *
-     * @param i index in {@code [0, fieldCount())}
-     * @return reusable {@link AlixField} instance for that occurrence
-     * @throws IndexOutOfBoundsException if {@code i} is out of range
-     */
-    public AlixField fieldAt(int i)
-    {
-        if (i < 0 || i >= fieldCount)
-            throw new IndexOutOfBoundsException("i=" + i + ", fieldCount=" + fieldCount);
-        return fields[i];
-    }
-
-    /**
-     * Internal {@link CharSequence} view of a {@code char[]} slice.
-     * <p>
-     * This is a zero-copy wrapper. {@link #toString()} materializes a new {@link String}.
-     * </p>
-     */
-    private static final class CharSlice implements CharSequence
-    {
-        private final char[] buf;
-        private final int off, len;
-
-        CharSlice(char[] buf, int off, int len)
-        {
-            this.buf = buf;
-            this.off = off;
-            this.len = len;
-        }
-
-        @Override
-        public int length()
-        {
-            return len;
-        }
-
-        @Override
-        public char charAt(int index)
-        {
-            if (index < 0 || index >= len)
-                throw new IndexOutOfBoundsException();
-            return buf[off + index];
-        }
-
-        @Override
-        public CharSequence subSequence(int start, int end)
-        {
-            if (start < 0 || end < start || end > len)
-                throw new IndexOutOfBoundsException();
-            return new CharSlice(buf, off + start, end - start);
-        }
-
-        @Override
-        public String toString()
-        {
-            return new String(buf, off, len);
-        }
-    }
-
-    // -------------------------
-    // Internal growth helpers
-    // -------------------------
 
     private void ensureBufferCapacity(int needed)
     {
