@@ -2,7 +2,7 @@ package com.github.oeuvres.alix.lucene.analysis.fr;
 
 import java.io.IOException;
 
-import org.apache.lucene.analysis.CharArraySet;
+import java.util.Locale;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
@@ -24,7 +24,7 @@ import com.github.oeuvres.alix.util.Char;
  * short subscripted letter groups (Pr₁), consecutive indexed groups (A₁b₁c₁),
  * and short Latin/Greek labels (Pαβ). Each group of a concatenated indexed
  * expression must carry its own strong suffix: A₁et is not accepted as a whole.
- * Bare letters, short ASCII labels (A1, B2), short Greek sequences, ASCII apostrophes and letter
+ * French cue nouns are recognized internally. Bare letters, short ASCII labels (A1, B2), short Greek sequences, ASCII apostrophes and letter
  * superscripts require contextual evidence. Ordinary words, Roman ordinals,
  * initials and editorial keywords are not changed merely because of their shape.
  * Detached script characters are tagged SYM. Geometrical labels supported by
@@ -44,16 +44,22 @@ public final class FrenchMathVariableFilter extends TokenFilter
     private static final int MAX_MIXED = 2;
     /** Largest inspected window: operand, operator, operand, optional variable. */
     private static final int LOOKAHEAD = 4;
-    /** No pending lexical cue. */
+    /** No pending context. */
     private static final int NONE = 0;
-    /** A mathematical cue was just emitted. */
-    private static final int CUE = 1;
-    /** One bridge word has followed a mathematical cue. */
-    private static final int BRIDGE = 2;
-    /** A protected variable was just emitted. */
-    private static final int VARIABLE = 1;
-    /** A list connector has followed a protected variable. */
-    private static final int CONNECTOR = 2;
+    /** A French noun introducing a mathematical label. */
+    private static final int VARIABLE_WORD = 1;
+    /** A French noun introducing a geometrical label. */
+    private static final int GEOMETRY_WORD = 2;
+    /** A preposition bridging a cue and its label. */
+    private static final int BRIDGE_WORD = 3;
+    /** A conjunction between labels. */
+    private static final int CONNECTOR_WORD = 4;
+    /** A variable or geometrical label immediately preceding the current token. */
+    private static final int VARIABLE = 5;
+    /** A connector immediately following a recognized label. */
+    private static final int VARIABLE_LIST = 7;
+    /** One bridge after a lexical cue. */
+    private static final int VARIABLE_BRIDGE = 9, GEOMETRY_BRIDGE = 10;
 
     /** Canonical lemma for recognized geometrical labels. */
     public static final String GEOMETRY = "[géométrie]";
@@ -64,60 +70,17 @@ public final class FrenchMathVariableFilter extends TokenFilter
     private final BoundaryAttribute boundaryAtt = addAttribute(BoundaryAttribute.class);
     private final PositionIncrementAttribute incrAtt = addAttribute(PositionIncrementAttribute.class);
     private final PositionLengthAttribute lenAtt = addAttribute(PositionLengthAttribute.class);
-    private final CharArraySet cues;
-    private final CharArraySet bridges;
-    private final CharArraySet conjunctions;
-    private final CharArraySet geometryCues;
-    private final CharArraySet protectedLabels;
     private TokenStateQueue queue;
     private boolean exhausted;
-    private int cueState;
-    private int listState;
-    private int geometryCueState;
-    private boolean geometryList;
+    private int context;
 
     /**
-     * Creates a language-independent recognizer for explicit formulas and
-     * indexed variables. Commas may coordinate capital-letter variables.
+     * Creates a French recognizer with internal contextual markers.
      * @param input upstream token stream
      */
     public FrenchMathVariableFilter(final TokenStream input)
     {
-        this(input, CharArraySet.EMPTY_SET, CharArraySet.EMPTY_SET, CharArraySet.EMPTY_SET);
-    }
-
-    /**
-     * Creates a recognizer with optional language-specific mathematical cues.
-     * @param input upstream token stream
-     * @param cues nouns introducing mathematical labels, such as classe
-     * @param bridges words permitted once between a cue and a label, such as entre
-     * @param conjunctions words coordinating variables, such as et or ou
-     */
-    public FrenchMathVariableFilter(final TokenStream input, final CharArraySet cues,
-        final CharArraySet bridges, final CharArraySet conjunctions)
-    {
-        this(input, cues, bridges, conjunctions, CharArraySet.EMPTY_SET, CharArraySet.EMPTY_SET);
-    }
-
-    /**
-     * Creates a recognizer with separate geometric cues and protected uppercase forms.
-     * @param input upstream token stream
-     * @param cues general mathematical cue words
-     * @param bridges words permitted between a cue and a label
-     * @param conjunctions words coordinating labels
-     * @param geometryCues nouns introducing geometrical labels
-     * @param protectedLabels known uppercase words and acronyms, matched exactly
-     */
-    public FrenchMathVariableFilter(final TokenStream input, final CharArraySet cues,
-        final CharArraySet bridges, final CharArraySet conjunctions,
-        final CharArraySet geometryCues, final CharArraySet protectedLabels)
-    {
         super(input);
-        this.geometryCues = geometryCues;
-        this.protectedLabels = protectedLabels;
-        this.cues = cues;
-        this.bridges = bridges;
-        this.conjunctions = conjunctions;
     }
 
     /**
@@ -144,20 +107,21 @@ public final class FrenchMathVariableFilter extends TokenFilter
         final AttributeSource left = queue.get(0);
         if (barrier(left)) clearContext();
         if (geometryLabel(left)) {
-            if (geometryCueState != NONE || (geometryList && listState == CONNECTOR)
-                    || consecutiveGeometry(left)) {
+            if (context == GEOMETRY_WORD || context == GEOMETRY_BRIDGE || consecutiveGeometry(left)) {
                 protectGeometry(left);
             }
             if (connector(at(1))) {
                 final AttributeSource right = at(2);
-                if (geometryLabel(right) && (geometryMarked(left) || adjoiningSegments(left, right))) {
+                if (geometryLabel(right) && adjoiningSegments(left, right)) {
                     protectGeometry(left);
                     protectGeometry(right);
                 }
             }
             if (operator(at(1))) {
                 final AttributeSource right = at(2);
-                if (geometryLabel(right) && !(romanLetters(left) && romanLetters(right))) {
+                if (geometryLabel(right) && (geometryMarked(left) || (left.getAttribute(CharTermAttribute.class).length() == 2
+                    && right.getAttribute(CharTermAttribute.class).length() == 2))
+                    && !(romanLetters(left) && romanLetters(right))) {
                     protectGeometry(left);
                     protectGeometry(right);
                 }
@@ -165,8 +129,8 @@ public final class FrenchMathVariableFilter extends TokenFilter
         }
         if (variable(left)) {
             // Indexed groups and short mixed-script labels need no additional cue.
-            if (strongNotation(left) || (capital(left) && ((!dotted(left) && cueState != NONE)
-                    || listState == CONNECTOR))) {
+            if (strongNotation(left) || (capital(left) && ((!dotted(left) && (context == VARIABLE_WORD || context == VARIABLE_BRIDGE))
+                    || context == VARIABLE_LIST))) {
                 protect(left);
             }
             // A, B / A et B are labels, not ordinary French lexical items.
@@ -212,12 +176,11 @@ public final class FrenchMathVariableFilter extends TokenFilter
     /** Clears mathematical and geometrical context at a structural barrier or reset. */
     private void clearContext()
     {
-        cueState = listState = geometryCueState = NONE;
-        geometryList = false;
+        context = NONE;
     }
 
     /**
-     * Tests a two- to four-letter uppercase label, excluding configured acronyms.
+     * Tests a two- to four-letter uppercase label, requiring contextual evidence.
      * The shape alone is not normally sufficient evidence for geometry.
      * @param slot current or buffered token, possibly null
      * @return true for an eligible geometrical label
@@ -229,7 +192,7 @@ public final class FrenchMathVariableFilter extends TokenFilter
         if (slot.getAttribute(PosAttribute.class).getPos() != Upos.TOKEN.ordinal()
                 || slot.getAttribute(KeywordAttribute.class).isKeyword()) return false;
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
-        return geometryShape(term) && !protectedLabels.contains(term.buffer(), 0, term.length());
+        return geometryShape(term);
     }
 
     /**
@@ -425,7 +388,7 @@ public final class FrenchMathVariableFilter extends TokenFilter
         if (slot == null || slot.getAttribute(KeywordAttribute.class).isKeyword()) return false;
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
         return (term.length() == 1 && term.charAt(0) == ',')
-            || conjunctions.contains(term.buffer(), 0, term.length());
+            || marker(term) == CONNECTOR_WORD;
     }
 
     /**
@@ -631,50 +594,56 @@ public final class FrenchMathVariableFilter extends TokenFilter
     }
 
     /**
-     * Updates preceding-token context after one token has been emitted.
-     * @param slot live token
+     * Returns the local French context marker for a token. The optional plural
+     * s is ignored for cue nouns. No external lexical resource is required.
+     * @param term current surface form
+     * @return context marker, or NONE
+     */
+    private static int marker(final CharSequence term)
+    {
+        if (term.length() < 2 || term.length() > 15) return NONE;
+        final String word = term.toString().toLowerCase(Locale.ROOT);
+        switch (word) {
+            case "et", "ou": return CONNECTOR_WORD;
+            case "de", "entre": return BRIDGE_WORD;
+            default: break;
+        }
+        final String singular = word.endsWith("s") ? word.substring(0, word.length() - 1) : word;
+        return switch (singular) {
+            case "variable", "classe", "ensemble", "relation" -> VARIABLE_WORD;
+            case "segment", "droite", "angle", "triangle", "carré", "rectangle",
+                "quadrilatère", "côté", "diagonale", "vecteur", "distance", "longueur", "point" -> GEOMETRY_WORD;
+            default -> NONE;
+        };
+    }
+
+    /**
+     * Retains only the immediately relevant context for the next token.
+     * @param slot emitted token
      */
     private void remember(final AttributeSource slot)
     {
         if (barrier(slot)) clearContext();
-        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
         if (geometryMarked(slot)) {
-            geometryList = true;
-            listState = VARIABLE;
-            cueState = geometryCueState = NONE;
+            context = NONE;
             return;
         }
-        geometryList = geometryList && listState == VARIABLE && connector(slot);
         if (slot.getAttribute(KeywordAttribute.class).isKeyword()) {
-            geometryCueState = NONE;
-        }
-        else if (geometryCues.contains(term.buffer(), 0, term.length())) {
-            geometryCueState = CUE;
-        }
-        else if (geometryCueState == CUE && bridges.contains(term.buffer(), 0, term.length())) {
-            geometryCueState = BRIDGE;
-        }
-        else geometryCueState = NONE;
-        final boolean protectedVariable = slot.getAttribute(KeywordAttribute.class).isKeyword()
-            && slot.getAttribute(PosAttribute.class).getPos() == Upos.SYMmath.ordinal() && variable(slot);
-        if (protectedVariable) {
-            listState = VARIABLE;
-            cueState = NONE;
+            context = slot.getAttribute(PosAttribute.class).getPos() == Upos.SYMmath.ordinal()
+                && variable(slot) ? VARIABLE : NONE;
             return;
         }
-        listState = listState == VARIABLE && connector(slot) ? CONNECTOR : NONE;
-        if (slot.getAttribute(KeywordAttribute.class).isKeyword()) {
-            cueState = NONE;
+        if (connector(slot)) {
+            context = context == VARIABLE ? VARIABLE_LIST : NONE;
+            return;
         }
-        else if (cues.contains(term.buffer(), 0, term.length())) {
-            cueState = CUE;
-        }
-        else if (cueState == CUE && bridges.contains(term.buffer(), 0, term.length())) {
-            cueState = BRIDGE;
-        }
-        else {
-            cueState = NONE;
-        }
+        final int word = marker(slot.getAttribute(CharTermAttribute.class));
+        context = switch (word) {
+            case VARIABLE_WORD, GEOMETRY_WORD -> word;
+            case BRIDGE_WORD -> context == VARIABLE_WORD ? VARIABLE_BRIDGE
+                : context == GEOMETRY_WORD ? GEOMETRY_BRIDGE : NONE;
+            default -> NONE;
+        };
     }
 
     /**
