@@ -1,18 +1,18 @@
 /*
  * Alix, A Lucene Indexer for XML documents.
- * 
+ *
  * Copyright 2016 Frédéric Glorieux <frederic.glorieux@fictif.org>
- * Copyright 2009 Pierre Dittgen <pierre@dittgen.org> 
+ * Copyright 2009 Pierre Dittgen <pierre@dittgen.org>
  *                Frédéric Glorieux <frederic.glorieux@fictif.org>
  *
  * Alix is a java library to index and search XML text documents
  * with Lucene https://lucene.apache.org/core/
  * including linguistic tools for French,
  * available under Apache license.
- * 
+ *
  * Alix has been started in 2009 under the javacrim project
  * https://sf.net/projects/javacrim/
- * for a java course at Inalco  http://www.er-tim.fr/
+ * for a java course at Inalco  http://www.lat-mosaique.com/
  * Alix continues the concepts of SDX under another licence
  * «Système de Documentation XML»
  * 2000-2010  Ministère de la culture et de la communication (France), AJLSM.
@@ -32,77 +32,58 @@
  */
 package com.github.oeuvres.alix.lucene.analysis.fr;
 
-
 import java.io.IOException;
 
-import org.apache.lucene.analysis.CharArraySet;
-
 import org.apache.lucene.analysis.CharArrayMap;
+import org.apache.lucene.analysis.CharArraySet;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.apache.lucene.util.AttributeSource;
 
+import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.TokenStateQueue;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 
-import static com.github.oeuvres.alix.common.Upos.*;
-
 /**
- * A filter that decomposes words on a list of suffixes and prefixes, mainly to handle
- * hyphenation and apostrophe elision in French. The original token is broken and lost,
- * offsets are precisely kept, so that word counting and stats are not biased by multiple
- * words on same positions.
+ * Splits French elided prefixes and hyphenated clitics into successive tokens.
+ * The input must use canonical ASCII apostrophes and hyphens. Offsets refer
+ * to the source spans. A preceding boundary and position increment belong
+ * only to the first emitted part of the original token. XML and keyword
+ * tokens are passed through unchanged, including protected mathematical forms.
  *
- * <p><b>Input contract:</b> apostrophe and hyphen confusables are expected to be canonicalized
- * upstream (e.g. by a {@code MappingCharFilter}) before this filter runs: every apostrophe is
- * U+0027 {@code '} and every hyphen is U+002D {@code -}. This filter does no general character
- * folding. As a narrow defensive cleanup, one trailing U+0027 {@code '} or U+2019 {@code ’}
- * apostrophe is removed before splitting. Other curly quotes, non-breaking hyphens, soft hyphens,
- * etc. are treated as ordinary letters and will not trigger a split. Lexicalized entries in
- * {@link #KEEP_AS_IS} and the {@link #PREFIX} / {@link #SUFFIX} keys must therefore use the
- * canonical characters.</p>
+ * <p>Standalone elided prefixes, which can occur at inline markup boundaries,
+ * retain their lexical value instead of losing their apostrophe. Ambiguous
+ * standalone l' and s' are retained for subsequent linguistic analysis.</p>
  *
- * https://fr.wikipedia.org/wiki/Emploi_du_trait_d%27union_pour_les_pr%C3%A9fixes_en_fran%C3%A7ais
- *
- * Known bugs: donne-m'en, emmène-m'y, dessine-m'en.
+ * <p>Known unsupported combinations include donne-m'en, emmène-m'y and
+ * dessine-m'en.</p>
  */
 public class FrenchCliticSplitFilter extends TokenFilter
 {
-    /**
-     * Hard safety cap on the number of clitic splits attempted for a single token.
-     *
-     * <p>Rationale: pathological inputs like "fais-le-le-le-..." should not explode the queue
-     * nor throw; the filter should fall back to emitting the original token.</p>
-     */
+    /** Maximum number of queued split parts. */
     private static final int MAX_SPLITS = 8;
 
-
-    /** The term provided by the Tokenizer */
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
-    /** Char index in source text. */
     private final OffsetAttribute offsetAtt = addAttribute(OffsetAttribute.class);
-    /** A linguistic category as a short number, see {@link Upos} */
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
-
-    /** Ring-buffer of stored token states (lazy init). */
+    private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
+    private final BoundaryAttribute boundaryAtt = addAttribute(BoundaryAttribute.class);
     private TokenStateQueue queue;
-
-    /** Snapshot of the current token before any split, used for rollback. */
     private AttributeSource original;
-
-    /** Scratch attribute source used to build buffered tokens without mutating current token. */
     private AttributeSource scratch;
     private CharTermAttribute scratchTerm;
     private OffsetAttribute scratchOffset;
     private PositionIncrementAttribute scratchPosInc;
+    private BoundaryAttribute scratchBoundary;
 
-    /** Tokens that must never be split (case-insensitive lookup in {@link #keepAsIs()}). */
+    /** Lexicalized forms that must remain intact. */
     private static final CharArraySet KEEP_AS_IS = new CharArraySet(32, true);
     static {
-        // Lexicalized form: splitting "quelqu'un" into "quelque" + "un" is usually undesirable.
         KEEP_AS_IS.add("c'est-à-dire");
         KEEP_AS_IS.add("d'abord");
         KEEP_AS_IS.add("d'accord");
@@ -124,21 +105,20 @@ public class FrenchCliticSplitFilter extends TokenFilter
         KEEP_AS_IS.add("quelqu'un");
     }
 
-    /** Expansion of {@code s'} before {@code il} or {@code ils}. */
+    /** Expansion of s' before il or ils. */
     private static final char[] SI = "si".toCharArray();
 
-    /** Ellisions prefix (case-insensitive). */
+    /** Elided prefix mappings. */
     private static final CharArrayMap<char[]> PREFIX = new CharArrayMap<>(30, true);
     static {
-        // CharArrayMap is ignoreCase=true, do not duplicate case variants.
         PREFIX.put("c'", "ce".toCharArray());
         PREFIX.put("d'", "de".toCharArray());
         PREFIX.put("j'", "je".toCharArray());
         PREFIX.put("jusqu'", "jusque".toCharArray());
-        PREFIX.put("l'", "l'".toCharArray()); // je l'aime: le/la ambiguous
+        PREFIX.put("l'", "l'".toCharArray());
         PREFIX.put("lorsqu'", "lorsque".toCharArray());
         PREFIX.put("m'", "me".toCharArray());
-        PREFIX.put("n'", "ne".toCharArray()); // N'y va pas.
+        PREFIX.put("n'", "ne".toCharArray());
         PREFIX.put("presqu'", "presque".toCharArray());
         PREFIX.put("puisqu'", "puisque".toCharArray());
         PREFIX.put("qu'", "que".toCharArray());
@@ -148,142 +128,119 @@ public class FrenchCliticSplitFilter extends TokenFilter
         PREFIX.put("très-", "très".toCharArray());
     }
 
-    /**
-     * Apostrophe suffixes anchored on the last apostrophe (case-insensitive), distinct from
-     * {@link #PREFIX} which is anchored on the first. Currently a single entry: the English/Latin
-     * genitive marker on a foreign proper noun (Piaget's), dropped with no residual token, same
-     * convention as the euphonic {@code -t} in {@link #SUFFIX}.
-     */
+    /** Apostrophe suffix mappings; null means the suffix is not emitted. */
     private static final CharArrayMap<char[]> APOS_SUFFIX = new CharArrayMap<>(4, true);
     static {
-        APOS_SUFFIX.put("'s", null); // Piaget's -> Piaget
+        APOS_SUFFIX.put("'s", null);
     }
 
-    /** Hyphen suffixes (case-insensitive: "dit-Il" should behave like "dit-il"). */
+    /** Hyphen suffix mappings; null means the suffix is not emitted. */
     private static final CharArrayMap<char[]> SUFFIX = new CharArrayMap<>(30, true);
     static {
-        SUFFIX.put("-ce", "ce".toCharArray()); // Serait-ce ?
-        SUFFIX.put("-ci", null);               // cette année-ci, ceux-ci.
-        SUFFIX.put("-elle", "elle".toCharArray());   // dit-elle.
-        SUFFIX.put("-elles", "elles".toCharArray()); // disent-elles.
-        SUFFIX.put("-en", "en".toCharArray());       // parlons-en.
+        SUFFIX.put("-ce", "ce".toCharArray());
+        SUFFIX.put("-ci", null);
+        SUFFIX.put("-elle", "elle".toCharArray());
+        SUFFIX.put("-elles", "elles".toCharArray());
+        SUFFIX.put("-en", "en".toCharArray());
         SUFFIX.put("-eux", "eux".toCharArray());
-        SUFFIX.put("-il", "il".toCharArray());       // dit-il.
-        SUFFIX.put("-ils", "ils".toCharArray());     // disent-ils.
-        SUFFIX.put("-je", "je".toCharArray());       // dis-je.
-        SUFFIX.put("-la", "la".toCharArray());       // prends-la !
-        SUFFIX.put("-là", null);                     // cette année-là, ceux-là.
-        SUFFIX.put("-le", "le".toCharArray());       // rends-le !
-        SUFFIX.put("-les", "les".toCharArray());     // rends-les !
-        SUFFIX.put("-leur", "leur".toCharArray());   // rends-leur !
-        SUFFIX.put("-lui", "lui".toCharArray());     // rends-lui !
+        SUFFIX.put("-il", "il".toCharArray());
+        SUFFIX.put("-ils", "ils".toCharArray());
+        SUFFIX.put("-je", "je".toCharArray());
+        SUFFIX.put("-la", "la".toCharArray());
+        SUFFIX.put("-là", null);
+        SUFFIX.put("-le", "le".toCharArray());
+        SUFFIX.put("-les", "les".toCharArray());
+        SUFFIX.put("-leur", "leur".toCharArray());
+        SUFFIX.put("-lui", "lui".toCharArray());
         SUFFIX.put("-me", "me".toCharArray());
-        SUFFIX.put("-moi", "moi".toCharArray());     // laissez-moi !
-        SUFFIX.put("-nous", "nous".toCharArray());   // laisse-nous.
-        SUFFIX.put("-on", "on".toCharArray());       // dit-on.
-        SUFFIX.put("-t", null);                      // habite-t-il ici ?
+        SUFFIX.put("-moi", "moi".toCharArray());
+        SUFFIX.put("-nous", "nous".toCharArray());
+        SUFFIX.put("-on", "on".toCharArray());
+        SUFFIX.put("-t", null);
         SUFFIX.put("-te", "te".toCharArray());
         SUFFIX.put("-toi", "toi".toCharArray());
-        SUFFIX.put("-tu", "tu".toCharArray());       // viendras-tu ?
-        SUFFIX.put("-vous", "vous".toCharArray());   // voulez-vous ?
-        SUFFIX.put("-y", "y".toCharArray());         // allons-y.
+        SUFFIX.put("-tu", "tu".toCharArray());
+        SUFFIX.put("-vous", "vous".toCharArray());
+        SUFFIX.put("-y", "y".toCharArray());
     }
 
     /**
-     * @param input upstream token stream, expected to deliver canonical apostrophes/hyphens.
+     * Creates a clitic splitter.
+     * @param input upstream token stream with canonical apostrophes and hyphens
      */
-    public FrenchCliticSplitFilter(TokenStream input) {
+    public FrenchCliticSplitFilter(final TokenStream input)
+    {
         super(input);
     }
 
+    /**
+     * Emits the next token or split part, retaining protected upstream annotations.
+     * @return true if a token is emitted, false at end of input
+     * @throws IOException if the upstream stream cannot advance
+     */
     @Override
     public final boolean incrementToken() throws IOException
     {
         ensureQueue();
-
-        // Emit buffered tokens first
         if (!queue.isEmpty()) {
             clearAttributes();
             queue.removeFirst(this);
         }
-        else if (!input.incrementToken()) {
-            return false;
-        }
+        else if (!input.incrementToken()) return false;
 
-        // do not try to split in XML tags
-        if (posAtt.getPos() == XML.ordinal()) {
-            return true;
-        }
+        if (keywordAtt.isKeyword() || posAtt.getPos() == Upos.XML.ordinal()) return true;
 
-        // Strip one trailing apostrophe before lexicalized-form lookup and rollback capture.
         final int termLength = termAtt.length();
         if (termLength > 1) {
-            final char last = termAtt.buffer()[termLength - 1];
+            final char last = termAtt.charAt(termLength - 1);
             if (last == '\'' || last == '\u2019') {
+                // Standalone clitics may precede an inline XML tag or a space.
+                // Unlike ordinary trailing quotation marks, they are lexical.
+                final char[] buf = termAtt.buffer();
+                if (last == '\u2019') buf[termLength - 1] = '\'';
+                final char[] value = PREFIX.get(buf, 0, termLength);
+                if (value != null) {
+                    if (!(termLength == 2 && (buf[0] == 's' || buf[0] == 'S'))) {
+                        termAtt.copyBuffer(value, 0, value.length);
+                    }
+                    return true;
+                }
                 termAtt.setLength(termLength - 1);
                 offsetAtt.setOffset(offsetAtt.startOffset(), offsetAtt.endOffset() - 1);
             }
         }
-
-        // Some lexicalized forms should never be split.
-        if (keepAsIs()) {
-            return true;
-        }
-
-        // Capture the token state before any splitting.
+        if (keepAsIs()) return true;
         this.copyTo(original);
 
         while (true) {
             final int len = termAtt.length();
             if (len <= 1) return true;
-
             final char[] buf = termAtt.buffer();
-
-            final int hyphLast = lastHyphenIndex(buf, len);
+            final int hyphLast = lastIndex(buf, len, '-');
             final int aposFirst = firstAposIndex(buf, len);
-
             if (aposFirst < 0 && hyphLast < 0) return true;
-            if (aposFirst == len - 1) return true;             // repeated trailing apostrophe
-            // No separate guard for hyphLast == 0 / len - 1: the suffix block below already
-            // requires hyphLast > 0, and a 1-char suffix lookup never matches SUFFIX (min key
-            // length 2), so both boundary cases fall through correctly on their own. A combined
-            // early return here previously skipped the apostrophe-prefix split whenever a
-            // boundary hyphen coexisted with a splittable apostrophe, e.g. "l'intelli-".
+            if (aposFirst == len - 1) return true;
 
-            // Prefix split on apostrophe. prefixLen < len is guaranteed by the
-            // (aposFirst == len - 1) return above. Proper nouns (D'Alembert,
-            // L'Oréal) are split here and must be re-merged by MWEFilter.
             if (aposFirst > 0) {
                 final int prefixLen = aposFirst + 1;
                 char[] value = PREFIX.get(buf, 0, prefixLen);
                 if (value != null) {
-                    // French si elides only before il/ils: s'il -> si il, s'ils -> si ils.
-                    // Other s' forms remain reflexive se: s'imagine -> se imagine.
-                    if (prefixLen == 2
-                            && (buf[0] == 's' || buf[0] == 'S')
-                            && isIlOrIls(buf, prefixLen, len - prefixLen)) {
-                        value = SI;
-                    }
+                    if (prefixLen == 2 && (buf[0] == 's' || buf[0] == 'S')
+                            && isIlOrIls(buf, prefixLen, len - prefixLen)) value = SI;
                     if (queue.size() >= MAX_SPLITS) {
                         rollbackToOriginal();
                         return true;
                     }
                     final int startOffset = offsetAtt.startOffset();
-                    bufferLastFromCurrent(buf, prefixLen, len - prefixLen,
-                            startOffset + prefixLen, offsetAtt.endOffset());
+                    bufferFromCurrent(buf, prefixLen, len - prefixLen,
+                        startOffset + prefixLen, offsetAtt.endOffset(), false);
                     termAtt.copyBuffer(value, 0, value.length);
                     offsetAtt.setOffset(startOffset, startOffset + prefixLen);
                     return true;
                 }
             }
 
-            // Suffix split on apostrophe, anchored on the LAST apostrophe (distinct from
-            // aposFirst above, which anchors the prefix-elision check). aposLast is only
-            // computed when an apostrophe exists at all; for the common single-apostrophe
-            // token aposLast == aposFirst, so the prefix check above already ran and failed
-            // to match before this is tried. aposLast > 0 mirrors hyphLast > 0 below: it
-            // guarantees a non-empty remainder before the apostrophe.
-            final int aposLast = (aposFirst < 0) ? -1 : lastAposIndex(buf, len);
+            final int aposLast = aposFirst < 0 ? -1 : lastIndex(buf, len, '\'');
             if (aposLast > 0) {
                 final int suffixLen = len - aposLast;
                 if (APOS_SUFFIX.containsKey(buf, aposLast, suffixLen)) {
@@ -293,8 +250,8 @@ public class FrenchCliticSplitFilter extends TokenFilter
                             rollbackToOriginal();
                             return true;
                         }
-                        bufferFirstFromCurrent(value, 0, value.length,
-                                offsetAtt.startOffset() + aposLast, offsetAtt.endOffset());
+                        bufferFromCurrent(value, 0, value.length,
+                            offsetAtt.startOffset() + aposLast, offsetAtt.endOffset(), true);
                     }
                     offsetAtt.setOffset(offsetAtt.startOffset(), offsetAtt.startOffset() + aposLast);
                     termAtt.setLength(aposLast);
@@ -302,7 +259,6 @@ public class FrenchCliticSplitFilter extends TokenFilter
                 }
             }
 
-            // Suffix split on hyphen
             if (hyphLast > 0) {
                 final int suffixLen = len - hyphLast;
                 if (SUFFIX.containsKey(buf, hyphLast, suffixLen)) {
@@ -312,19 +268,22 @@ public class FrenchCliticSplitFilter extends TokenFilter
                             rollbackToOriginal();
                             return true;
                         }
-                        bufferFirstFromCurrent(value, 0, value.length,
-                                offsetAtt.startOffset() + hyphLast, offsetAtt.endOffset());
+                        bufferFromCurrent(value, 0, value.length,
+                            offsetAtt.startOffset() + hyphLast, offsetAtt.endOffset(), true);
                     }
                     offsetAtt.setOffset(offsetAtt.startOffset(), offsetAtt.startOffset() + hyphLast);
                     termAtt.setLength(hyphLast);
                     continue;
                 }
             }
-
-            return true; // term is OK like that
+            return true;
         }
     }
 
+    /**
+     * Resets the filter and buffered token states.
+     * @throws IOException if the upstream stream cannot reset
+     */
     @Override
     public void reset() throws IOException
     {
@@ -333,145 +292,96 @@ public class FrenchCliticSplitFilter extends TokenFilter
     }
 
     /**
-     * Buffer a token at the front of the queue, built from the current token state
-     * (all attributes copied) with term and offsets overridden.
-     *
-     * <p>Position increment is normalized to 1 so that gaps from the original token are not
-     * duplicated on generated tokens.</p>
+     * Buffers a split-off part with its own source offsets and one position.
+     * Neither the original leading gap nor its boundary is duplicated.
+     * @param buf split part characters
+     * @param off first character
+     * @param len number of characters
+     * @param startOffset start of the source span
+     * @param endOffset end of the source span
+     * @param first true to insert before other buffered parts (a suffix)
      */
-    private void bufferFirstFromCurrent(
-        final char[] buf,
-        final int off,
-        final int len,
-        final int startOffset,
-        final int endOffset
-    ) {
+    private void bufferFromCurrent(final char[] buf, final int off, final int len,
+        final int startOffset, final int endOffset, final boolean first)
+    {
         this.copyTo(scratch);
         scratchTerm.copyBuffer(buf, off, len);
         scratchOffset.setOffset(startOffset, endOffset);
         scratchPosInc.setPositionIncrement(1);
-        queue.addFirst(scratch);
+        scratchBoundary.setBoundary(BoundaryAttribute.NONE);
+        if (first) queue.addFirst(scratch);
+        else queue.addLast(scratch);
     }
 
-    /**
-     * Buffer a token at the end of the queue, built from the current token state
-     * (all attributes copied) with term and offsets overridden.
-     *
-     * <p>Position increment is normalized to 1 so that gaps from the original token are not
-     * duplicated on generated tokens.</p>
-     */
-    private void bufferLastFromCurrent(
-        final char[] buf,
-        final int off,
-        final int len,
-        final int startOffset,
-        final int endOffset
-    ) {
-        this.copyTo(scratch);
-        scratchTerm.copyBuffer(buf, off, len);
-        scratchOffset.setOffset(startOffset, endOffset);
-        scratchPosInc.setPositionIncrement(1);
-        queue.addLast(scratch);
-    }
-
-    /**
-     * Lazily create the token-state queue and the scratch/rollback attribute sources.
-     * Deferred to the first {@link #incrementToken()} so all attributes are registered first.
-     */
-    private void ensureQueue() {
+    /** Initializes the queue and reusable attribute snapshots on first use. */
+    private void ensureQueue()
+    {
         if (queue != null) return;
-
-        queue = new TokenStateQueue(
-            MAX_SPLITS,
-            MAX_SPLITS,
-            TokenStateQueue.OverflowPolicy.THROW,
-            this
-        );
-
+        queue = new TokenStateQueue(MAX_SPLITS, MAX_SPLITS,
+            TokenStateQueue.OverflowPolicy.THROW, this);
         scratch = this.cloneAttributes();
         scratch.clearAttributes();
         scratchTerm = scratch.getAttribute(CharTermAttribute.class);
         scratchOffset = scratch.getAttribute(OffsetAttribute.class);
         scratchPosInc = scratch.getAttribute(PositionIncrementAttribute.class);
-
+        scratchBoundary = scratch.getAttribute(BoundaryAttribute.class);
         original = this.cloneAttributes();
         original.clearAttributes();
     }
 
     /**
-     * @return index of the first canonical apostrophe ({@code '}) in {@code buf[0, len)},
-     *         or {@code -1} if none.
+     * Finds the first canonical apostrophe.
+     * @param buf token buffer
+     * @param len token length
+     * @return character index, or -1 if absent
      */
-    private static int firstAposIndex(final char[] buf, final int len) {
-        for (int i = 0; i < len; i++) {
-            if (buf[i] == '\'') return i;
-        }
+    private static int firstAposIndex(final char[] buf, final int len)
+    {
+        for (int i = 0; i < len; i++) if (buf[i] == '\'') return i;
         return -1;
     }
 
-
     /**
-     * Tests whether a token remainder is the French pronoun {@code il} or {@code ils}.
-     *
-     * <p>This is used to disambiguate the elision {@code s'}: French {@code si}
-     * elides only before {@code il}/{@code ils}, whereas other {@code s'} prefixes
-     * are treated as reflexive {@code se}.</p>
-     *
+     * Tests whether a remainder is il or ils, ignoring case.
      * @param buf token buffer
      * @param off start of the remainder
      * @param len remainder length
-     * @return {@code true} for {@code il} or {@code ils}, case-insensitively
+     * @return true for il or ils
      */
     private static boolean isIlOrIls(final char[] buf, final int off, final int len)
     {
         if (len != 2 && len != 3) return false;
         if ((buf[off] != 'i' && buf[off] != 'I')
-                || (buf[off + 1] != 'l' && buf[off + 1] != 'L')) {
-            return false;
-        }
+                || (buf[off + 1] != 'l' && buf[off + 1] != 'L')) return false;
         return len == 2 || buf[off + 2] == 's' || buf[off + 2] == 'S';
     }
 
     /**
-     * Case-insensitive lookup for tokens that must not be split. The buffer is assumed canonical
-     * (apostrophes/hyphens already folded upstream); {@link #KEEP_AS_IS} handles case on lookup.
-     *
-     * @return {@code true} if the current term is a lexicalized form to keep intact.
+     * Tests whether the token is a lexicalized exception.
+     * @return true if it must not be split
      */
-    private boolean keepAsIs() {
-        final int len = termAtt.length();
-        return len > 0 && KEEP_AS_IS.contains(termAtt.buffer(), 0, len);
+    private boolean keepAsIs()
+    {
+        return termAtt.length() > 0 && KEEP_AS_IS.contains(termAtt.buffer(), 0, termAtt.length());
     }
 
     /**
-     * @return index of the last canonical apostrophe ({@code '}) in {@code buf[0, len)},
-     *         or {@code -1} if none.
+     * Finds the last occurrence of a delimiter.
+     * @param buf token buffer
+     * @param len token length
+     * @param delimiter character to find
+     * @return character index, or -1 if absent
      */
-    private static int lastAposIndex(final char[] buf, final int len) {
-        for (int i = len - 1; i >= 0; i--) {
-            if (buf[i] == '\'') return i;
-        }
+    private static int lastIndex(final char[] buf, final int len, final char delimiter)
+    {
+        for (int i = len - 1; i >= 0; i--) if (buf[i] == delimiter) return i;
         return -1;
     }
 
-    /**
-     * @return index of the last canonical hyphen ({@code -}) in {@code buf[0, len)},
-     *         or {@code -1} if none.
-     */
-    private static int lastHyphenIndex(final char[] buf, final int len) {
-        for (int i = len - 1; i >= 0; i--) {
-            if (buf[i] == '-') return i;
-        }
-        return -1;
-    }
-
-    /**
-     * Restore the token captured in {@link #original} and drop any buffered states.
-     * Used as the no-split fallback when the split budget would be exceeded.
-     */
-    private void rollbackToOriginal() {
+    /** Restores the unsplit token if the split budget is exceeded. */
+    private void rollbackToOriginal()
+    {
         if (queue != null) queue.clear();
         original.copyTo(this);
     }
-
 }

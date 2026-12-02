@@ -22,13 +22,13 @@ import com.github.oeuvres.alix.util.Char;
  * short subscripted letter groups (Pr₁), consecutive indexed groups (A₁b₁c₁),
  * and short Latin/Greek labels (Pαβ). Each group of a concatenated indexed
  * expression must carry its own strong suffix: A₁et is not accepted as a whole.
- * Bare letters, short Greek sequences, ASCII apostrophes and letter
+ * Bare letters, short ASCII labels (A1, B2), short Greek sequences, ASCII apostrophes and letter
  * superscripts require contextual evidence. Ordinary words, Roman ordinals,
  * initials and editorial keywords are not changed merely because of their shape.
  * Terms, offsets and positions are unchanged.
  *
- * <p>Run before clitic splitting, dictionary replacement and numerical
- * recognition; preceding structural boundaries must be available to this filter.
+ * <p>Run after markup boundary recognition and before clitic splitting,
+ * dictionary replacement and numerical recognition.
  * Protected variables carry SYMmath and KeywordAttribute. The clitic splitter must respect the keyword
  * flag and must not propagate a preceding boundary to split-off tokens.</p>
  */
@@ -157,6 +157,26 @@ public final class MathVariableFilter extends TokenFilter
         if (queue != null) queue.clear();
         exhausted = false;
         cueState = listState = NONE;
+    }
+
+    /**
+     * Tests a short uppercase ASCII label with a decimal index. Such forms
+     * are only candidates: operator, cue or coordinated-label context is
+     * required before they are protected as mathematical notation.
+     * @param term token under consideration
+     * @param end exclusive end, without a retained abbreviation dot
+     * @return true for one or two capital letters and one to three digits
+     */
+    private static boolean asciiLabel(final CharSequence term, final int end)
+    {
+        int i = 0;
+        while (i < end && term.charAt(i) >= 'A' && term.charAt(i) <= 'Z') i++;
+        if (i < 1 || i > 2 || end - i < 1 || end - i > 3) return false;
+        while (i < end) {
+            final char c = term.charAt(i++);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
     }
 
     /**
@@ -475,6 +495,6 @@ public final class MathVariableFilter extends TokenFilter
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
         final int end = term.length() - (dotted(slot) ? 1 : 0);
         return singleLetter(term, end) || indexedGroups(term, end)
-            || mixedLabel(term, end) || greekSequence(term, end);
+            || mixedLabel(term, end) || greekSequence(term, end) || asciiLabel(term, end);
     }
 }

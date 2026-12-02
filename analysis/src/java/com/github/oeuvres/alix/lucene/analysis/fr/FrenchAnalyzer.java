@@ -399,9 +399,13 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
      */
     private TokenStream canonicChain(TokenStream stream)
     {
-        stream = new MathVariableFilter(stream);
-        stream = new FrenchCliticSplitFilter(stream);
         stream = new MarkupBoundaryFilter(stream);
+        stream = new MathVariableFilter(stream,
+            new CharArraySet(List.of("variable", "variables", "classe", "classes",
+                "ensemble", "ensembles", "relation", "relations"), true),
+            new CharArraySet(List.of("entre", "de"), true),
+            new CharArraySet(List.of("et", "ou"), true));
+        stream = new FrenchCliticSplitFilter(stream);
         stream = new ReplaceFilter(stream, normalizer);
         stream = new NumberFilter(stream, numbers);
         stream = new AgeFilter(stream);
