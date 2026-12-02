@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.fr.FrenchCliticSplitFilter;
+import com.github.oeuvres.alix.lucene.analysis.fr.FrenchMathVariableFilter;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
@@ -160,9 +161,9 @@ public class MathVariableFilterTest
      * @param input upstream token stream
      * @return configured recognizer
      */
-    private static MathVariableFilter math(final TokenStream input)
+    private static FrenchMathVariableFilter math(final TokenStream input)
     {
-        return new MathVariableFilter(input,
+        return new FrenchMathVariableFilter(input,
             new CharArraySet(List.of("classe", "relation"), true),
             new CharArraySet(List.of("entre", "de"), true),
             new CharArraySet(List.of("et", "ou"), true));
