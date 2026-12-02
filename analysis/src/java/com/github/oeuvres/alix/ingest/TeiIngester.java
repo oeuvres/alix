@@ -4,10 +4,12 @@ import com.github.oeuvres.alix.util.Dir;
 import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.XsltJarResolver;
 
+import net.sf.saxon.Configuration;
 import net.sf.saxon.TransformerFactoryImpl;
+import net.sf.saxon.s9api.XdmNode;
+import net.sf.saxon.tree.tiny.TinyBuilder;
 import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
-import org.apache.lucene.index.Term;
 import org.apache.lucene.store.FSDirectory;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
@@ -18,6 +20,7 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.parsers.SAXParserFactory;
 import javax.xml.transform.ErrorListener;
+import javax.xml.transform.Result;
 import javax.xml.transform.Source;
 import javax.xml.transform.SourceLocator;
 import javax.xml.transform.Templates;
@@ -38,7 +41,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Objects;
 
-import static com.github.oeuvres.alix.common.Names.ALIX_FILESTEM;
 import static org.apache.lucene.index.IndexWriterConfig.OpenMode.CREATE;
 
 /**
@@ -47,7 +49,8 @@ import static org.apache.lucene.index.IndexWriterConfig.OpenMode.CREATE;
  * TEI XMLReader
  * → [optional cfg.prexslt] (filesystem)
  * → alix.xsl (classpath/JAR, imports resolved by XsltJarResolver)
- * → AlixSaxHandler (accumulator + consumer)
+ * → Alix tree of the file (Saxon TinyTree, never serialized)
+ * → AlixLuceneConsumer (one atomic addDocuments per file)
  *
  * Index write policy:
  * - build into indexroot/name_tmp
@@ -82,6 +85,8 @@ public final class TeiIngester
     };
 
     private final Report rep;
+    /** Saxon configuration of {@link #stf}, for building result trees. */
+    private final Configuration config;
     private final SAXTransformerFactory stf;
     private final XsltJarResolver resolver;
     private final Templates alixTpl;
@@ -91,7 +96,9 @@ public final class TeiIngester
     {
         this.rep = (rep != null) ? rep : Report.ReportNull.INSTANCE;
         
-        this.stf = (SAXTransformerFactory) new TransformerFactoryImpl();
+        final TransformerFactoryImpl factory = new TransformerFactoryImpl();
+        this.stf = factory;
+        this.config = factory.getConfiguration();
         this.resolver = new XsltJarResolver(TeiIngester.class);
         this.stf.setURIResolver(resolver);
         this.stf.setErrorListener(XSLT_ERROR_LISTENER);
@@ -108,9 +115,9 @@ public final class TeiIngester
      * {@code luceneRoot/name.tmp}, with its {@code alix.xml}. The live index is not touched;
      * call {@link #publish(IngestConfig)} once sidecars have been added to the returned directory.
      * <p>
-     * A file that fails is reported and removed from the index (by its {@code ALIX_FILESTEM}),
-     * so no partial book is kept; ingestion goes on with the next file. A failure of the
-     * {@link IndexWriter} itself aborts the whole run.
+     * The documents of a file are added in one atomic call, after its whole Alix tree is built:
+     * a file that fails is reported and contributes no document; ingestion goes on with the next
+     * file. A failure of the {@link IndexWriter} itself aborts the whole run.
      * </p>
      * <p>
      * {@code iwc} is modified (open mode set to {@code CREATE}) and, as any Lucene
@@ -158,9 +165,7 @@ public final class TeiIngester
                     if (!writer.isOpen()) {
                         throw new IOException("IndexWriter closed, ingestion aborted at " + tei, e);
                     }
-                    // An error in one file must not stop ingestion of the remaining corpus,
-                    // but its documents already added (book, first chapters) must go.
-                    writer.deleteDocuments(new Term(ALIX_FILESTEM, Dir.stem(tei)));
+                    // An error in one file must not stop ingestion of the remaining corpus.
                     rep.error(formatError(tei, e));
                     if (Boolean.getBoolean(DEBUG_PROPERTY)) {
                         e.printStackTrace(System.err);
@@ -288,11 +293,8 @@ public final class TeiIngester
     private void ingestOneFile(Path tei, Templates preTpl, AlixLuceneConsumer indexer) throws IOException, SAXException, ParserConfigurationException, TransformerConfigurationException
     {
         rep.info(tei.toString());
-        // Fresh per file (not shared): an error inside a field leaves the accumulator unusable
-        AlixDocument acc = new AlixDocument();
-        AlixSaxHandler sink = new AlixSaxHandler(acc, indexer, Dir.stem(tei));
-        
-        TransformerHandler first = buildXsltChain(preTpl, sink);
+        TinyBuilder tree = new TinyBuilder(config.makePipelineConfiguration());
+        TransformerHandler first = buildXsltChain(preTpl, tree);
         
         XMLReader xr = spf.newSAXParser().getXMLReader();
         secureXmlReader(xr);
@@ -305,6 +307,7 @@ public final class TeiIngester
             is.setSystemId(tei.toUri().toString());
             xr.parse(is);
         }
+        indexer.accept(new XdmNode(tree.getCurrentRoot()), Dir.stem(tei));
     }
     
     /**
@@ -312,11 +315,11 @@ public final class TeiIngester
      * Returned handler is the first to receive SAX events from the TEI XMLReader.
      * @throws TransformerConfigurationException 
      */
-    private TransformerHandler buildXsltChain(Templates preTpl, org.xml.sax.ContentHandler sink) throws TransformerConfigurationException 
+    private TransformerHandler buildXsltChain(Templates preTpl, Result result) throws TransformerConfigurationException 
     {
         TransformerHandler hAlix = stf.newTransformerHandler(alixTpl);
         hAlix.getTransformer().setErrorListener(XSLT_ERROR_LISTENER);
-        hAlix.setResult(new SAXResult(sink));
+        hAlix.setResult(result);
         
         if (preTpl == null)
             return hAlix;
@@ -330,11 +333,10 @@ public final class TeiIngester
     /**
      * Namespace-aware SAX factory refusing external entities and external DTD loading.
      * DOCTYPE declarations are accepted (internal subsets may be required by documents).
-     * Shared with {@link AlixXmlIngester}.
      *
      * @return configured factory
      */
-    static SAXParserFactory newSecureSaxFactory()
+    private static SAXParserFactory newSecureSaxFactory()
     {
         SAXParserFactory spf = SAXParserFactory.newInstance();
         spf.setNamespaceAware(true);
@@ -363,11 +365,11 @@ public final class TeiIngester
     
     /**
      * Forbids external DTD and schema access on one reader and resolves every external
-     * entity to empty content. Shared with {@link AlixXmlIngester}.
+     * entity to empty content.
      *
      * @param xr reader to configure
      */
-    static void secureXmlReader(XMLReader xr)
+    private static void secureXmlReader(XMLReader xr)
     {
         // JAXP access control properties (supported by many JDK parser stacks)
         try {

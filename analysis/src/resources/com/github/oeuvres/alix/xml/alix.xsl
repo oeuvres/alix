@@ -148,6 +148,10 @@
     </xsl:choose>
   </xsl:variable>
 
+  <xsl:template match="/alix:*" priority="1">
+    <xsl:copy-of select="."/>
+  </xsl:template>
+
   <!-- Root -->
   <xsl:template match="/*">
     <xsl:choose>
