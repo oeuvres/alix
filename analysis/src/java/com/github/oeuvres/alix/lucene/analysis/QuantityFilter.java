@@ -113,7 +113,8 @@ public final class QuantityFilter extends CompoundFilterBase
         if (token.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() == 0
                 || token.getAttribute(PositionLengthAttribute.class).getPositionLength() != 1) return false;
         final Upos tag = Upos.get(token.getAttribute(PosAttribute.class).getPos());
-        if (tag == Upos.NUMcard) return token.getAttribute(LemmaAttribute.class).length() != 0;
+        if (tag == null) return false;
+        if (tag.isA(Upos.NUMcard)) return token.getAttribute(LemmaAttribute.class).length() != 0;
         if (tag != Upos.TOKEN) return false;
         final CharSequence value = token.getAttribute(LemmaAttribute.class);
         if (value.length() == 0) return false;

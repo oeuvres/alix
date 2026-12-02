@@ -58,8 +58,12 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 /**
  * Annotates numbers before contextual POS tagging, without a lemmatizer or
  * a locale-specific runtime parser. Numerical lemmas use ASCII digits, decimal
- * points and no grouping spaces. Resolved cardinals receive NUMcard; ordinals
- * retain their suffix and receive ADJord. Raw NUM tokens come from the tokenizer.
+ * points and no grouping spaces. Resolved cardinals written entirely in words
+ * receive NUMword; figures, Roman numerals and mixed notation receive NUMcard.
+ * Ordinals retain their suffix
+ * and receive ADJord. Raw NUM tokens come from the tokenizer. Numerical
+ * values remain available to subsequent compound filters; this class does
+ * not infer calendar years or project semantic markers.
  *
  * <p>Lexical expressions are resolved by longest match against a shared lookup
  * table. Each scale multiplies the preceding block; successive scales must
@@ -125,8 +129,8 @@ public final class NumberFilter extends CompoundFilterBase
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
 
-    /** Accepted term and exclusive end index in the lookahead queue. */
-    private record Match(String value, int end) {}
+    /** Accepted numerical value, exclusive end index and presence of figure notation. */
+    private record Match(String value, int end, boolean figure) {}
 
     /**
      * Creates a number filter with a shared lexical resource.
@@ -161,7 +165,9 @@ public final class NumberFilter extends CompoundFilterBase
         final Match match = parseNumber();
         if (match == null) return false;
         merge(match.end, true);
-        posAtt.setPos(isOrdinal(match.value) ? ADJord.ordinal() : NUMcard.ordinal());
+        final Upos pos = isOrdinal(match.value) ? ADJord
+            : match.figure ? NUMcard : NUMword;
+        posAtt.setPos(pos.ordinal());
         lemmaAtt.setEmpty();
         lemmaAtt.append(match.value);
         lenAtt.setPositionLength(1);
@@ -266,32 +272,37 @@ public final class NumberFilter extends CompoundFilterBase
         final String raw = term.toString();
         if (pos == NUM.ordinal() || pos == NUMcard.ordinal() || pos == ADJord.ordinal()) {
             final String literal = normalizeLiteral(raw);
-            if (literal == null) return null;
+            if (literal == null) {
+                // Unicode Roman numerals may already carry NUM from the tokenizer.
+                if (raw.isEmpty() || raw.charAt(0) < '\u2160' || raw.charAt(0) > '\u216F') return null;
+                final String roman = normalizeRoman(raw);
+                return roman == null ? null : new Match(roman, start + 1, true);
+            }
             if (isUnsignedInteger(literal) && eligible(start + 1)) {
                 final String suffix = at(start + 1).getAttribute(CharTermAttribute.class).toString();
                 final String canonical = lexicon.get("@suffix:" + suffix);
                 // A separated plain 'e' may be a mathematical variable.
                 if (canonical != null && (!suffix.equalsIgnoreCase("e") || adjacent(start, start + 1))) {
-                    return new Match(literal + canonical, start + 2);
+                    return new Match(literal + canonical, start + 2, true);
                 }
             }
-            return new Match(literal, start + 1);
+            return new Match(literal, start + 1, true);
         }
         final String key = wordKey(raw);
         String value = lexicon.get(key);
-        Match best = value == null ? null : new Match(value, start + 1);
+        Match best = value == null ? null : new Match(value, start + 1, false);
         final StringBuilder candidate = new StringBuilder(key);
         int index = start + 1;
         while (lexicon.prefixes.contains(candidate) && eligible(index)) {
             candidate.append(' ').append(wordKey(at(index).getAttribute(CharTermAttribute.class).toString()));
             value = lexicon.get(candidate);
-            if (value != null) best = new Match(value, index + 1);
+            if (value != null) best = new Match(value, index + 1, false);
             index++;
         }
         if (best != null) return best;
         if (start == 0) {
             final String roman = normalizeRoman(raw);
-            if (roman != null) return new Match(roman, start + 1);
+            if (roman != null) return new Match(roman, start + 1, true);
         }
         return null;
     }
@@ -311,6 +322,7 @@ public final class NumberFilter extends CompoundFilterBase
 
     /**
      * Composes decreasing magnitude blocks, a possible sign and decimal part.
+     * Notation provenance follows only the accepted components, not lookahead.
      * Independent adjacent numerical literals are never combined.
      * @return accepted number, or null to replay the first input token unchanged
      * @throws IOException if the input cannot be read
@@ -321,8 +333,10 @@ public final class NumberFilter extends CompoundFilterBase
         if (atom == null) return null;
         String sign = "";
         boolean hasSign = false;
+        boolean figure = false;
         if (atom.value.equals("-") || atom.value.equals("+")) {
             hasSign = true;
+            figure = atom.figure;
             sign = atom.value.equals("-") ? "-" : "";
             atom = block(atom.end);
             if (atom == null) return null;
@@ -332,6 +346,7 @@ public final class NumberFilter extends CompoundFilterBase
         Match best = null;
         int index = atom.end;
         while (true) {
+            figure |= atom.figure;
             final boolean ambiguous = atom.value.startsWith("?");
             final String value = ambiguous ? atom.value.substring(1) : atom.value;
             if (value.startsWith("*")) {
@@ -342,7 +357,7 @@ public final class NumberFilter extends CompoundFilterBase
                         || (lastScale != null && scale.compareTo(lastScale) >= 0)) break;
                 total = total.add(scale);
                 lastScale = scale;
-                best = new Match(sign + total + ordinalSuffix(scaleText), index);
+                best = new Match(sign + total + ordinalSuffix(scaleText), index, figure);
                 if (isOrdinal(scaleText)) return best;
             }
             else if (isUnsignedInteger(value)) {
@@ -358,18 +373,20 @@ public final class NumberFilter extends CompoundFilterBase
                         total = total.add(number.multiply(scale));
                         lastScale = scale;
                         index = next.end;
-                        best = new Match(sign + total + ordinalSuffix(scaleText), index);
+                        figure |= next.figure;
+                        best = new Match(sign + total + ordinalSuffix(scaleText), index, figure);
                         if (isOrdinal(scaleText)) return best;
                     }
                     else break;
                 }
                 else {
                     if (!ambiguous || lastScale != null || hasSign) {
-                        best = new Match(sign + total.add(number), index);
+                        best = new Match(sign + total.add(number), index, figure);
                     }
                     if (next != null && next.value.equals(".")) {
                         final Match fraction = decimalTail(next.end);
-                        if (fraction != null) return new Match(canonicalDecimal(sign + total.add(number) + "." + fraction.value), fraction.end);
+                        if (fraction != null) return new Match(canonicalDecimal(sign + total.add(number) + "." + fraction.value), fraction.end,
+                            figure || next.figure || fraction.figure);
                     }
                     return best;
                 }
@@ -378,19 +395,20 @@ public final class NumberFilter extends CompoundFilterBase
                 if (ambiguous && lastScale == null && !hasSign) return best;
                 final BigInteger number = integerPart(value);
                 if (number == null || (lastScale != null && number.compareTo(lastScale) >= 0)) return best;
-                return new Match(sign + total.add(number) + ordinalSuffix(value), index);
+                return new Match(sign + total.add(number) + ordinalSuffix(value), index, figure);
             }
             else {
                 if (lastScale != null || value.equals(".") || value.equals("-") || value.equals("+")) return best;
                 // Already canonical decimal, scientific notation, signed literal or exact fraction.
                 if (hasSign && value.startsWith("-")) return null;
-                return new Match(sign + value, index);
+                return new Match(sign + value, index, figure);
             }
             final Match next = block(index);
             if (next == null) return best;
             if (next.value.equals(".")) {
                 final Match fraction = decimalTail(next.end);
-                return fraction == null ? best : new Match(canonicalDecimal(sign + total + "." + fraction.value), fraction.end);
+                return fraction == null ? best : new Match(canonicalDecimal(sign + total + "." + fraction.value), fraction.end,
+                    figure || next.figure || fraction.figure);
             }
             atom = next;
             index = atom.end;
@@ -411,6 +429,7 @@ public final class NumberFilter extends CompoundFilterBase
         String digits = decimalDigits(atom, start);
         if (!isUnsignedInteger(digits)) return null;
         int index = atom.end;
+        boolean figure = atom.figure;
         // Digit-by-digit forms preserve leading zeros after the decimal separator.
         if (digits.length() == 1) {
             final StringBuilder buf = new StringBuilder(digits);
@@ -418,11 +437,12 @@ public final class NumberFilter extends CompoundFilterBase
                 final String digit = decimalDigits(atom, index);
                 if (!isUnsignedInteger(digit) || digit.length() != 1) break;
                 buf.append(digit);
+                figure |= atom.figure;
                 index = atom.end;
             }
             digits = buf.toString();
         }
-        return new Match(digits, index);
+        return new Match(digits, index, figure);
     }
 
     /**

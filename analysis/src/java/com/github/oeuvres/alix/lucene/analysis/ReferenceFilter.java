@@ -114,13 +114,15 @@ public final class ReferenceFilter extends CompoundFilterBase
     private static int numberKind(final AttributeSource token)
     {
         final Upos tag = Upos.get(token.getAttribute(PosAttribute.class).getPos());
-        if (tag != Upos.NUMcard && tag != Upos.ADJord && tag != Upos.TOKEN) return 0;
+        if (tag == null) return 0;
+        final boolean cardinal = tag.isA(Upos.NUMcard);
+        if (!cardinal && tag != Upos.ADJord && tag != Upos.TOKEN) return 0;
         final CharSequence value = token.getAttribute(LemmaAttribute.class);
         int i = 0;
         while (i < value.length() && value.charAt(i) >= '0' && value.charAt(i) <= '9') i++;
         if (i == 0) return 0;
         if (i == value.length()) return tag == Upos.ADJord ? 0 : 1;
-        if (tag == Upos.NUMcard) return 0;
+        if (cardinal) return 0;
         return value.charAt(i) == 'e' && (i + 1 == value.length()
                 || (i + 2 == value.length() && value.charAt(i + 1) == 'r')) ? 2 : 0;
     }

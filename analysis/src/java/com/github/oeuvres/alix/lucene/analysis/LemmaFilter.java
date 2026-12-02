@@ -71,7 +71,7 @@ import com.github.oeuvres.alix.util.LemmaLexicon;
  * acronyms and protected proper names. Unknown capitalized forms are retained.
  * Sentence boundaries reset the sentence-start state. XML and punctuation do
  * not consume it. POS is never changed by lexical lookup; accepted numerical
- * candidates are refined to NUMcard or ADJord.</p>
+ * candidates are refined to NUMcard, NUMword or ADJord.</p>
  */
 public final class LemmaFilter extends TokenFilter
 {
@@ -163,7 +163,7 @@ public final class LemmaFilter extends TokenFilter
         if (keywordAtt.isKeyword()) return true;
 
         // These annotations have already been resolved by upstream rules.
-        if (pos == Upos.NUMcard || pos == Upos.NUMdate || pos == Upos.ADJord
+        if (pos.isA(Upos.NUMcard) || pos == Upos.NUMdate || pos == Upos.ADJord
                 || pos == Upos.NOUNage || pos == Upos.NOUNqty || base == Upos.SYM) {
             return true;
         }
@@ -172,7 +172,9 @@ public final class LemmaFilter extends TokenFilter
         final Upos candidate = numericCandidate(lemmaAtt);
         if (candidate != null) {
             if (base == Upos.NUM || (candidate == Upos.ADJord && base == Upos.ADJ)) {
-                posAtt.setPos(candidate.ordinal());
+                final Upos resolved = candidate == Upos.NUMcard
+                    ? cardinalCandidate(termAtt) : candidate;
+                posAtt.setPos(resolved.ordinal());
                 return true;
             }
             lemmaAtt.setEmpty();
@@ -216,6 +218,19 @@ public final class LemmaFilter extends TokenFilter
         super.reset();
         sentenceStart = true;
         probe.clear();
+    }
+
+    /**
+     * Refines an already validated integer candidate. Under NumberFilter's
+     * current contract, unresolved cardinals are lexical number words or
+     * single-letter ASCII Roman numerals. No numerical value is parsed here.
+     * @param term original surface token of the validated candidate
+     * @return cardinal category distinguishing words from Roman notation
+     */
+    private static Upos cardinalCandidate(final CharSequence term)
+    {
+        return term.length() == 1 && "IVXLCDM".indexOf(term.charAt(0)) >= 0
+            ? Upos.NUMcard : Upos.NUMword;
     }
 
     /**

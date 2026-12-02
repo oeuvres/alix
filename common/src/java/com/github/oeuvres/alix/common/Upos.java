@@ -93,6 +93,8 @@ public enum Upos
     NUM,
     /** Cardinal number with a resolved canonical numerical value. */
     NUMcard(NUM),
+    /** Cardinal number written entirely in words. */
+    NUMword(NUMcard),
     /** Explicitly normalized date, century, or period. */
     NUMdate(NUM),
     /** Numbered reference, e.g. chapitre IV. */
@@ -246,6 +248,20 @@ public enum Upos
     public static Upos get(final String name)
     {
         return name == null ? null : BY_NAME.get(name);
+    }
+
+    /**
+     * Tests whether this tag is the specified category or one of its refinements.
+     *
+     * @param category category to test, possibly null
+     * @return true if this tag belongs to the category; false for null
+     */
+    public boolean isA(final Upos category)
+    {
+        for (Upos tag = this; tag != null; tag = tag.parent) {
+            if (tag == category) return true;
+        }
+        return false;
     }
 
     /**
