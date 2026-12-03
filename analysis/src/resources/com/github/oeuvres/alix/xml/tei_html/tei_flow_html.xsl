@@ -1454,22 +1454,17 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
         </xsl:call-template>
       </xsl:when>
       <xsl:otherwise>
-        <span>
-          <xsl:call-template name="atts">
-            <xsl:with-param name="rend">
-              <xsl:value-of select="@rend"/>
-            </xsl:with-param>
-            <xsl:with-param name="style">
-              <xsl:choose>
-                <xsl:when test="self::tei:surname">font-variant:small-caps;</xsl:when>
-                <xsl:otherwise>
-                  <xsl:value-of select="@style"/>
-                </xsl:otherwise>
-              </xsl:choose>
-            </xsl:with-param>
-          </xsl:call-template>
+        <xsl:variable name="name">
+        <xsl:choose>
+          <xsl:when test="@type = 'taxon'">i</xsl:when>
+          <xsl:when test="@xml:lang">i</xsl:when>
+          <xsl:otherwise>span</xsl:otherwise>
+        </xsl:choose>
+        </xsl:variable>
+        <xsl:element name="{$name}">
+          <xsl:call-template name="atts"/>
           <xsl:apply-templates/>
-        </span>
+        </xsl:element>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
