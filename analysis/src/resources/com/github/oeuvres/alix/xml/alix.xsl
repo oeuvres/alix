@@ -3,16 +3,29 @@
   © 2022 Frederic.Glorieux@fictif.org & unige.ch
   © 2019 Frederic.Glorieux@fictif.org & Opteos
 -->
-<xsl:transform version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
-  xmlns="http://www.w3.org/1999/xhtml" xmlns:alix="https://github.com/oeuvres/alix/ns"
-  xmlns:epub="http://www.idpf.org/2007/ops" xmlns:tei="http://www.tei-c.org/ns/1.0"
-  exclude-result-prefixes="tei" xmlns:exslt="http://exslt.org/common"
-  xmlns:saxon="http://saxon.sf.net/" extension-element-prefixes="exslt saxon">
+<xsl:transform version="1.0" 
+  xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+  xmlns="http://www.w3.org/1999/xhtml" 
+  xmlns:h="http://www.w3.org/1999/xhtml" 
+  xmlns:alix="https://github.com/oeuvres/alix/ns"
+  xmlns:tei="http://www.tei-c.org/ns/1.0"
+  exclude-result-prefixes="h tei" 
+  xmlns:exslt="http://exslt.org/common"
+  xmlns:saxon="http://saxon.sf.net/" 
+  extension-element-prefixes="exslt saxon"
+  >
   <xsl:include href="tei_html/tei_flow_html.xsl"/>
   <xsl:include href="tei_html/tei_toc_html.xsl"/>
   <xsl:include href="tei_html/tei_notes_html.xsl"/>
   <!-- keep xml indent or toc will be… compact -->
-  <xsl:output indent="yes" encoding="UTF-8" method="xml" omit-xml-declaration="yes"/>
+  <xsl:output indent="yes" encoding="UTF-8" method="xml" omit-xml-declaration="yes"
+    suppress-indentation="
+    h:p h:span h:a h:abbr h:em h:i h:b h:strong
+    h:small h:data h:code h:sub h:sup
+    h:h1 h:h2 h:h3 h:h4 h:h5 h:h6
+    h:td h:th h:dt h:dd
+    "
+  />
   <!-- chapter split policy -->
   <xsl:key name="split" match="
     tei:*[self::tei:div or self::tei:div1 or self::tei:div2][normalize-space(.) != ''][@type][
