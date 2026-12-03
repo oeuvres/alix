@@ -53,7 +53,6 @@ import static com.github.oeuvres.alix.common.Upos.*;
 
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.TokenStateQueue.OverflowPolicy;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ElementAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.util.Char;
@@ -64,7 +63,7 @@ import com.github.oeuvres.alix.util.Char.Prop;
  * as tokens (POS XML), clause punctuation as tokens (POS PUNCTclause), sentence punctuation
  * runs as tokens (POS PUNCTsent), and numbers as tokens (POS NUM or ADJord).
  * In {@link MarkupMode#TEXT TEXT} mode, runs of two or more logical line endings are emitted
- * as one token containing one {@value #LINE_BREAK_MARK} per line ending (POS PUNCTsent).
+ * as one token containing one {@value #LINE_BREAK_MARK} per line ending (POS PUNCTstruct).
  * In {@link MarkupMode#XML XML} mode, line endings are ordinary whitespace and structural
  * information comes from markup, independently of serialization whitespace.
  * Raw cardinal literals carry NUM; NumberFilter resolves
@@ -178,10 +177,7 @@ public class MarkupTokenizer extends Tokenizer
      * example {@code MarkupTokenizer.BLOCK_TAGS + ", head, item"} for TEI sources.
      */
     public static final String BLOCK_TAGS =
-        "ab, address, article, aside, back, blockquote, body, caption, cell, chapter, dd, div, "
-        + "div0, div1, div2, div3, div4, div5, div6, div7, dl, dt, figcaption, figure, front, group, "
-        + "h1, h2, h3, h4, h5, h6, head, item, l, label, lg, li, list, listBibl, main, ol, p, pre, "
-        + "row, section, table, td, text, th, tr, ul";
+        "aside, blockquote, div, figcaption, h1, h2, h3, h4, h5, h6, li, p, section, td, th";
 
     /** Configured brevidots, stored with their final dot, for example {@code "etc."}. */
     private final CharArraySet brevidots;
@@ -193,7 +189,6 @@ public class MarkupTokenizer extends Tokenizer
     private final CharArraySet blockTags;
 
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
-    private final ElementAttribute elemAtt = addAttribute(ElementAttribute.class);
     private final OffsetAttribute offsetAtt = addAttribute(OffsetAttribute.class);
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
@@ -327,7 +322,7 @@ public class MarkupTokenizer extends Tokenizer
      * @param names comma-separated local-names; null or blank yields an empty set
      * @return case-insensitive set of local-names
      */
-    static CharArraySet compileBlockTags(final String names)
+    protected static CharArraySet compileBlockTags(final String names)
     {
         final CharArraySet set = new CharArraySet(16, true);
         if (names == null) return set;
@@ -434,6 +429,21 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
+     * Test whether a term part ends with a letter, possibly followed by combining marks,
+     * as in {@code p̅} (p + U+0305).
+     *
+     * @param buf token buffer
+     * @param end exclusive end of the inspected part
+     * @return {@code true} if the last base character before {@code end} is a letter
+     */
+    private static boolean endsWithLetter(final char[] buf, final int end)
+    {
+        int i = end - 1;
+        while (i > 0 && Char.isMark(buf[i])) i--;
+        return i >= 0 && Char.isLetter(buf[i]);
+    }
+
+    /**
      * Produce the next contextually resolved token.
      *
      * @return {@code true} if a token was emitted
@@ -490,54 +500,44 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
-     * Populate the element event for a raw XML token. Atomic lexical
-     * annotations are not XML tokens. The attribute is captured with any
-     * buffered token state, including during trailing-dot lookahead.
+     * Test whether the current token is a tag whose local element name is a configured
+     * block tag. The name is read after {@code '<'} and an optional {@code '/'}, skipping
+     * whitespace and a namespace prefix up to {@code ':'}, ending at whitespace,
+     * {@code '/'}, or {@code '>'}. Opening and closing forms both match. Processing
+     * instructions, comments, and doctypes extract names such as {@code "?xml"} that no
+     * configured set contains, so they need no special case.
+     *
+     * @return {@code true} when the tag ends any sentence pending a dot decision
      */
-    private void annotateElement()
+    private boolean isBlockTag()
     {
-        elemAtt.setEmpty();
-        elemAtt.setEvent(ElementAttribute.OTHER);
         final char[] buf = termAtt.buffer();
         final int len = termAtt.length();
-        if (len < 3 || buf[0] != '<' || buf[1] == '!' || buf[1] == '?') return;
-        final boolean close = buf[1] == '/';
-        int from = close ? 2 : 1;
+        int from = 1;
+        if (from < len && buf[from] == '/') from++;
         while (from < len && Char.isSpace(buf[from])) from++;
         int to = from;
         while (to < len && buf[to] != '>' && buf[to] != '/' && !Char.isSpace(buf[to])) {
             if (buf[to] == ':') from = to + 1;
             to++;
         }
-        if (to <= from) return;
-        elemAtt.copyBuffer(buf, from, to - from);
-        elemAtt.setEvent(close ? ElementAttribute.CLOSE
-            : isSelfClosing(termAtt, 0, len) ? ElementAttribute.EMPTY : ElementAttribute.OPEN);
+        return to > from && blockTags.contains(buf, from, to - from);
     }
 
     /**
-     * Tests the already decoded element name against the shared block policy.
-     * @return true for a configured block element event
-     */
-    private boolean isBlockTag()
-    {
-        return elemAtt.length() != 0
-            && blockTags.contains(elemAtt.buffer(), 0, elemAtt.length());
-    }
-
-    /**
-     * Identifies a blank-line event without a separate grammatical category.
-     * @return true for a normalized run of at least two line endings
+     * Test whether the current token is a normalized run of at least two logical line endings.
+     *
+     * @return {@code true} for tokens such as {@code ↵↵} or {@code ↵↵↵}
      */
     private boolean isLineBreakEvent()
     {
-        return posAtt.getPos() == PUNCTsent.ordinal()
-            && termAtt.length() >= 2 && termAtt.charAt(0) == LINE_BREAK_MARK;
+        return posAtt.getPos() == PUNCTstruct.ordinal();
     }
 
     /**
      * Test whether a dotted token is a brevidot whose final dot must remain attached.
-     * Recognized forms are configured entries, single-letter initials, dotted short-segment
+     * Recognized forms are configured entries, single Latin-letter initials (combining marks
+     * allowed; a Greek letter is a variable, not an initial), dotted short-segment
      * abbreviations, and hyphenated initial chains. An elision prefix such as {@code l'} is
      * skipped; the term buffer is already normalized, so only the ASCII apostrophe occurs.
      *
@@ -549,8 +549,9 @@ public class MarkupTokenizer extends Tokenizer
     {
         if (len < 2 || buf[len - 1] != '.') return false;
 
-        final int letter = len - 2;
-        if (Char.isLetter(buf[letter]) && (letter == 0 || buf[letter - 1] == '\'')) {
+        int letter = len - 2;
+        while (letter > 0 && Char.isMark(buf[letter])) letter--;
+        if (Char.isLatin(buf[letter]) && (letter == 0 || buf[letter - 1] == '\'')) {
             return true;
         }
 
@@ -578,7 +579,7 @@ public class MarkupTokenizer extends Tokenizer
         final int length = termAtt.length();
         return !keywordAtt.isKeyword() && length > 1
             && termAtt.charAt(length - 1) == '.'
-            && Char.isLetter(termAtt.charAt(length - 2))
+            && endsWithLetter(termAtt.buffer(), length - 1)
             && !isBrevidot(termAtt.buffer(), length);
     }
 
@@ -748,7 +749,7 @@ public class MarkupTokenizer extends Tokenizer
      *
      * <p>Horizontal whitespace after the last qualifying line ending is consumed as ordinary
      * discarded whitespace but excluded from the event offset. The tokenizer records only the
-     * physical line-ending run; a downstream filter assigns paragraph membership.</p>
+     * physical line-ending run; a downstream filter may interpret its structural strength.</p>
      *
      * @return {@code true} if a run of at least two logical line endings was emitted
      * @throws IOException if the input cannot be read
@@ -773,7 +774,7 @@ public class MarkupTokenizer extends Tokenizer
 
         if (count < 2) return false;
         for (int i = 0; i < count; i++) termAtt.append(LINE_BREAK_MARK);
-        posAtt.setPos(PUNCTsent.ordinal());
+        posAtt.setPos(PUNCTstruct.ordinal());
         offsetAtt.setOffset(correctOffset(start), correctOffset(end));
         return true;
     }
@@ -1329,7 +1330,6 @@ public class MarkupTokenizer extends Tokenizer
     private boolean readToken() throws IOException
     {
         final boolean found = readRawToken();
-        if (found && posAtt.getPos() == XML.ordinal()) annotateElement();
         afterNumber = found && (posAtt.getPos() == NUM.ordinal() || posAtt.getPos() == NUMcard.ordinal()
             || posAtt.getPos() == NUMdate.ordinal() || posAtt.getPos() == ADJord.ordinal());
         return found;
@@ -1552,7 +1552,7 @@ public class MarkupTokenizer extends Tokenizer
             }
 
             // Dot after a letter: may be abbrev/internal dot. Append now; decide on next char.
-            if (ch == '.' && termAtt.length() > 0 && Char.isLetter(termAtt.charAt(termAtt.length() - 1))) {
+            if (ch == '.' && termAtt.length() > 0 && endsWithLetter(termAtt.buffer(), termAtt.length())) {
                 termAtt.append('.');
                 skip();
                 trailingDot = true;
@@ -1684,13 +1684,12 @@ public class MarkupTokenizer extends Tokenizer
                 rememberCandidate(lookahead.size() - 1);
                 continue;
             }
-            if (isLineBreakEvent()) {
-                detachDots(null);
-                return;
-            }
             if (pos == PUNCTsent.ordinal()) {
                 detachDots(lookahead.peekLast());
                 return;
+            }
+            if (isLineBreakEvent()) {
+                continue; // TEXT-mode structural event; downstream filters interpret its strength
             }
             if (startsSentence(this)) {
                 detachDots(null);

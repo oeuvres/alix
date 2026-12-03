@@ -43,7 +43,6 @@ import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 
 import com.github.oeuvres.alix.common.Upos;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 
@@ -52,8 +51,7 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
  *
  * <p>Markup and dictionary-listed noise are removed without adding positional
  * gaps. Punctuation, symbols, empty terms and rejected lexical entries are
- * removed with their positional increments preserved. Structural boundaries
- * survive removal and are attached to the next emitted token.</p>
+ * removed with their positional increments preserved.</p>
  *
  * <p>Lexical exclusion sets are consulted on the resolved lemma, when present,
  * or on the surface term otherwise. Output uses the same canonical form by
@@ -67,8 +65,6 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
  */
 public class CleanupFilter extends TokenFilter
 {
-    /** Structural boundary preceding the token. */
-    private final BoundaryAttribute boundaryAtt = addAttribute(BoundaryAttribute.class);
     /** Field being analyzed, available to field-specific policy overrides. */
     protected final String fieldName;
     /** Resolved lemma, when distinct from the term. */
@@ -77,8 +73,6 @@ public class CleanupFilter extends TokenFilter
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     /** Position increment of the current token. */
     private final PositionIncrementAttribute posIncrAtt = addAttribute(PositionIncrementAttribute.class);
-    /** Strongest pending structural boundary. */
-    private int pendingBoundary = BoundaryAttribute.NONE;
     /** Sum of position increments from rejected tokens. */
     private int pendingHoles;
     /** Optional lexical exclusions that preserve positional gaps. */
@@ -114,7 +108,7 @@ public class CleanupFilter extends TokenFilter
     }
 
     /**
-     * Preserves trailing gaps and structural boundaries at end of input.
+     * Preserves trailing gaps at end of input.
      * @throws IOException if the upstream stream cannot finish
      */
     @Override
@@ -122,9 +116,7 @@ public class CleanupFilter extends TokenFilter
     {
         super.end();
         posIncrAtt.setPositionIncrement(posIncrAtt.getPositionIncrement() + pendingHoles);
-        boundaryAtt.setBoundary(Math.max(boundaryAtt.getBoundary(), pendingBoundary));
         pendingHoles = 0;
-        pendingBoundary = BoundaryAttribute.NONE;
     }
 
     /**
@@ -140,8 +132,6 @@ public class CleanupFilter extends TokenFilter
             if (pos == null) {
                 throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
             }
-            pendingBoundary = Math.max(pendingBoundary, boundaryAtt.getBoundary());
-            pendingBoundary = Math.max(pendingBoundary, boundary(pos));
 
             if (termAtt.length() == 0) {
                 pendingHoles += posIncrAtt.getPositionIncrement();
@@ -154,10 +144,8 @@ public class CleanupFilter extends TokenFilter
             }
             rewriteTerm(pos);
             posIncrAtt.setPositionIncrement(posIncrAtt.getPositionIncrement() + pendingHoles);
-            boundaryAtt.setBoundary(pendingBoundary);
             pendingHoles = 0;
-            pendingBoundary = BoundaryAttribute.NONE;
-            return true;
+                return true;
         }
         return false;
     }
@@ -171,8 +159,6 @@ public class CleanupFilter extends TokenFilter
     {
         super.reset();
         pendingHoles = 0;
-        pendingBoundary = BoundaryAttribute.NONE;
-        boundaryAtt.setBoundary(BoundaryAttribute.NONE);
     }
 
     /**
@@ -209,21 +195,6 @@ public class CleanupFilter extends TokenFilter
     protected boolean useLemma(final int pos)
     {
         return true;
-    }
-
-    /**
-     * Maps resolved structural POS annotations to boundary strength.
-     * @param pos upstream grammatical annotation
-     * @return structural boundary strength, or NONE
-     */
-    private static int boundary(final Upos pos)
-    {
-        return switch (pos) {
-            case PUNCTsection -> BoundaryAttribute.SECTION;
-            case PUNCTpara -> BoundaryAttribute.PARAGRAPH;
-            case PUNCTsent -> BoundaryAttribute.SENTENCE;
-            default -> BoundaryAttribute.NONE;
-        };
     }
 
     /**

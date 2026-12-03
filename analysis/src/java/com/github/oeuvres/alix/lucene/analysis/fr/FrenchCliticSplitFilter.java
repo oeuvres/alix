@@ -46,13 +46,12 @@ import org.apache.lucene.util.AttributeSource;
 
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.TokenStateQueue;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 
 /**
  * Splits French elided prefixes and hyphenated clitics into successive tokens.
  * The input must use canonical ASCII apostrophes and hyphens. Offsets refer
- * to the source spans. A preceding boundary and position increment belong
+ * to the source spans. A preceding position increment belongs
  * only to the first emitted part of the original token. XML and keyword
  * tokens are passed through unchanged, including protected mathematical forms.
  *
@@ -72,14 +71,12 @@ public class FrenchCliticSplitFilter extends TokenFilter
     private final OffsetAttribute offsetAtt = addAttribute(OffsetAttribute.class);
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
-    private final BoundaryAttribute boundaryAtt = addAttribute(BoundaryAttribute.class);
     private TokenStateQueue queue;
     private AttributeSource original;
     private AttributeSource scratch;
     private CharTermAttribute scratchTerm;
     private OffsetAttribute scratchOffset;
     private PositionIncrementAttribute scratchPosInc;
-    private BoundaryAttribute scratchBoundary;
 
     /** Lexicalized forms that must remain intact. */
     private static final CharArraySet KEEP_AS_IS = new CharArraySet(32, true);
@@ -293,7 +290,7 @@ public class FrenchCliticSplitFilter extends TokenFilter
 
     /**
      * Buffers a split-off part with its own source offsets and one position.
-     * Neither the original leading gap nor its boundary is duplicated.
+     * The original leading gap is not duplicated.
      * @param buf split part characters
      * @param off first character
      * @param len number of characters
@@ -308,7 +305,6 @@ public class FrenchCliticSplitFilter extends TokenFilter
         scratchTerm.copyBuffer(buf, off, len);
         scratchOffset.setOffset(startOffset, endOffset);
         scratchPosInc.setPositionIncrement(1);
-        scratchBoundary.setBoundary(BoundaryAttribute.NONE);
         if (first) queue.addFirst(scratch);
         else queue.addLast(scratch);
     }
@@ -324,7 +320,6 @@ public class FrenchCliticSplitFilter extends TokenFilter
         scratchTerm = scratch.getAttribute(CharTermAttribute.class);
         scratchOffset = scratch.getAttribute(OffsetAttribute.class);
         scratchPosInc = scratch.getAttribute(PositionIncrementAttribute.class);
-        scratchBoundary = scratch.getAttribute(BoundaryAttribute.class);
         original = this.cloneAttributes();
         original.clearAttributes();
     }

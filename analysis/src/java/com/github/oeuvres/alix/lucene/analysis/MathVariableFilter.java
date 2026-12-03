@@ -13,7 +13,6 @@ import org.apache.lucene.analysis.tokenattributes.PositionLengthAttribute;
 import org.apache.lucene.util.AttributeSource;
 
 import com.github.oeuvres.alix.common.Upos;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.BoundaryAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.util.Char;
 
@@ -82,13 +81,12 @@ public final class MathVariableFilter extends TokenFilter
         addAttribute(CharTermAttribute.class);
         addAttribute(PosAttribute.class);
         addAttribute(KeywordAttribute.class);
-        addAttribute(BoundaryAttribute.class);
         addAttribute(PositionIncrementAttribute.class);
         addAttribute(PositionLengthAttribute.class);
     }
 
     /**
-     * Retrieves a contiguous token without looking across a structural boundary or gap.
+     * Retrieves a contiguous token without looking across a position gap.
      * @param index zero-based lookahead index
      * @return buffered token, or null at a barrier or end of input
      * @throws IOException if reading fails
@@ -122,14 +120,14 @@ public final class MathVariableFilter extends TokenFilter
     }
 
     /**
-     * Checks for a boundary, position gap, or non-unit position length before a token.
+     * Checks for a position gap or non-unit position length before a token. Block and
+     * sentence ends need no test: their punctuation tokens are neither operator nor operand.
      * @param slot buffered or live token
      * @return true if contextual evidence must not cross the token's leading edge
      */
     private static boolean barrier(final AttributeSource slot)
     {
-        return slot.getAttribute(BoundaryAttribute.class).getBoundary() != BoundaryAttribute.NONE
-            || slot.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 1
+        return slot.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 1
             || slot.getAttribute(PositionLengthAttribute.class).getPositionLength() != 1;
     }
 
