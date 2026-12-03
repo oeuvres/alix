@@ -229,7 +229,7 @@ public final class LemmaFilter extends TokenFilter
      */
     private static Upos cardinalCandidate(final CharSequence term)
     {
-        return term.length() == 1 && "IVXLCDM".indexOf(term.charAt(0)) >= 0
+        return term.length() == 1 && Char.isRoman(term.charAt(0))
             ? Upos.NUMcard : Upos.NUMword;
     }
 

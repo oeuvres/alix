@@ -51,6 +51,7 @@ import com.github.oeuvres.alix.lucene.analysis.CleanupFilter;
 import com.github.oeuvres.alix.lucene.analysis.LemmaFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupBoundaryFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupZoneFilter;
+import com.github.oeuvres.alix.lucene.analysis.MathVariableFilter;
 import com.github.oeuvres.alix.lucene.analysis.MweFilter;
 import com.github.oeuvres.alix.lucene.analysis.NumberFilter;
 import com.github.oeuvres.alix.lucene.analysis.PosTagger;
@@ -158,6 +159,17 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /** POS constraints loaded from word.csv. Configure before concurrent analysis. */
     public final MutableTagDictionary tagDic;
+    
+    /**
+     * French words with the shape of a variable, marked as variables only next to an
+     * operator: a (avoir), y, and elided clitics separated from their host, as in
+     * {@code l'<hi>enfant</hi>}. Case-sensitive. A capital A is not protected: at a sentence
+     * start it is À or a variable, never avoir.
+     */
+    private static final CharArraySet MATH_PROTECT = CharArraySet.unmodifiableSet(new CharArraySet(List.of(
+        "a", "y", "Y",
+        "c'", "d'", "j'", "l'", "m'", "n'", "s'", "t'",
+        "C'", "D'", "J'", "L'", "M'", "N'", "S'", "T'"), false));
 
     /**
      * Builds a French analyzer with the default lexical resources.
@@ -399,7 +411,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     private TokenStream canonicChain(TokenStream stream)
     {
         stream = new MarkupBoundaryFilter(stream);
-        stream = new FrenchMathVariableFilter(stream);
+        stream = new MathVariableFilter(stream, MATH_PROTECT, ucwords);
         stream = new FrenchCliticSplitFilter(stream);
         stream = new ReplaceFilter(stream, normalizer);
         stream = new NumberFilter(stream, numbers);

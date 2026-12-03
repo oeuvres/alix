@@ -54,6 +54,7 @@ import org.apache.lucene.util.AttributeSource;
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
+import com.github.oeuvres.alix.util.Char;
 
 /**
  * Annotates numbers before contextual POS tagging, without a lemmatizer or
@@ -197,7 +198,7 @@ public final class NumberFilter extends CompoundFilterBase
             lemmaAtt.copyBuffer(value, 1, value.length - 1);
             return;
         }
-        if (termAtt.length() == 0 || "IVXLCDM".indexOf(termAtt.charAt(0)) < 0) return;
+        if (termAtt.length() == 0 || !Char.isRoman(termAtt.charAt(0))) return;
         final String roman = normalizeRoman(termAtt.toString());
         if (roman != null && roman.startsWith("?")) {
             lemmaAtt.setEmpty();
@@ -221,7 +222,7 @@ public final class NumberFilter extends CompoundFilterBase
         final int length = term.length();
         if (lexicon.forms.containsKey(chars, 0, length) || lexicon.prefixes.contains(chars, 0, length)) return true;
         final char first = chars[0];
-        if ("IVXLCDM".indexOf(first) >= 0 || (first >= '\u2160' && first <= '\u216F')) return true;
+        if (Char.isRoman(first)) return true;
         for (int i = 0; i < length; i++) {
             if (chars[i] == '-' || chars[i] == '‐' || chars[i] == '‑') {
                 final String key = wordKey(term.toString());
@@ -558,8 +559,7 @@ public final class NumberFilter extends CompoundFilterBase
      */
     private String normalizeRoman(final String raw)
     {
-        if (raw.isEmpty() || ("IVXLCDM".indexOf(raw.charAt(0)) < 0
-                && (raw.charAt(0) < '\u2160' || raw.charAt(0) > '\u216F'))) return null;
+        if (raw.isEmpty() || !Char.isRoman(raw.charAt(0))) return null;
         final StringBuilder roman = new StringBuilder();
         int i = 0;
         while (i < raw.length()) {

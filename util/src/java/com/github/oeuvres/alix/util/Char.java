@@ -100,7 +100,9 @@ public final class Char
         /** Unicode compatibility decomposition type Super. */
         SUPERSCRIPT,
         /** Unicode prime marks, including modifier-letter and reversed forms. */
-        PRIME;
+        PRIME,
+        /** Roman numeral letter: ASCII IVXLCDM or a Unicode Roman numeral (U+2160–U+216F). */
+        ROMAN;
 
         /** Bit assigned to this property. */
         public final int mask = 1 << ordinal();
@@ -192,6 +194,7 @@ public final class Char
             if (" \t\u00A0\u202F".indexOf(c) >= 0) flags |= Prop.HORIZONTAL_SPACE.mask;
             if ("\u00A0\u202F\u2009".indexOf(c) >= 0) flags |= Prop.THOUSANDS_SEPARATOR.mask;
             if (c == '\n' || c == '\r') flags |= Prop.LINE_BREAK.mask;
+            if ("IVXLCDM".indexOf(c) >= 0 || (c >= 0x2160 && c <= 0x216F)) flags |= Prop.ROMAN.mask;
             if (c == 0x00BC || c == 0x00BD || c == 0x00BE
                     || (c >= 0x2150 && c <= 0x215E) || c == 0x2189) {
                 flags |= Prop.VULGAR_FRACTION.mask;
@@ -427,6 +430,16 @@ public final class Char
     public static boolean isPunctuationOrSpace(final char c)
     {
         return (CHARS[c] & PUNCTUATION_OR_SPACE) != 0;
+    }
+
+    /**
+     * Tests for a Roman numeral letter, ASCII or Unicode.
+     * @param c UTF-16 code unit
+     * @return true if the property is present
+     */
+    public static boolean isRoman(final char c)
+    {
+        return (CHARS[c] & Prop.ROMAN.mask) != 0;
     }
 
     /**
