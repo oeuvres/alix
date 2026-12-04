@@ -442,7 +442,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             TokenStream ts = tokenizer;
             ts = new MarkupZoneFilter(
                 ts,
-                "teiHeader | head | note | listBibl | bibl | table",
+                "bibl | formula | head | listBibl | note | table | teiHeader",
                 MarkupZoneFilter.Mode.EXCLUDE
             );
             ts = canonicChain(ts);
