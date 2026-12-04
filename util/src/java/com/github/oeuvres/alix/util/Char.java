@@ -102,7 +102,9 @@ public final class Char
         /** Unicode prime marks, including modifier-letter and reversed forms. */
         PRIME,
         /** Roman numeral letter: ASCII IVXLCDM or a Unicode Roman numeral (U+2160–U+216F). */
-        ROMAN;
+        ROMAN,
+        /** Non-lexical brackets, quotes or dashes supporting detachment of a preceding dot. */
+        PUNCT_DOT_BOUNDARY;
 
         /** Bit assigned to this property. */
         public final int mask = 1 << ordinal();
@@ -176,7 +178,19 @@ public final class Char
             // Alix lexical policy, independent of Unicode general categories.
             if ("&-\u00AD'’_\u2010\u2011�".indexOf(c) >= 0) flags |= Prop.TOKEN.mask;
             if (".…?!".indexOf(c) >= 0) flags |= Prop.PUNCT_SENTENCE.mask;
-            if (",;:()—–\"«»".indexOf(c) >= 0) flags |= Prop.PUNCT_CLAUSE.mask;
+            if (",;:".indexOf(c) >= 0) flags |= Prop.PUNCT_CLAUSE.mask;
+            // Brackets, quotation marks and non-lexical dashes are clause punctuation.
+            // Apostrophes and lexical hyphens must remain available inside words.
+            if ((flags & Prop.TOKEN.mask) == 0) {
+                switch (type) {
+                    case Character.START_PUNCTUATION, Character.END_PUNCTUATION,
+                         Character.INITIAL_QUOTE_PUNCTUATION, Character.FINAL_QUOTE_PUNCTUATION,
+                         Character.DASH_PUNCTUATION -> flags |= Prop.PUNCT_CLAUSE.mask
+                            | Prop.PUNCT_DOT_BOUNDARY.mask;
+                    default -> { }
+                }
+                if (c == '"') flags |= Prop.PUNCT_CLAUSE.mask | Prop.PUNCT_DOT_BOUNDARY.mask;
+            }
             // Separate Unicode mathematical symbols and conventional ASCII operators.
             // Minus signs retain their contextual numeric/lexical dispatch.
             if ((flags & Prop.MATH.mask) != 0 || "*/^".indexOf(c) >= 0) {
@@ -229,6 +243,17 @@ public final class Char
     public static boolean isDigit(final int c)
     {
         return (c >>> 16) == 0 && isDigit((char) c);
+    }
+
+    /**
+     * Tests for non-lexical punctuation supporting detachment of an unresolved final dot.
+     * This property does not by itself indicate a sentence boundary.
+     * @param c UTF-16 code unit
+     * @return true for a non-lexical bracket, quote or dash
+     */
+    public static boolean isDotBoundary(final char c)
+    {
+        return (CHARS[c] & Prop.PUNCT_DOT_BOUNDARY.mask) != 0;
     }
 
     /**

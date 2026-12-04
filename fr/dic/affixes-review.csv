@@ -1,0 +1,243 @@
+affix,kind,source,grammalecte_tag,morphlat_hyphen,morphlat_joined,grammalecte_hyphen,grammalecte_joined,piaget_hyphen,piaget_joined,piaget_examples,grammalecte_examples
+adulto-,combining_prefix,piaget_hyphen,,0,0,0,0,1,2,adulto-centrisme | adultocentrisme | adultomorphisme,
+affectivo-,combining_prefix,piaget_hyphen,,1,0,0,0,1,0,affectivo-sociaux,
+agro-,combining_prefix,grammalecte_hyphen,,3,33,9,30,0,0,,agro-matériau | agro-carburant | agro-industrie | agro-ressource | agro-climatique
+algébrico-,combining_prefix,piaget_hyphen,,0,0,0,0,8,0,algébrico-logique | algébrico-logiques | algébrico-probabiliste | algébrico-probabilistes | algébrico-analytique,
+alio-,combining_prefix,piaget_hyphen,,0,1,0,0,1,2,aliotransitif | aliotransitivité | alio-transitivité,
+américano-,combining_prefix,grammalecte_tag,pfx,0,2,14,0,0,0,,américano-turc | américano-russe | américano-danois | américano-iranien | américano-canadien
+anatomo-,combining_prefix,grammalecte_hyphen,,7,5,3,3,2,0,anatomo-fonctionnel | anatomo-morphologique,anatomo-pathologie | anatomo-pathologique | anatomo-pathologiste
+anglo-,combining_prefix,grammalecte_tag,pfx,10,5,34,3,0,0,,anglo-arabe | anglo-belge | anglo-russe | anglo-saxon | anglo-danois
+arabo-,combining_prefix,grammalecte_tag,pfx,8,2,9,2,0,0,,arabo-kurde | arabo-andalou | arabo-berbère | arabo-sunnite | arabo-musulman
+arcto-,combining_prefix,piaget_hyphen,,0,1,0,0,1,0,arcto-alpin,
+argilo-,combining_prefix,grammalecte_hyphen,,3,0,3,2,2,0,argilo-tourbeux | argilo-sableuse,argilo-humique | argilo-calcaire | argilo-siliceux
+auditivo-,combining_prefix,piaget_hyphen,,0,0,0,0,1,0,auditivo-visuelle,
+audito-,combining_prefix,piaget_hyphen,,0,0,0,0,1,0,audito-vocaux,
+australo-,combining_prefix,grammalecte_hyphen,,0,1,3,1,0,0,,australo-français | australo-américain | australo-néo-zélandais
+austro-,combining_prefix,grammalecte_tag,pfx,4,3,6,0,2,3,austroalpin | austro-alpin | austroalpine | austro-alpine | austroalpins,austro-russe | austro-allemand | austro-français | austro-hongrois | austro-américain
+belgo-,combining_prefix,grammalecte_tag,pfx,7,2,4,0,0,0,,belgo-allemand | belgo-congolais | belgo-néerlandais | belgo-luxembourgeois
+bio-,combining_prefix,grammalecte_hyphen,,13,160,6,130,1,5,biométriquement | bio-morphiques | bioarchitecturale | biocentrisme | biomathématique,bio-feed-back | bio-industrie | bio-ingénieur | bio-indicateur | bio-industriel
+biologico-,combining_prefix,piaget_hyphen,,0,0,0,0,3,0,biologico-cybernétique | biologico-morales | biologico-social,
+boréo-,combining_prefix,piaget_hyphen,,0,0,0,0,2,1,boréo-alpine | boréo-alpines | boréoalpines,
+canado-,combining_prefix,grammalecte_tag,pfx,0,0,1,0,0,0,,canado-américain
+centro-,combining_prefix,piaget_hyphen,,1,10,0,3,1,0,centro-alpin,centromère | centrolécithe | centrosymétrique
+chimico-,combining_prefix,piaget_hyphen,,0,0,0,0,1,0,chimico-physique,
+cognitivo-,combining_prefix,grammalecte_hyphen,,0,0,1,0,1,0,cognitivo-affectives,cognitivo-comportemental
+cortico-,combining_prefix,grammalecte_hyphen,,3,18,3,8,1,1,cortico-viscéral | corticoviscérale,cortico-spinal | cortico-surrénal | cortico-surrénale
+cumulo-,combining_prefix,grammalecte_hyphen,,4,4,4,4,0,0,,cumulo-dôme | cumulo-nimbus | cumulo-volcan | cumulo-stratus
+cupro-,combining_prefix,grammalecte_hyphen,,8,13,3,4,0,0,,cupro-alliage | cupro-aluminium | cupro-ammoniacal
+céphalo-,combining_prefix,grammalecte_hyphen,,2,13,1,3,2,0,céphalo-caudale | céphalo-caudal,céphalo-rachidien
+dextro-,combining_prefix,linguistic_proposal,,0,7,0,2,0,0,,dextrogyre | dextrochère
+dynamo-,combining_prefix,grammalecte_hyphen,,2,10,1,8,0,1,dynamogéométrie,dynamo-électrique
+déductivo-,combining_prefix,piaget_hyphen,,0,0,0,0,2,0,déductivo-expérimental | déductivo-expérimentale,
+endo-,combining_prefix,piaget_hyphen,,1,86,0,29,1,0,endo-adaptation,endogène | endocarde | endocarpe | endoderme | endomètre
+ethno-,combining_prefix,grammalecte_hyphen,,2,40,2,24,0,1,ethnologistes,ethno-racial | ethno-sociologie
+ferro-,combining_prefix,grammalecte_hyphen,,9,30,6,18,0,0,,ferro-nickel | ferro-alliage | ferro-silicium | ferro-magnésien | ferro-électrique
+franco-,combining_prefix,grammalecte_tag,pfx,30,4,64,4,0,0,,franco-turc | franco-belge | franco-russe | franco-afghan | franco-coréen
+fronto-,combining_prefix,grammalecte_hyphen,,7,5,1,1,1,0,fronto-parallèle,fronto-temporal
+gastro-,combining_prefix,grammalecte_hyphen,,16,36,6,11,0,0,,gastro-duodénal | gastro-entérite | gastro-intestinal | gastro-œsophagien | gastro-entérologie
+germano-,combining_prefix,grammalecte_tag,pfx,2,3,10,2,1,0,germano-boréale,germano-russe | germano-danois | germano-suisse | germano-chinois | germano-tchèque
+grapho-,combining_prefix,piaget_hyphen,,1,21,0,6,1,0,grapho-moteurs,graphologue | graphomanie | graphomètre | graphométrie | graphologique
+génético-,combining_prefix,piaget_hyphen,,0,0,0,0,3,0,génético-constructiviste | génético-constructivistes | génético-historiques,
+géo-,combining_prefix,grammalecte_hyphen,,4,113,3,85,0,1,géométrisables,géo-économie | géo-ingénierie | géo-économique
+géométrico-,combining_prefix,piaget_hyphen,,1,0,0,0,2,0,géométrico-dynamiques | géométrico-physiques,
+helvético-,combining_prefix,grammalecte_tag,pfx,0,0,0,0,0,0,,
+hispano-,combining_prefix,grammalecte_tag,pfx,7,1,3,1,0,0,,hispano-arabe | hispano-américain | hispano-mauresque
+historico-,combining_prefix,grammalecte_hyphen,,1,0,2,0,3,1,historico-critique | historico-génétique | historico-structuralistes | historicocritiques,historico-critique | historico-politique
+homo-,combining_prefix,grammalecte_hyphen,,2,80,1,43,0,1,homocentrisme,homo-épitaxie
+homéo-,combining_prefix,piaget_hyphen,,0,21,0,9,1,1,homéorhétique | homéo-rhésis,homéotique | homéomorphe | homéopathie | homéodomaine | homéothermie
+hydro-,combining_prefix,grammalecte_hyphen,,5,194,4,79,0,0,,hydro-alcoolique | hydro-électrique | hydro-électricité | hydro-électrolytique
+hypothético-,combining_prefix,grammalecte_hyphen,,1,1,1,1,2,0,hypothético-déductrices | hypothético-inclusive,hypothético-déductif
+hétéro-,combining_prefix,piaget_hyphen,,12,104,0,41,1,0,hétéro-télisme,hétérodyne | hétérogène | hétérolyse | hétéronome | hétérocycle
+indo-,combining_prefix,grammalecte_hyphen,,11,8,4,3,0,0,,indo-aryen | indo-malais | indo-européen | indo-pakistanais
+islamo-,combining_prefix,grammalecte_hyphen,,0,2,3,2,0,0,,islamo-gauchisme | islamo-gauchiste | islamo-conservateur
+israélo-,combining_prefix,grammalecte_tag,pfx,4,0,3,0,0,0,,israélo-arabe | israélo-américain | israélo-palestinien
+italo-,combining_prefix,grammalecte_tag,pfx,1,1,10,1,1,0,italo-dalmate,italo-turc | italo-belge | italo-africain | italo-albanais | italo-espagnol
+judéo-,combining_prefix,grammalecte_hyphen,,18,0,12,1,0,0,,judéo-arabe | judéo-allemand | judéo-chrétien | judéo-espagnol | judéo-marxisme
+juridico-,combining_prefix,grammalecte_hyphen,,0,0,1,0,2,0,juridico-morales | juridico-morale,juridico-politique
+labio-,combining_prefix,grammalecte_hyphen,,6,10,3,3,0,0,,labio-dental | labio-dentale | labio-vélaire
+lexico-,combining_prefix,linguistic_proposal,,1,10,0,8,0,0,,lexicologue | lexicographe | lexicométrie | lexicographie | lexicologique
+logico-,combining_prefix,grammalecte_hyphen,,2,2,3,2,17,0,logico-arithmétique | logico-géométrique | logico-grammaticale | logico-physiques | logico-algébrique,logico-déductif | logico-positivisme | logico-mathématique
+magico-,combining_prefix,grammalecte_hyphen,,2,0,1,0,5,0,magico-phénoméniste | magico-animiste | magico-légalistes | magico-mystique | magico-mystiques,magico-religieux
+mathématico-,combining_prefix,piaget_hyphen,,0,0,0,0,5,0,mathématico-déductives | mathématico-expérimental | mathématico-expérimentale | mathématico-logiques | mathématico-physique,
+militaro-,combining_prefix,grammalecte_hyphen,,2,0,3,0,0,0,,militaro-industriel | militaro-économique | militaro-sécuritaire
+morpho-,combining_prefix,linguistic_proposal,,5,37,0,14,0,0,,morphogène | morphotype | morphologue | morphogenèse | morphogénique
+morphologico-,combining_prefix,piaget_hyphen,,0,0,0,0,2,0,morphologico-réflexe | morphologico-anatomiques,
+médico-,combining_prefix,grammalecte_hyphen,,17,8,8,7,1,0,médico-pathologique,médico-légal | médico-social | médico-sportif | médico-judiciaire | médico-chirurgical
+méthyl-,combining_prefix,grammalecte_tag,pfx,2,34,0,3,0,0,,méthylamine | méthylmercure | méthylcyclopropane
+nano-,combining_prefix,grammalecte_hyphen,,1,18,3,21,0,0,,nano-machine | nano-particule | nano-électronique
+neuro-,combining_prefix,grammalecte_hyphen,,21,165,11,86,1,1,neuro-biotaxie | neurotiques,neuro-anatomie | neuro-atypique | neuro-imagerie | neuro-hypophyse | neuro-anatomique
+oculo-,combining_prefix,piaget_hyphen,,5,10,0,4,2,1,oculo-manuel | oculo-céphalogyres | oculocéphalogyre,oculogyre | oculomoteur | oculométrie | oculomotricité
+oligo-,combining_prefix,grammalecte_hyphen,,2,38,3,10,0,0,,oligo-pectine | oligo-élément | oligo-nucléotide
+optico-,combining_prefix,piaget_hyphen,,0,0,0,0,1,0,optico-géométrique,
+ortho-,combining_prefix,linguistic_proposal,,0,90,0,39,0,1,orthogneiss,orthoépie | orthogénie | orthologue | orthonormé | orthophoto
+oto-,combining_prefix,grammalecte_hyphen,,2,17,1,9,0,0,,oto-rhino
+paléo-,combining_prefix,grammalecte_hyphen,,11,68,5,34,0,0,,paléo-anthropologie | paléo-anthropologue | paléo-environnement | paléo-océanographie | paléo-environnemental
+perceptivo-,combining_prefix,piaget_hyphen,,0,0,0,0,6,1,perceptivo-moteur | perceptivo-imagés | perceptivo-intuitives | perceptivo-posturale | perceptivo-posturales,
+pharmaco-,combining_prefix,linguistic_proposal,,0,31,0,13,0,0,,pharmacologue | pharmacomanie | pharmacognosie | pharmacodynamie | pharmacologique
+philosophico-,combining_prefix,piaget_hyphen,,2,0,0,0,4,0,philosophico-biologique | philosophico-biologiques | philosophico-historiques | philosophico-théologique,
+physico-,combining_prefix,grammalecte_hyphen,,15,8,5,5,3,1,physico-arithmétiques | physico-humains | physico-arithmétique | physicobiologique,physico-chimie | physico-chimique | physico-chimiste | physico-théologique | physico-mathématique
+phyto-,combining_prefix,grammalecte_hyphen,,1,47,4,27,0,1,phytologiste,phyto-hormone | phyto-toxique | phyto-toxicité | phyto-œstrogène
+politico-,combining_prefix,grammalecte_hyphen,,1,2,9,1,1,0,politico-social,politico-social | politico-culturel | politico-financier | politico-militaire | politico-religieux
+posturo-,combining_prefix,piaget_hyphen,,0,0,0,0,2,0,posturo-cinétique | posturo-cinétiques,
+proprio-,combining_prefix,piaget_hyphen,,0,1,0,0,1,0,proprio-ceptives,
+psycho-,combining_prefix,grammalecte_hyphen,,33,115,6,79,2,9,psychomorphisme | psychoanalyse | psychologistique | psychopathologistes | psycho-genétiques,psycho-affectif | psycho-éducatif | psycho-éducateur | psycho-éducation | psycho-analeptique
+québéco-,combining_prefix,grammalecte_tag,pfx,0,0,0,0,0,0,,
+russo-,combining_prefix,grammalecte_tag,pfx,8,2,13,3,0,0,,russo-turc | russo-belge | russo-mongol | russo-chinois | russo-iranien
+sensori-,combining_prefix,piaget_hyphen,,2,4,0,4,2,0,sensori-kinétiques | sensori-tonic,sensorialité | sensorimoteur | sensorimétrie | sensorimétrique
+sino-,combining_prefix,grammalecte_tag,pfx,14,5,9,3,0,0,,sino-russe | sino-français | sino-japonais | sino-tibétain | sino-américain
+socio-,combining_prefix,grammalecte_hyphen,,18,46,18,32,0,1,sociomorphisme,socio-médical | socio-affectif | socio-culturel | socio-éducatif | socio-politique
+spatio-,combining_prefix,grammalecte_hyphen,,1,7,1,3,5,1,spatio-cinématiques | spatio-physiques | spatio-cinématique | spationumériques | spatio-objectif,spatio-temporel
+tactilo-,combining_prefix,piaget_hyphen,,0,0,0,0,6,1,tactilo-kinesthésique | tactilo-moteur | tactilokinesthésique | tactilo-musculaires | tactilo-gustative,
+technico-,combining_prefix,grammalecte_hyphen,,3,2,4,2,0,0,,technico-légal | technico-commercial | technico-économique | technico-scientifique
+thermo-,combining_prefix,grammalecte_hyphen,,5,154,3,81,2,1,thermo-dynamique | thermo-dynamiques | thermostades,thermo-ionique | thermo-électrique | thermo-électricité
+topo-,combining_prefix,linguistic_proposal,,2,19,0,9,0,2,topologistes | topologiste,topomère | topographe | topométrie | topographie | topologique
+turco-,combining_prefix,grammalecte_tag,pfx,7,5,1,2,0,0,,turco-mongol
+télé-,combining_prefix,grammalecte_hyphen,,24,224,11,150,0,0,,télé-film | télé-achat | télé-acteur | télé-vérité | télé-réalité
+verbo-,combining_prefix,piaget_hyphen,,1,1,0,1,4,0,verbo-conceptuel | verbo-intuitif | verbo-moteurs | verbo-sociales,verbomanie
+visuo-,combining_prefix,grammalecte_hyphen,,1,3,1,1,2,0,visuo-motrice | visuo-gestuelle,visuo-spatial
+zoo-,combining_prefix,linguistic_proposal,,0,58,0,27,0,2,zoogéographique | zoogéographiquement,zoolite | zoogénie | zoologue | zoophage | zoospore
+éco-,combining_prefix,grammalecte_hyphen,,1,48,6,54,0,0,,éco-gestion | éco-recharge | éco-industrie | éco-conception | éco-construction
+économico-,combining_prefix,grammalecte_hyphen,,0,0,2,1,2,0,économico-sociologique | économico-sociologiques,économico-social | économico-politique
+électro-,combining_prefix,grammalecte_hyphen,,37,180,12,90,3,0,électro-encéphalographique | électro-graphiques | électro-rétinogrammes,électro-aimant | électro-faible | électro-osmose | électro-optique | électro-érosion
+épi-,combining_prefix,linguistic_proposal,,0,141,0,78,0,6,épigénotype | épigénotypique | épigénotypiques | épigénétistes | épiformations,épiaire | épicène | épidote | épigone | épileur
+équi-,combining_prefix,piaget_hyphen,,0,44,0,35,2,3,équi-possibilité | équi-distribution | équivocations | équifinalité | équirépartition,équipage | équipier | équitant | équiangle | équilibre
+éthyl-,combining_prefix,grammalecte_tag,pfx,0,8,0,2,0,0,,éthylamine | éthylbenzène
+-centrisme,combining_suffix,piaget_hyphen,,2,8,0,7,1,1,adulto-centrisme | homocentrisme,afrocentrisme | allocentrisme | eurocentrisme | logocentrisme | héliocentrisme
+-cide,combining_suffix,linguistic_proposal,,0,8,0,5,0,0,,flaccide | régicide | triacide | francocide | superacide
+-cratie,combining_suffix,linguistic_proposal,,0,17,0,14,0,0,,autocratie | démocratie | holacratie | monocratie | médiacratie
+-céphale,combining_suffix,linguistic_proposal,,0,17,0,5,0,0,,autocéphale | mésocéphale | macrocéphale | microcéphale | dolichocéphale
+-dactyle,combining_suffix,linguistic_proposal,,0,7,0,2,0,0,,macrodactyle | tétradactyle
+-drome,combining_suffix,linguistic_proposal,,0,9,0,7,0,0,,autodrome | aérodrome | catadrome | mirodrome | vélodrome
+-ectomie,combining_suffix,linguistic_proposal,,0,14,0,2,0,0,,glossectomie | pleurectomie
+-game,combining_suffix,linguistic_proposal,,0,8,0,7,0,0,,allogame | autogame | homogame | monogame | hypergame
+-gamie,combining_suffix,linguistic_proposal,,0,10,0,8,0,0,,allogamie | autogamie | homogamie | monogamie | hypergamie
+-genèse,combining_suffix,piaget_hyphen,,0,21,0,13,1,0,organo-genèse,catagenèse | mutagenèse | paragenèse | hypergenèse | lithogenèse
+-graphe,combining_suffix,linguistic_proposal,,1,51,0,34,0,0,,autographe | aérographe | démographe | ergographe | homographe
+-graphie,combining_suffix,linguistic_proposal,,0,69,0,45,0,0,,autographie | cinégraphie | démographie | halographie | homographie
+-gène,combining_suffix,linguistic_proposal,,0,46,0,22,0,0,,allogène | attagène | autogène | catagène | halogène
+-génie,combining_suffix,linguistic_proposal,,0,17,0,8,0,0,,cinégénie | télégénie | orthogénie | phonogénie | photogénie
+-logie,combining_suffix,linguistic_proposal,,0,54,0,49,0,0,,algologie | aérologie | bobologie | décalogie | ergologie
+-logique,combining_suffix,piaget_hyphen,,3,39,0,32,2,2,infralogique | semi-logique | algébrico-logique | protologique,aérologique | homologique | métalogique | paralogique | topologique
+-logue,combining_suffix,linguistic_proposal,,0,35,0,32,0,0,,algologue | autologue | catalogue | décalogue | homologue
+-manie,combining_suffix,linguistic_proposal,,0,25,0,12,0,0,,monomanie | potomanie | gallomanie | métromanie | bibliomanie
+-morphe,combining_suffix,linguistic_proposal,,0,15,0,7,0,0,,allomorphe | automorphe | homomorphe | mésomorphe | métamorphe
+-morphie,combining_suffix,linguistic_proposal,,0,8,0,1,0,0,,hétéromorphie
+-morphique,combining_suffix,linguistic_proposal,,0,9,0,1,0,5,intermorphique | sociomorphique | transmorphique | psychomorphique | extramorphique,métamorphique
+-morphisme,combining_suffix,linguistic_proposal,,0,13,0,5,0,4,sociomorphisme | intermorphisme | psychomorphisme | transmorphisme,automorphisme | homomorphisme | monomorphisme | métamorphisme | hétéromorphisme
+-mètre,combining_suffix,linguistic_proposal,,3,81,0,45,0,0,,aéromètre | décamètre | fluxmètre | machmètre | monomètre
+-métrie,combining_suffix,linguistic_proposal,,0,37,0,25,0,0,,allométrie | aérométrie | ergométrie | périmétrie | topométrie
+-nomie,combining_suffix,piaget_hyphen,,0,7,0,6,1,0,a-nomie,autonomie | aéronomie | ergonomie | taxinomie | bistronomie
+-pathie,combining_suffix,linguistic_proposal,,0,26,0,12,0,0,,allopathie | aéropathie | colopathie | logopathie | télépathie
+-phage,combining_suffix,linguistic_proposal,,0,16,0,8,0,0,,autophage | cinéphage | mélophage | téléphage | lithophage
+-phagie,combining_suffix,linguistic_proposal,,0,6,0,4,0,0,,autophagie | aérophagie | hyperphagie | microphagie
+-phile,combining_suffix,linguistic_proposal,,0,31,0,18,0,0,,bédéphile | cinéphile | europhile | halophile | homophile
+-philie,combining_suffix,linguistic_proposal,,0,16,0,9,0,0,,cinéphilie | homophilie | paraphilie | discophilie | bibliophilie
+-phobe,combining_suffix,linguistic_proposal,,0,19,0,7,0,0,,europhobe | homophobe | agoraphobe | négrophobe | transphobe
+-phobie,combining_suffix,linguistic_proposal,,0,23,0,8,0,0,,afrophobie | homophobie | agoraphobie | négrophobie | photophobie
+-phone,combining_suffix,linguistic_proposal,,0,27,0,22,0,0,,allophone | aérophone | homophone | mégaphone | ordiphone
+-phonie,combining_suffix,linguistic_proposal,,0,20,0,12,0,0,,homophonie | monophonie | téléphonie | interphonie | orthophonie
+-phyte,combining_suffix,linguistic_proposal,,0,10,0,5,0,1,macrophyte,halophyte | mésophyte | macrophyte | protophyte | dermatophyte
+-plastie,combining_suffix,linguistic_proposal,,0,12,0,6,0,0,,autoplastie | rhinoplastie | hétéroplastie | nymphoplastie | phalloplastie
+-scope,combining_suffix,linguistic_proposal,,0,27,0,12,0,0,,aéroscope | caméscope | coloscope | périscope | microscope
+-scopie,combining_suffix,linguistic_proposal,,0,24,0,14,0,0,,autoscopie | coloscopie | rotoscopie | skiascopie | macroscopie
+-thèque,combining_suffix,linguistic_proposal,,0,24,0,14,0,0,,bédéthèque | infothèque | sonothèque | typothèque | téléthèque
+-thérapie,combining_suffix,grammalecte_hyphen,,1,47,1,27,0,0,,gestalt-thérapie
+-trophie,combining_suffix,linguistic_proposal,,0,6,0,4,0,0,,autotrophie | hypertrophie | phototrophie | hétérotrophie
+-type,combining_suffix,grammalecte_hyphen,,3,20,1,14,0,0,,écart-type
+-typie,combining_suffix,linguistic_proposal,,0,15,0,8,0,0,,allotypie | linotypie | phototypie | ronéotypie | sténotypie
+a-,prefix,piaget_hyphen,,2,858,0,441,6,18,amain | adualistique | adualisme | aseau | amodal,abaya | abloc | abord | about | acare
+an-,prefix,linguistic_proposal,,0,185,0,97,0,4,anfractus | ancilla | anhistoricisme | anisomorphismes,ananas | annexe | annone | anémie | analgie
+anti-,prefix,grammalecte_tag,pfx,138,707,38,371,30,31,anti-empiriste | antihasard | antipsychologisme | antigénétique | anti-lamarckien,anti-âge | anti-belge | anti-jeune | anti-tabac | anti-aérien
+archi-,prefix,grammalecte_tag,pfx,1,45,1,22,0,0,,archi-faux
+auto-,prefix,grammalecte_hyphen,,70,495,49,204,4,17,autovalorisation | automotricité | autosoumission | autopraxie | auto-catalysateur,auto-stop | auto-immun | auto-école | auto-alarme | auto-vaccin
+bi-,prefix,grammalecte_hyphen,,4,299,5,175,0,5,bimodalité | bibips | bidenté | bidentée | bidentées,bi-actif | bi-infini | bi-horaire | bi-invariant | bi-dimensionnel
+bis-,prefix,linguistic_proposal,,0,45,0,28,0,0,,biscuit | bistrot | bisaiguë | bisaigüe | bisaïeul
+circon-,prefix,linguistic_proposal,,0,12,0,8,0,2,circonduit | circonduction,circoncire | circonfixe | circonflexe | circonvenir | circonstance
+co-,prefix,grammalecte_hyphen,,50,466,15,274,53,8,co-déplacement | co-univoque | co-sériation | co-opération | co-placement,co-état | co-auteur | co-autrice | co-courant | co-orbital
+contre-,prefix,grammalecte_hyphen,,173,164,141,147,0,0,,contre-fa | contre-la | contre-mi | contre-ré | contre-si
+dis-,prefix,linguistic_proposal,,0,171,0,114,0,1,discernabilité,disparu | dispute | distant | distome | discorde
+dé-,prefix,linguistic_proposal,,1,2403,0,1378,0,14,démélanger | désubjectivation | décontourne | délibératrice | désubjective,débile | débine | débord | débris | décade
+dés-,prefix,linguistic_proposal,,0,710,0,358,0,4,désanthropomorphise | désautomatisation | désanthropomorphiser | désidentification,désaveu | désaxer | désunir | désabusé | désalper
+en-,prefix,grammalecte_hyphen,,7,656,6,358,0,2,encarrer | endoit,en-but | en-cas | en-soi | en-tête | en-avant
+entre-,prefix,grammalecte_hyphen,,35,119,24,70,0,0,,entre-soi | entre-axes | entre-deux | entre-haïr | entre-nerf
+ex-,prefix,grammalecte_hyphen,,14,154,1,100,1,3,ex-plicare | example | exchanges | explain,ex-libris
+extra-,prefix,grammalecte_hyphen,,24,76,23,44,0,14,extrascientifiques | extrasubjective | extraverbal | extracausal | extrafigurales,extra-dry | extra-fin | extra-fort | extra-légal | extra-muros
+hyper-,prefix,grammalecte_hyphen,,18,405,1,140,0,7,hyperordinal | hyperrégulations | hyperadaptation | hypercompensatrices | hypercroissance,hyper-eutectique
+hypo-,prefix,grammalecte_hyphen,,7,230,1,76,2,2,hypovascularisation | hypo-effectives | hypo-éléments | hypocroissance,hypo-eutectique
+hémi-,prefix,linguistic_proposal,,1,84,0,13,0,1,hémicryptophyte,hémialgie | hémicorps | hémicycle | hémisphère | hémitropie
+il-,prefix,linguistic_proposal,,0,46,0,35,0,0,,illite | illatif | illégal | ilotage | illettré
+im-,prefix,linguistic_proposal,,0,350,0,245,0,1,impressa,impair | impala | impayé | impoli | import
+in-,prefix,grammalecte_hyphen,,9,1229,6,874,0,15,indissociation | incomposable | indissocié | incoordonnable | incontrôle,in-douze | in-folio | in-seize | in-octavo | in-quarto
+infra-,prefix,grammalecte_hyphen,,33,34,7,12,0,8,infralogique | infracortical | infrahistoriques | infraperceptives | infraspatiale,infra-son | infra-monde | infra-ordre | infra-règne | infra-classe
+inter-,prefix,grammalecte_hyphen,,10,354,3,211,1,43,interfigural | interpropositionnel | intermachines | interfacultés | interopérationnelle,inter-ethnique | inter-étatique | inter-institutionnel
+intra-,prefix,grammalecte_hyphen,,27,102,13,41,9,23,intrafigural | intraopérationnel | intraindividuelles | intrasélection | intrafactuelle,intra-muros | intra-rectal | intra-urbain | intra-utérin | intra-artériel
+ir-,prefix,linguistic_proposal,,0,119,0,81,0,6,irréciproque | irréciprocité | irréflexives | irrelevant | irrelevante,irréel | irradié | irradier | irraison | irréfuté
+macro-,prefix,grammalecte_hyphen,,12,81,6,35,0,5,macrophysique | macroévolution | macrolinguistique | macrocellulaires | macroétat,macro-commande | macro-économie | macro-organisme | macro-ordinateur | macro-économique
+mal-,prefix,grammalecte_hyphen,,11,108,7,68,0,1,malformer,mal-aimé | mal-famé | mal-jugé | mal-logé | mal-être
+micro-,prefix,grammalecte_hyphen,,32,296,19,164,0,9,microphysicien | micromouvement | micronystagmus | microjuridiques | microlinguistique,micro-onde | micro-ondes | micro-ordre | micro-casque | micro-analyse
+mono-,prefix,piaget_hyphen,,3,270,0,121,1,0,mono-idéisme,monobloc | monobrin | monocœur | monogène | monomode
+multi-,prefix,grammalecte_tag,pfx,9,190,6,122,2,9,multitransformationnel | multi-dimensionnelle | multi-variabilités | multicommutabilité | multicopié,multi-usage | multi-ethnique | multi-catégoriel | multi-centenaire | multi-utilisateur
+mé-,prefix,linguistic_proposal,,0,122,0,77,0,0,,mécane | mécher | mécène | médial | médina
+més-,prefix,linguistic_proposal,,0,44,0,21,0,0,,mésange | mésuser | mésusage | mésadapté | mésallier
+non-,prefix,grammalecte_hyphen,,153,11,78,6,6,1,non-p | non-q | non-composabilité | non-b | non-démonstrabilité,non-dit | non-moi | non-agir | non-gage | non-lieu
+néo-,prefix,grammalecte_hyphen,,82,162,48,76,2,8,néofonctionnalisme | néogestaltistes | néopragmatisme | néo-learning | néo-maturationniste,néo-grec | néo-nazi | néo-réac | néo-natal | néo-roman
+omni-,prefix,linguistic_proposal,,1,26,0,13,0,0,,omnicanal | omnicolore | omnipotent | omniscient | omnisexuel
+pan-,prefix,grammalecte_hyphen,,5,116,1,44,0,2,panfaciale | panfacial,pan-bagnat
+para-,prefix,grammalecte_hyphen,,8,245,1,88,0,2,parasocial | parasociaux,para-aminophénol
+pluri-,prefix,grammalecte_hyphen,,4,41,3,25,3,1,pluri-unités | pluri-unité | pluri-modales | pluridirectionnelle,pluri-ethnique | pluri-thématique | pluri-disciplinaire
+poly-,prefix,piaget_hyphen,,0,309,0,136,2,2,polysensoriel | poly-sensorielles | poly-symbolisme | polysymbolisme,polycule | polygala | polygale | polygone | polylobe
+post-,prefix,grammalecte_hyphen,,46,104,24,45,8,3,post-kantien | post-glaciaire | post-langage | posthémiplégique | post-embryonnaire,post-natal | post-coïtal | post-marché | post-séance | post-vérité
+pro-,prefix,grammalecte_hyphen,,28,307,5,161,0,2,protransformationnels | protransformationnel,pro-actif | pro-activité | pro-européen | pro-américain | pro-occidental
+proto-,prefix,grammalecte_tag,pfx,19,92,3,28,0,2,protologique | protogènes,proto-étoile | proto-chrétien | proto-industrialisation
+pré-,prefix,grammalecte_hyphen,,62,797,4,312,2,90,préinférence | préliaison | prérelation | précatégories | préformiste,pré-salé | pré-presse | pré-adolescence | pré-dimensionnement
+pseudo-,prefix,grammalecte_hyphen,,81,108,9,21,1,6,pseudoconservation | pseudoempirique | pseudophénocopie | pseudo-montana | pseudodynamiques,pseudo-groupe | pseudo-science | pseudo-bulbaire | pseudo-membrane | pseudo-membraneux
+péri-,prefix,grammalecte_hyphen,,4,172,3,52,0,2,périastral | périfovéale,péri-urbain | péri-informatique | péri-urbanisation
+quasi-,prefix,grammalecte_hyphen,,39,12,6,1,1,0,quasi-récurrentiel,quasi-délit | quasi-contrat | quasi-cristal | quasi-monnaie | quasi-totalité
+re-,prefix,grammalecte_tag,pfx,2,1931,0,812,9,15,releasing | recentrations | re-formation | remyélinisation | resériation,rebibe | rebond | rebord | rebras | rebuse
+ré-,prefix,linguistic_proposal,,0,914,0,423,0,17,rééquilibration | réafférence | réélaboration | réanticipation | révisibilité,réagir | réaxer | récent | réduit | régate
+rétro-,prefix,grammalecte_hyphen,,14,95,4,50,0,0,,rétro-éclairé | rétro-éclairage | rétro-ingénierie | rétro-inhibition
+semi-,prefix,grammalecte_tag,pfx,127,3,30,0,153,1,semi-anticipation | semi-rectangle | semi-réversible | semi-interne | semi-réversibilité,semi-coke | semi-fini | semi-aride | semi-ouvré | semi-nomade
+sous-,prefix,grammalecte_hyphen,,367,14,166,6,1,0,sous-jection,sous-bas | sous-off | sous-sol | sous-aide | sous-bois
+sub-,prefix,grammalecte_hyphen,,5,143,1,71,5,20,subnival | sublittoral | subjurassien | sublogique | sub-structure,sub-saharien
+super-,prefix,grammalecte_hyphen,,18,128,10,86,0,3,superstructurales | supernutrition | superscience,super-huit | super-géant | super-héros | super-lourd | super-léger
+supra-,prefix,grammalecte_hyphen,,22,57,1,23,0,7,suprascientifique | supraperceptif | supragénique | supraperceptive | suprahistorique,supra-humain
+sur-,prefix,grammalecte_hyphen,,20,564,2,347,0,15,surconstance | sursystèmes | surhistoriques | surordination | surrenversement,sur-moi | sur-mesure
+trans-,prefix,piaget_hyphen,,1,209,0,136,2,22,transpersonnel | transindividuel | transfigural | transcausal | transopérationnel,transfini | transgène | transmuer | transport | transalpin
+tri-,prefix,piaget_hyphen,,0,244,0,127,1,2,trilemme | tri-chotomiques | trimodale,triable | triaire | tribade | tribord | triceps
+ultra-,prefix,grammalecte_hyphen,,82,81,30,53,0,0,,ultra-son | ultra-chic | ultra-plat | ultra-court | ultra-léger
+uni-,prefix,piaget_hyphen,,0,86,0,48,1,2,uni-naire | unidimensionnellement | unirelationnelle,unicité | unidose | unifier | unilobé | uniment
+vice-,prefix,grammalecte_hyphen,,41,2,16,1,0,0,,vice-roi | vice-légat | vice-reine | vice-versa | vice-amiral
+-able,suffix,linguistic_proposal,,0,193,0,147,0,2,égalisable | exposable,agitable | baisable | bancable | blocable | bootable
+-age,suffix,linguistic_proposal,,0,517,0,345,0,0,,abatage | aconage | aiguage | ajutage | alunage
+-aire,suffix,linguistic_proposal,,0,119,0,91,0,0,,actuaire | bancaire | branaire | bulbaire | bullaire
+-al,suffix,linguistic_proposal,,0,142,0,96,0,7,transcendental | actual | embryonal | individual | intentional,bancal | boréal | brutal | cantal | coïtal
+-ance,suffix,linguistic_proposal,,0,57,0,45,0,0,,acutance | brisance | doléance | défiance | engeance
+-ant,suffix,linguistic_proposal,,0,299,0,186,0,1,corrélatant,agitant | avalant | avenant | azurant | ballant
+-ation,suffix,linguistic_proposal,,0,155,0,126,0,1,satiation,actuation | agitation | amination | collation | filiation
+-atrice,suffix,linguistic_proposal,,0,40,0,1,0,0,,cantatrice
+-ence,suffix,linguistic_proposal,,0,6,0,7,0,0,,présence | sentence | violence | indolence | sentience
+-eur,suffix,linguistic_proposal,,0,519,0,339,0,0,,abuseur | avaleur | aviseur | baiseur | bardeur
+-euse,suffix,linguistic_proposal,,0,367,0,14,0,0,,bordeuse | friteuse | gréseuse | épareuse | étaleuse
+-eux,suffix,grammalecte_hyphen,,1,121,1,71,0,0,,chez-eux
+-ible,suffix,linguistic_proposal,,0,22,0,16,0,0,,loisible | nuisible | paisible | sensible | divisible
+-ien,suffix,linguistic_proposal,,0,140,0,91,0,0,,aoutien | aoûtien | asinien | gordien | haïtien
+-ier,suffix,linguistic_proposal,,0,293,0,201,0,0,,aconier | alisier | avarier | boitier | bordier
+-if,suffix,linguistic_proposal,,0,97,0,70,0,2,assignatif | postulatif,abusif | fautif | festif | tardif | unitif
+-ine,suffix,linguistic_proposal,,0,194,0,88,0,0,,alanine | aniline | baleine | bassine | bedaine
+-ion,suffix,grammalecte_hyphen,,0,202,1,172,0,0,,contre-ion
+-ique,suffix,linguistic_proposal,,0,263,0,157,0,1,transcritique,acnéique | adamique | agonique | boutique | caféique
+-isable,suffix,linguistic_proposal,,0,38,0,29,0,1,égalisable,réalisable | canalisable | canonisable | civilisable | colonisable
+-isant,suffix,linguistic_proposal,,0,61,0,31,0,0,,agonisant | reluisant | focalisant | francisant | immunisant
+-isation,suffix,linguistic_proposal,,0,217,0,179,0,4,corticalisation | courtisation | gestaltisation | lingualisation,dualisation | laïcisation | oralisation | réalisation | starisation
+-iser,suffix,linguistic_proposal,,0,328,0,183,0,1,cérébraliser,adoniser | agoniser | aiguiser | avaliser | déguiser
+-isme,suffix,linguistic_proposal,,0,394,0,278,0,4,immédiatisme | mutationisme | réductionisme | transcendantisme,adamisme | anilisme | bordisme | boutisme | brutisme
+-iste,suffix,linguistic_proposal,,0,307,0,218,0,1,intuitioniste,agoniste | avaliste | bassiste | bédéiste | claniste
+-itude,suffix,linguistic_proposal,,0,10,0,10,0,0,,béatitude | coolitude | longitude | planitude | platitude
+-ité,suffix,linguistic_proposal,,0,269,0,227,0,3,numérosité | bimodalité | extemporanéité,analité | blésité | charité | dualité | innéité
+-ive,suffix,linguistic_proposal,,0,24,0,5,0,0,,censive | missive | coursive | incisive | prospective
+-ière,suffix,linguistic_proposal,,0,206,0,41,0,0,,aiguière | bardière | chatière | coudière | crinière
+-ment,suffix,linguistic_proposal,,0,5020,0,3330,0,30,cardinalement | notionnellement | ordinalement | figuralement | inférentiellement,aisément | ardument | armement | boniment | braiment
+-oire,suffix,linguistic_proposal,,0,38,0,27,0,0,,avaloire | lardoire | nageoire | auditoire | divisoire
+-ose,suffix,linguistic_proposal,,0,27,0,11,0,0,,agarose | cyanose | lordose | maltose | albumose
+-tion,suffix,linguistic_proposal,,0,2100,0,1622,0,10,rééquilibration | réélaboration | cybernétisation | recentration | corticalisation,aération | citation | conation | cotation | création
+-ture,suffix,linguistic_proposal,,0,46,0,39,0,0,,abatture | armature | aventure | colature | créature

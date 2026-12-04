@@ -73,6 +73,7 @@ public final class CorpusTerms
             analyzer.addExpressions(config.files(EXPRESSIONS));
             analyzer.addBrevidots(config.files(BREVIDOTS));
             analyzer.addUcwords(config.files(UCWORDS));
+            analyzer.addNoisetokens(config.files(NOISETOKENS));
             report.info(config.toString());
 
             for (Path tei : config.teiFiles) {
@@ -89,6 +90,8 @@ public final class CorpusTerms
                             throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
                         }
                         if (pos == Upos.XML) continue;
+                        // filter known noise
+                        if (analyzer.noisetokens.contains(term)) continue;
                         frequencies.merge(canonicalTerm(term, lemma, pos), 1L, Long::sum);
                     }
                     tokens.end();

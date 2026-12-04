@@ -83,8 +83,11 @@ import com.github.oeuvres.alix.util.Char.Prop;
  *   <li>a configured block tag (opening or closing, for example {@code </p>}) marks a
  *       boundary the sentence cannot cross, and detaches pending dots exactly like end of
  *       input;</li>
- *   <li>other XML tokens, quotes, parentheses, en dashes, and em dashes are transparent to
- *       the decision and remain in their original output order;</li>
+ *   <li>non-lexical brackets, quotation marks and dashes detach the rightmost pending dot,
+ *       regardless of the case of the next word; the punctuation itself remains a separate
+ *       clause token;</li>
+ *   <li>other XML tokens and mathematical or unit symbols are transparent to the decision
+ *       and remain in their original output order;</li>
  *   <li>independently, an opening French guillemet after a colon is flagged {@code PUNCTsent}
  *       when the quoted text begins with uppercase/titlecase; this supplies a conservative
  *       sentence boundary for downstream tagging without treating every quotation as a sentence;</li>
@@ -104,7 +107,8 @@ import com.github.oeuvres.alix.util.Char.Prop;
  * attached to it. Standalone punctuation primes are emitted as symbols.
  * The tokenizer does not infer whether the resulting token is a variable.</p>
  *
- * <p>Explicit lexical annotations are atomic. Examples (element, lemma, POS):</p>
+ * <p>Explicit lexical annotations and native TEI name elements are atomic.
+ * Examples (element, lemma, POS):</p>
  * <ul>
  *   <li>{@code <data class="date" value="XVIIe">XVII<sup>e</sup></data>}: XVIIe, NUMdate.</li>
  *   <li>{@code <data class="num ordinal" value="17e">XVII<sup>e</sup></data>}: 17e, ADJord.</li>
@@ -114,14 +118,16 @@ import com.github.oeuvres.alix.util.Char.Prop;
  *   <li>{@code <persName key="Jean Piaget">J. Piaget</persName>}: Jean Piaget, PROPNpers.</li>
  *   <li>{@code <persName type="subject" key="[sujet]">Sto</persName>}: [sujet], PROPNpers.</li>
  * </ul>
- * <p>The term is the complete, unchanged XML element, the lemma is the decoded
- * nonblank {@code @value} or, for a supported native TEI element, {@code @key}
- * when {@code @value} is absent or blank. HTML {@code <data>} uses {@code @value}
- * only. TEI keys are interpreted literally as canonical lexical forms by Alix;
- * no authority lookup is performed. Offsets cover the whole element. The keyword
- * flag protects this editorial normalization. The first HTML class identifies
- * the source TEI element; native TEI tags use their local name. Other tags or
- * missing or blank normalization attributes retain ordinary tokenization. Exclusion zones must surround,
+ * <p>The term is the concatenated, decoded character data of the element,
+ * excluding tags, comments and processing instructions. CDATA remains literal.
+ * The lemma is the decoded nonblank {@code @value} or, for a supported native
+ * TEI element, {@code @key} when {@code @value} is absent or blank. Native
+ * name elements without either attribute use their surface text as lemma.
+ * HTML {@code <data>} uses {@code @value} only. TEI keys are interpreted
+ * literally; no authority lookup is performed. Offsets cover the whole element.
+ * The keyword flag protects atomic lexical tokens. The first HTML class identifies
+ * the source TEI element; native TEI tags use their local name. Other elements
+ * without explicit normalization retain ordinary tokenization. Exclusion zones must surround,
  * not occur inside, an atomic element. An excluded root remains ordinary markup.
  * Atomic input must be balanced XML (including self-closing empty children).</p>
  *
@@ -233,6 +239,9 @@ public class MarkupTokenizer extends Tokenizer
 
     /** True inside a CDATA section; its contents are ordinary character data. */
     private boolean inCdata;
+
+    /** Decision supplied by a raw token to the pending-dot resolver. */
+    private enum DotAction { WAIT, KEEP, CANDIDATE, DETACH, MERGE }
 
     /** Buffered token states during trailing-dot resolution, then replayed in order. */
     private TokenStateQueue lookahead;
@@ -397,6 +406,30 @@ public class MarkupTokenizer extends Tokenizer
             mergeLast = true;
         }
         insertDetachedDots(first, mergeLast);
+    }
+
+    /**
+     * Classify the current raw token as evidence for pending trailing dots.
+     * Clause delimiters retain their own POS and offsets; only actual sentence
+     * punctuation may receive an adjacent detached dot.
+     *
+     * @return action for the pending-dot resolver
+     */
+    private DotAction dotAction()
+    {
+        final int pos = posAtt.getPos();
+        if (pos == XML.ordinal()) return isBlockTag() ? DotAction.DETACH : DotAction.WAIT;
+        if (pos == PUNCTclause.ordinal()) {
+            final char c = termAtt.charAt(0);
+            if (Char.isDotBoundary(c)) return DotAction.DETACH;
+            if (c == ',' || c == ';' || c == ':') return DotAction.KEEP;
+            return DotAction.WAIT;
+        }
+        if (pos == SYMmath.ordinal() || pos == SYMunit.ordinal()) return DotAction.WAIT;
+        if (isUnknownDotted()) return DotAction.CANDIDATE;
+        if (isLineBreakEvent()) return DotAction.DETACH;
+        if (pos == PUNCTsent.ordinal()) return DotAction.MERGE;
+        return startsSentence(this) ? DotAction.DETACH : DotAction.KEEP;
     }
 
     /**
@@ -911,6 +944,28 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
+     * Read one clause-punctuation character. An opening French guillemet after a
+     * colon is promoted to sentence punctuation only before uppercase text.
+     *
+     * @param ch current punctuation character
+     * @return true when the token has been emitted
+     * @throws IOException if the input cannot be read
+     */
+    private boolean readClausePunct(final char ch) throws IOException
+    {
+        final int start = offset;
+        final boolean colonBefore = afterColon;
+        afterColon = ch == ':';
+        termAtt.append(ch);
+        skip();
+        final int end = offset;
+        posAtt.setPos((ch == '«' && colonBefore && uppercaseAfterSpace()
+            ? PUNCTsent : PUNCTclause).ordinal());
+        offsetAtt.setOffset(correctOffset(start), correctOffset(end));
+        return true;
+    }
+
+    /**
      * Read a run of sentence punctuation ({@code .?!…}) from the cursor, appended to whatever
      * the caller already placed in the term (nothing, or one pending char).
      *
@@ -931,7 +986,8 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
-     * Reads a tag, promoting explicitly normalized inline elements to lexical tokens.
+     * Reads a tag, promoting explicitly normalized inline elements and native TEI
+     * name elements to lexical tokens.
      * A nonblank decoded {@code @value} takes precedence over {@code @key},
      * which is accepted as a fallback on supported native TEI elements only.
      * Ordinary markup, including excluded roots and empty elements, is unchanged.
@@ -952,18 +1008,20 @@ public class MarkupTokenizer extends Tokenizer
         if (!isAtomicName(name)) return true;
         if (attributeValue(termAtt, nameEnd, end, "data-noindex") != null) return true;
         final String rawValue = attributeValue(termAtt, nameEnd, end, "value");
-        String value = rawValue == null ? "" : decodeAttribute(rawValue);
+        String value = rawValue == null ? "" : decodeXmlText(rawValue);
         if (value.isBlank() && !name.equals("data")) {
             final String key = attributeValue(termAtt, nameEnd, end, "key");
-            if (key != null) value = decodeAttribute(key);
+            if (key != null) value = decodeXmlText(key);
         }
-        if (value.isBlank()) return true;
         final String classes = attributeValue(termAtt, nameEnd, end, "class");
         final String[] words = classes == null ? new String[0] : classes.strip().split("\\s+");
         final String semantic = name.equals("data") && words.length != 0 ? words[0] : name;
         final boolean ordinal = "ordinal".equals(attributeValue(termAtt, nameEnd, end, "type"))
             || Arrays.asList(words).contains("ordinal");
-        readAtomic(qname, start, value, atomicPos(semantic, value, ordinal));
+        final Upos pos = atomicPos(semantic, value, ordinal);
+        // Unnormalized names are atomic; other annotations still require an explicit value.
+        if (value.isBlank() && (name.equals("data") || !isNamePos(pos))) return true;
+        readAtomic(qname, start, value, pos);
         return true;
     }
 
@@ -982,6 +1040,19 @@ public class MarkupTokenizer extends Tokenizer
                  "placeName", "geogName", "geogFeat", "country", "settlement", "origPlace",
                  "orgName", "affiliation", "authority", "repository", "roleName",
                  "w", "term", "rs", "foreign", "tech", "choice", "abbr", "expan" -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Tests whether an annotation identifies a proper-name category.
+     * @param pos category assigned from the element name
+     * @return true for native name annotations that may be atomic without a lemma
+     */
+    private static boolean isNamePos(final Upos pos)
+    {
+        return switch (pos) {
+            case PROPN, PROPNpers, PROPNplace, PROPNorg -> true;
             default -> false;
         };
     }
@@ -1025,13 +1096,13 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
-     * Reads a balanced inline subtree as one lexical token, including every
-     * original character of its tags, entities, comments and text. A nested
-     * exclusion marker cannot be hidden from the zone filter: reject it rather
-     * than silently indexing excluded text. The outer lexical value wins.
+     * Reads a balanced inline subtree as one lexical token containing its text content.
+     * Markup is consumed but not emitted; ordinary character data is entity-decoded,
+     * whereas CDATA remains literal. A nested exclusion marker cannot be hidden from
+     * the zone filter. The outer lexical value wins; otherwise the surface is the lemma.
      * @param qname qualified name of the opening tag
      * @param start original source offset of the opening tag
-     * @param value decoded authoritative lemma
+     * @param value decoded authoritative lemma, or blank for an unnormalized name
      * @param pos initial UPOS
      * @throws IOException on malformed atomic markup or input failure
      */
@@ -1039,7 +1110,9 @@ public class MarkupTokenizer extends Tokenizer
         throws IOException
     {
         final ArrayDeque<String> elements = new ArrayDeque<>();
+        final StringBuilder surface = new StringBuilder();
         elements.push(qname);
+        termAtt.setEmpty();
         while (!elements.isEmpty()) {
             final int c = peek();
             if (c < 0) throw new IOException("Unclosed atomic element " + qname + " at " + start);
@@ -1048,36 +1121,45 @@ public class MarkupTokenizer extends Tokenizer
                 skip();
                 continue;
             }
-            // CDATA contents may contain literal angle brackets.
+            // Flush character data before reusing the term buffer for the next tag.
+            if (termAtt.length() != 0) {
+                surface.append(decodeXmlText(termAtt.toString()));
+                termAtt.setEmpty();
+            }
             if (rawStartsWith("<![CDATA[")) {
+                for (int i = 0; i < 9; i++) skip();
                 if (!appendThrough("]]>")) throw new IOException("Unclosed CDATA in " + qname);
+                surface.append(termAtt, 0, termAtt.length() - 3);
+                termAtt.setEmpty();
                 continue;
             }
-            final int from = termAtt.length();
             readMarkupTag();
             final int end = termAtt.length();
-            if (end <= from + 2 || termAtt.charAt(end - 1) != '>') {
+            if (end < 3 || termAtt.charAt(end - 1) != '>') {
                 throw new IOException("Malformed tag inside atomic element " + qname + " at " + start);
             }
-            final char first = termAtt.charAt(from + 1);
-            if (first == '!' || first == '?') continue;
-            final boolean close = first == '/';
-            final int nameStart = from + (close ? 2 : 1);
-            final int nameEnd = tagNameEnd(termAtt, nameStart, end);
-            final String name = termAtt.subSequence(nameStart, nameEnd).toString();
-            if (close) {
-                if (!elements.pop().equals(name)) {
-                    throw new IOException("Unbalanced atomic element " + qname + " at " + start);
+            final char first = termAtt.charAt(1);
+            if (first != '!' && first != '?') {
+                final boolean close = first == '/';
+                final int nameStart = close ? 2 : 1;
+                final int nameEnd = tagNameEnd(termAtt, nameStart, end);
+                final String name = termAtt.subSequence(nameStart, nameEnd).toString();
+                if (close) {
+                    if (!elements.pop().equals(name)) {
+                        throw new IOException("Unbalanced atomic element " + qname + " at " + start);
+                    }
+                }
+                else {
+                    if (attributeValue(termAtt, nameEnd, end, "data-noindex") != null) {
+                        throw new IOException("Exclusion zone inside atomic element " + qname + " at " + start);
+                    }
+                    if (!isSelfClosing(termAtt, 0, end)) elements.push(name);
                 }
             }
-            else {
-                if (attributeValue(termAtt, nameEnd, end, "data-noindex") != null) {
-                    throw new IOException("Exclusion zone inside atomic element " + qname + " at " + start);
-                }
-                if (!isSelfClosing(termAtt, from, end)) elements.push(name);
-            }
+            termAtt.setEmpty();
         }
-        lemmaAtt.append(value);
+        termAtt.append(surface);
+        lemmaAtt.append(value.isBlank() ? surface.toString() : value);
         keywordAtt.setKeyword(true);
         posAtt.setPos(pos.ordinal());
         offsetAtt.setOffset(correctOffset(start), correctOffset(offset));
@@ -1161,12 +1243,12 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
-     * Decodes the five XML entities and numeric character references in a lemma.
+     * Decodes the five XML entities and numeric character references in text or an attribute.
      * Unknown entities remain literal, as in ordinary word tokenization.
-     * @param value raw attribute value
-     * @return decoded lexical value
+     * @param value raw character data or attribute value
+     * @return decoded text
      */
-    private static String decodeAttribute(final String value)
+    private static String decodeXmlText(final String value)
     {
         if (value.indexOf('&') < 0) return value;
         final char[] chars = value.toCharArray();
@@ -1401,28 +1483,7 @@ public class MarkupTokenizer extends Tokenizer
                 continue;
             }
             if ((props & Prop.PUNCT_CLAUSE.mask) != 0) {
-                final int start = offset;
-                final boolean colonBefore = afterColon;
-                afterColon = false;
-
-                termAtt.append(ch);
-                skip();
-                final int end = offset;
-
-                // A colon introducing a French quotation may start a new sentence.
-                // Only promote the opening guillemet when the quoted text itself
-                // starts with uppercase/titlecase. Lowercase quotations such as
-                // ": « le courage... »" remain ordinary clause punctuation.
-                if (ch == '«' && colonBefore && uppercaseAfterSpace()) {
-                    posAtt.setPos(PUNCTsent.ordinal());
-                }
-                else {
-                    posAtt.setPos(PUNCTclause.ordinal());
-                }
-                if (ch == ':') afterColon = true;
-
-                offsetAtt.setOffset(correctOffset(start), correctOffset(end));
-                return true;
+                return readClausePunct(ch);
             }
             if ((props & Prop.PUNCT_SENTENCE.mask) != 0) {
                 afterColon = false;
@@ -1680,39 +1741,19 @@ public class MarkupTokenizer extends Tokenizer
 
         while (readToken()) {
             lookahead.addLast(this);
-            final int pos = posAtt.getPos();
-
-            if (pos == XML.ordinal()) {
-                if (isBlockTag()) {
-                    detachDots(null); // the sentence cannot cross a block boundary
+            switch (dotAction()) {
+                case WAIT -> { }
+                case CANDIDATE -> rememberCandidate(lookahead.size() - 1);
+                case KEEP -> { return; }
+                case DETACH -> {
+                    detachDots(null);
                     return;
                 }
-                continue;
+                case MERGE -> {
+                    detachDots(lookahead.peekLast());
+                    return;
+                }
             }
-            if (pos == PUNCTclause.ordinal()) {
-                final char c = termAtt.charAt(0);
-                if (c == ',' || c == ';' || c == ':') return; // keeps all pending dots
-                continue; // quotes, parentheses, dashes: transparent
-            }
-            if (pos == SYMmath.ordinal() || pos == SYMunit.ordinal()) {
-                continue; // symbols are transparent to the pending-dot decision
-            }
-            if (isUnknownDotted()) {
-                rememberCandidate(lookahead.size() - 1);
-                continue;
-            }
-            if (isLineBreakEvent()) {
-                detachDots(null);
-                return;
-            }
-            if (pos == PUNCTsent.ordinal()) {
-                detachDots(lookahead.peekLast());
-                return;
-            }
-            if (startsSentence(this)) {
-                detachDots(null);
-            }
-            return;
         }
 
         detachDots(null); // end of input
@@ -1733,21 +1774,22 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
-     * Test whether a token provides sentence-start evidence for a pending dot.
+     * Test the first non-space character of the surface term for sentence-start
+     * evidence, independently of editorial normalization.
      *
      * @param source token state to inspect
      * @return {@code true} for a number or a token beginning with uppercase/titlecase
      */
     private static boolean startsSentence(final AttributeSource source)
     {
-        final CharSequence term = source.getAttribute(KeywordAttribute.class).isKeyword()
-            ? source.getAttribute(LemmaAttribute.class) : source.getAttribute(CharTermAttribute.class);
+        final CharSequence term = source.getAttribute(CharTermAttribute.class);
         final int length = term.length();
-        if (length == 0) return false;
+        int i = 0;
+        while (i < length && Char.isSpace(term.charAt(i))) i++;
+        if (i == length) return false;
 
-        final char first = term.charAt(0);
-        final int props = Char.props(first);
+        final int props = Char.props(term.charAt(i));
         if ((props & SENTENCE_START) != 0) return true;
-        return (props & Prop.MINUS_SIGN.mask) != 0 && length > 1 && Char.isDigit(term.charAt(1));
+        return (props & Prop.MINUS_SIGN.mask) != 0 && i + 1 < length && Char.isDigit(term.charAt(i + 1));
     }
 }
