@@ -10,8 +10,12 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import javax.xml.transform.Templates;
 import javax.xml.transform.Transformer;
@@ -38,6 +42,8 @@ import com.github.oeuvres.alix.util.Report.ReportConsole;
  * applied with word2vec=true. Uses the tsv analyzer field, skips XML events
  * and applies the configured noise dictionary to the analyzed surface term.
  * Recognized non-lexical categories retain their existing grouped markers.
+ * Frequencies include distinct input files and the subset named *_OCR.xml.
+ * A companion -forms.tsv aggregates canonical forms independently of UPOS.
  * Empty terms remain visible as {@code [EMPTY]}.
  * An optional UTF-8 list of canonical terms enables bounded concordances.
  * TSV strings use backslash escaping for controls and literal backslashes.
@@ -53,12 +59,57 @@ public final class CorpusTerms
     /** Frequency key, retaining the actual upstream grammatical category. */
     private record TermPos(String term, Upos pos) {}
 
+    /** Accumulates occurrences and distinct input files in traversal order. */
+    private static final class Counts
+    {
+        private long occs;
+        private long ocrOccs;
+        private int files;
+        private int ocrFiles;
+        private int lastFile = -1;
+
+        /**
+         * Records an occurrence. Input files are processed sequentially, exactly once.
+         * @param file zero-based input file identifier
+         * @param ocr whether this input filename ends with _OCR.xml
+         */
+        private void add(final int file, final boolean ocr)
+        {
+            occs++;
+            if (ocr) ocrOccs++;
+            if (file != lastFile) {
+                files++;
+                if (ocr) ocrFiles++;
+                lastFile = file;
+            }
+        }
+
+        /**
+         * Writes occurrence and file counts after the term (and optional UPOS).
+         * @param out TSV writer
+         * @throws IOException if writing fails
+         */
+        private void write(final BufferedWriter out) throws IOException
+        {
+            out.write('\t');
+            out.write(Long.toString(occs));
+            out.write('\t');
+            out.write(Integer.toString(files));
+            out.write('\t');
+            out.write(Long.toString(ocrOccs));
+            out.write('\t');
+            out.write(Integer.toString(ocrFiles));
+            out.write('\n');
+        }
+    }
+
     /** Prevents construction of this command-line utility. */
     private CorpusTerms() {}
 
     /**
-     * Analyzes the configured corpus and exports term, UPOS and occurrence count,
-     * ordered by decreasing frequency, then term and UPOS. Optionally writes
+     * Analyzes the configured corpus and exports occurrence and file frequencies
+     * by term and UPOS, and independently by canonical term in a companion file.
+     * Both exports are ordered by decreasing frequency, then term (and UPOS). Optionally writes
      * a separate concordance for a list of exact canonical terms.
      * @param args configuration XML path, optional frequency TSV path, and optional
      *        UTF-8 target list (one TSV-escaped canonical term per line)
@@ -76,7 +127,10 @@ public final class CorpusTerms
         final IngestConfig config = IngestConfig.load(configPath, report);
         final String field = "tsv";
         final Templates stylesheet = loadStylesheet(config);
-        final Map<TermPos, Long> frequencies = new HashMap<>();
+        final Map<TermPos, Counts> frequencies = new HashMap<>();
+        final Map<String, Counts> forms = new HashMap<>();
+        final Set<Path> seen = new HashSet<>();
+        int ocrFileCount = 0;
         final Path outPath = args.length >= 2 ? Path.of(args[1])
             : configPath.resolveSibling(config.name + "-" + field + "-terms.tsv");
         final Map<String, Integer> targets = new HashMap<>();
@@ -85,8 +139,9 @@ public final class CorpusTerms
                 if (!line.isEmpty()) targets.put(line, 0);
             }
         }
-        final Path concordancePath = outPath.resolveSibling(
-            outPath.getFileName().toString().replaceFirst("\\.tsv$", "") + "-concordance.tsv");
+        final String stem = outPath.getFileName().toString().replaceFirst("\\.tsv$", "");
+        final Path concordancePath = outPath.resolveSibling(stem + "-concordance.tsv");
+        final Path formsPath = outPath.resolveSibling(stem + "-forms.tsv");
 
         try (FrenchAnalyzer analyzer = new FrenchAnalyzer(report);
              BufferedWriter concordance = targets.isEmpty() ? null
@@ -101,6 +156,11 @@ public final class CorpusTerms
                 concordance.write("term\tupos\tsurface\tfilename\tstartOffset\tendOffset\tcontext\n");
             }
             for (Path tei : config.teiFiles) {
+                // A source listed by several globs is still one input file.
+                if (!seen.add(tei.toRealPath())) continue;
+                final int file = seen.size() - 1;
+                final boolean ocr = tei.getFileName().toString().toLowerCase(Locale.ROOT).endsWith("_ocr.xml");
+                if (ocr) ocrFileCount++;
                 report.info(tei.toString());
                 try (Reader reader = openInput(tei, stylesheet)) {
                     // Only concordance mode needs the exact input text for excerpts.
@@ -125,7 +185,8 @@ public final class CorpusTerms
                             }
                             if (pos == Upos.XML || analyzer.noisetokens.contains(term)) continue;
                             final String canonical = canonicalTerm(term, lemma, pos);
-                            frequencies.merge(new TermPos(canonical, pos), 1L, Long::sum);
+                            frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file, ocr);
+                            forms.computeIfAbsent(canonical, k -> new Counts()).add(file, ocr);
                             if (concordance == null) continue;
                             final String escaped = escapeTsv(canonical);
                             final Integer count = targets.get(escaped);
@@ -139,21 +200,31 @@ public final class CorpusTerms
             }
         }
         try (BufferedWriter out = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8)) {
-            out.write("term\tupos\toccs\n");
-            for (Map.Entry<TermPos, Long> entry : frequencies.entrySet().stream()
-                    .sorted(Map.Entry.<TermPos, Long>comparingByValue().reversed()
+            out.write("term\tupos\toccs\tfiles\tocr_occs\tocr_files\n");
+            for (Map.Entry<TermPos, Counts> entry : frequencies.entrySet().stream()
+                    .sorted(Comparator.<Map.Entry<TermPos, Counts>>comparingLong(e -> e.getValue().occs).reversed()
                         .thenComparing(e -> e.getKey().term())
                         .thenComparing(e -> e.getKey().pos().name()))
                     .toList()) {
                 out.write(escapeTsv(entry.getKey().term()));
                 out.write('\t');
                 out.write(entry.getKey().pos().name());
-                out.write('\t');
-                out.write(Long.toString(entry.getValue()));
-                out.write('\n');
+                entry.getValue().write(out);
+            }
+        }
+        try (BufferedWriter out = Files.newBufferedWriter(formsPath, StandardCharsets.UTF_8)) {
+            out.write("term\toccs\tfiles\tocr_occs\tocr_files\n");
+            for (Map.Entry<String, Counts> entry : forms.entrySet().stream()
+                    .sorted(Comparator.<Map.Entry<String, Counts>>comparingLong(e -> e.getValue().occs).reversed()
+                        .thenComparing(Map.Entry::getKey))
+                    .toList()) {
+                out.write(escapeTsv(entry.getKey()));
+                entry.getValue().write(out);
             }
         }
         report.info(outPath + ": " + frequencies.size() + " term/UPOS pairs written");
+        report.info(formsPath + ": " + forms.size() + " canonical forms written");
+        report.info(seen.size() + " input files, including " + ocrFileCount + " OCR files");
         if (!targets.isEmpty()) {
             report.info(concordancePath + ": " + targets.values().stream().mapToInt(Integer::intValue).sum()
                 + " concordance rows written (maximum " + MAX_HITS + " per term)");
