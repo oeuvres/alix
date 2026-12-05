@@ -16,9 +16,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import com.github.oeuvres.alix.lucene.LuceneIndex;
 import com.github.oeuvres.alix.lucene.fluc.FlucNum;
 import com.github.oeuvres.alix.lucene.fluc.FlucText;
+import com.github.oeuvres.alix.lucene.query.LexicalQuery;
+import com.github.oeuvres.alix.lucene.query.SpanQueryBuilder;
 import com.github.oeuvres.alix.lucene.snippets.DocSnippets;
 import com.github.oeuvres.alix.lucene.snippets.FocusPivots;
-import com.github.oeuvres.alix.lucene.snippets.SpanQueryParser;
 import com.github.oeuvres.alix.lucene.snippets.SpanWalker;
 import com.github.oeuvres.alix.lucene.snippets.TopCoocSnippets;
 import com.github.oeuvres.alix.lucene.terms.KeynessScorer;
@@ -94,12 +95,9 @@ public final class OpTerms extends Op
         final FlucText contentFluc = contentFluc(index, pars, meta);
         if (contentFluc == null) return null;
         final int slop = pars.getInt(SLOP, SLOP_RANGE, SLOP_DEFAULT, SLOP);
-        final SpanQueryParser.ParseResult parsed = contentFluc.spanQueryParser().parse(q, slop);
-        if (parsed.spanQuery() == null) return null;
-        // same entries as Op.spanQuery()
-        final SpanQuery rewritten = (SpanQuery) index.searcher().rewrite(parsed.spanQuery());
-        meta.put("spanQuery", rewritten.toString(contentFluc.name()));
-        meta.put("queryString", parsed.queryString());
+        final LexicalQuery parsed = lexicalQuery(contentFluc, pars, meta);
+        final SpanQuery span = spanQuery(parsed, pars, meta);
+        if (span == null) return null;
 
         final int terms = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT, TERMS);
         final int left = pars.getInt(LEFT, LEFT_RANGE, slop);
@@ -123,20 +121,20 @@ public final class OpTerms extends Op
             corpus = contentFluc.topTerms().select(index.reader(), corpusDocs);
         }
 
-        final List<SpanQueryParser.Focus> focuses = parsed.focuses();
+        final List<LexicalQuery.Node> focuses = SpanQueryBuilder.focuses(parsed);
         final List<String> labels = new ArrayList<>();
         int[][] focusIds = new int[0][];
-        if (focuses != null && focuses.size() <= FocusPivots.MAX_FOCUSES) {
+        if (!focuses.isEmpty() && focuses.size() <= FocusPivots.MAX_FOCUSES) {
             focusIds = new int[focuses.size()][];
             for (int i = 0; i < focuses.size(); i++) {
-                final SpanQueryParser.Focus focus = focuses.get(i);
+                final LexicalQuery.Node focus = focuses.get(i);
                 labels.add(focus.queryString());
-                focusIds[i] = contentLexicon.termIds(index.searcher().rewrite(focus.spanQuery()));
+                focusIds[i] = focus.termIds();
             }
         }
-        final FocusPivots result = new FocusPivots(rewritten, contentFluc.termStats(),
-            contentLexicon, contentFluc.termRail(), corpus, left, right, labels, focusIds);
-        final SpanWalker walker = new SpanWalker(index.searcher(), rewritten,
+        final FocusPivots result = new FocusPivots(span, contentFluc.termStats(),
+            contentLexicon, contentFluc.termRail(), corpus, left, right, labels, focusIds, parsed.termIds());
+        final SpanWalker walker = new SpanWalker(index.searcher(), span,
             new DocSnippets(DocSnippets.Usage.POSITIONS, slop), filterQuery, corpusDocs);
         walker.walk(result);
         final boolean common = labels.size() >= 2 && "common".equals(pars.getString("focusrank", "common"));
@@ -181,8 +179,8 @@ public final class OpTerms extends Op
 
         // Build a filter query from years and tags
         final Query filterQuery = filterQuery(index, pars, meta);
-        final String q = pars.getString(Q, null);
-        final SpanQuery spanQuery = q == null || q.isBlank() ? null : spanQuery(index, pars, meta);
+        final LexicalQuery parsed = lexicalQuery(contentFluc, pars, meta);
+        final SpanQuery spanQuery = spanQuery(parsed, pars, meta);
         
         // no queries, theme terms
         if (filterQuery == null && spanQuery == null) {
@@ -277,7 +275,7 @@ public final class OpTerms extends Op
             final KeynessScorer scorer = tsort(pars);
             meta.put("spanQuery", spanQuery.toString());
             // pivotsIds
-            final int[] pivotIds = contentFluc.termLexicon().termIds(spanQuery);
+            final int[] pivotIds = parsed.termIds();
 
             // A filtered co-occurrence focus must be scored against the same
             // filtered corpus. Null means the immutable whole field.

@@ -426,6 +426,31 @@ public final class TermLexicon {
     }
 
     /**
+     * Tests whether the sorted indexed vocabulary contains any term beginning
+     * with the given prefix. Used by query segmentation to stop extending a
+     * possible multiword expression as soon as no indexed continuation exists.
+     * The lookup performs a lower-bound binary search without scanning terms
+     * or building a second vocabulary.
+     *
+     * @param prefix normalized lexical prefix, including any trailing separator
+     * @return true if at least one real indexed term starts with the prefix
+     * @throws NullPointerException if the prefix is null
+     */
+    public boolean hasPrefix(final String prefix) {
+        final BytesRef bytes = new BytesRef(prefix);
+        int lo = 1;
+        int hi = vocabSize;
+        while (lo < hi) {
+            final int mid = lo + ((hi - lo) >>> 1);
+            if (compareToTerm(mid, bytes) < 0) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo == vocabSize || off[lo + 1] - off[lo] < bytes.length) return false;
+        return Arrays.equals(dat, off[lo], off[lo] + bytes.length,
+            bytes.bytes, bytes.offset, bytes.offset + bytes.length);
+    }
+
+    /**
      * Returns the field-restricted Hunspell dictionary, or {@code null} when it was not built (both
      * {@code dic} and {@code aff} required, and at least one headword indexed in this field). Immutable and
      * shareable across threads; wrap in a fresh {@code Hunspell} per thread for spelling or suggestion.

@@ -12,12 +12,13 @@ import org.apache.lucene.queries.spans.SpanQuery;
 
 import com.github.oeuvres.alix.lucene.LuceneIndex;
 import com.github.oeuvres.alix.lucene.fluc.FlucText;
+import com.github.oeuvres.alix.lucene.query.LexicalQuery;
+import com.github.oeuvres.alix.lucene.query.LexicalQueryParser;
+import com.github.oeuvres.alix.lucene.query.SpanQueryBuilder;
 import com.github.oeuvres.alix.lucene.snippets.DocSnippets;
-import com.github.oeuvres.alix.lucene.snippets.SpanQueryParser;
 import com.github.oeuvres.alix.lucene.snippets.SpanWalker;
 import com.github.oeuvres.alix.lucene.snippets.TopCoocSnippets;
 import com.github.oeuvres.alix.lucene.terms.KeynessScorer;
-import com.github.oeuvres.alix.lucene.terms.TermLexicon;
 import com.github.oeuvres.alix.lucene.terms.TermStats;
 import com.github.oeuvres.alix.lucene.terms.TopTerms;
 import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
@@ -27,8 +28,9 @@ import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
  * residual IDF, empirical dispersion, and occupancy-bound scorers.
  *
  * <p>Each pivot is collected once, then the same {@link TopTerms} population is
- * ranked four times. The focus is one virtual document for scoring purposes;
- * source-document and snippet counts are exported for diagnostics.</p>
+ * ranked with the configured scorers. The focus is one virtual document for
+ * scoring purposes; source-document and snippet counts are exported for
+ * diagnostics.</p>
  *
  * <p>Example:</p>
  * <pre>
@@ -38,7 +40,7 @@ import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
  * </pre>
  *
  * <p>Optional {@code --k 5000} applies the same Simple Maths smoothing centre
- * to all four scorers. Without it, each scorer retains its own default.</p>
+ * to all applicable scorers. Without it, each scorer retains its own default.</p>
  */
 public final class CoocScorerEval
 {
@@ -58,7 +60,6 @@ public final class CoocScorerEval
 
     /**
      * Opens the index, collects concordances once per pivot, and writes a TSV.
-     *
      * @param args command-line options (see the class example and usage text)
      * @throws IOException if the index or output cannot be read or written
      */
@@ -76,14 +77,14 @@ public final class CoocScorerEval
             if (field == null) {
                 throw new IllegalArgumentException("Not a tokenized text field: " + fieldName);
             }
-            final SpanQueryParser parser = field.spanQueryParser();
-            final TermLexicon lexicon = field.termLexicon();
+            final LexicalQueryParser parser = field.lexicalQueryParser();
             final TermStats stats = field.termStats();
             writeHeader(out);
 
             for (final String pivot : options.pivots()) {
-                final SpanQueryParser.ParseResult parsed = parser.parse(pivot, 0);
-                final SpanQuery query = parsed.spanQuery();
+                final LexicalQuery parsed = parser.parse(pivot);
+                if (parsed.truncated()) System.err.println("Truncated wildcard expansion: " + pivot);
+                final SpanQuery query = SpanQueryBuilder.build(parsed, 0);
                 if (query == null) {
                     System.err.println("Skipping unresolved pivot: " + pivot);
                     continue;
@@ -98,7 +99,7 @@ public final class CoocScorerEval
                         new DocSnippets(DocSnippets.Usage.POSITIONS, options.window()));
                 walker.walk(collector);
                 collector.complete();
-                terms.populationExclude(lexicon.termIds(query));
+                terms.populationExclude(parsed.termIds());
 
                 if (terms.tokens() == 0) {
                     System.err.println("Skipping empty concordance: " + pivot);
@@ -123,7 +124,6 @@ public final class CoocScorerEval
 
     /**
      * Parses CLI options, retaining sensible defaults for comparison runs.
-     *
      * @param args raw command-line arguments
      * @return parsed and validated options
      * @throws IllegalArgumentException if a required argument is missing or invalid
@@ -140,9 +140,7 @@ public final class CoocScorerEval
         double k = Double.NaN;
         for (int i = 0; i < args.length; i++) {
             final String option = args[i];
-            if (i + 1 >= args.length) {
-                throw new IllegalArgumentException("Missing value for " + option);
-            }
+            if (i + 1 >= args.length) throw new IllegalArgumentException("Missing value for " + option);
             final String value = args[++i];
             switch (option) {
                 case "--index" -> index = Path.of(value);
@@ -170,7 +168,6 @@ public final class CoocScorerEval
 
     /**
      * Constructs one fresh scorer for a ranking; no scorer state is reused.
-     *
      * @param name output scorer name
      * @param k fixed smoothing centre, or NaN for the scorer default
      * @return new scorer
@@ -188,7 +185,6 @@ public final class CoocScorerEval
 
     /**
      * Removes newlines and tabs from a TSV text cell.
-     *
      * @param value source text
      * @return one-line TSV-safe text
      */
@@ -206,7 +202,6 @@ public final class CoocScorerEval
 
     /**
      * Writes one TSV header.
-     *
      * @param out output writer
      * @throws IOException if writing fails
      */
@@ -219,7 +214,6 @@ public final class CoocScorerEval
 
     /**
      * Writes one ranked term with full-field statistics and focus metadata.
-     *
      * @param out output writer
      * @param pivot original pivot text
      * @param scorerName scorer identifier
@@ -254,7 +248,6 @@ public final class CoocScorerEval
 
     /**
      * Immutable CLI settings.
-     *
      * @param index index directory
      * @param out TSV output path
      * @param field text field, or null for index default
@@ -264,7 +257,6 @@ public final class CoocScorerEval
      * @param specif scorer specificity
      * @param k smoothing centre, or NaN for individual scorer defaults
      */
-    private record Options(
-            Path index, Path out, String field, List<String> pivots,
+    private record Options(Path index, Path out, String field, List<String> pivots,
             int window, int top, double specif, double k) {}
 }

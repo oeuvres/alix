@@ -27,7 +27,7 @@ import org.apache.lucene.index.ReaderUtil;
 import org.apache.lucene.index.Terms;
 import org.apache.lucene.util.BytesRef;
 
-import com.github.oeuvres.alix.lucene.snippets.SpanQueryParser;
+import com.github.oeuvres.alix.lucene.query.LexicalQueryParser;
 import com.github.oeuvres.alix.lucene.terms.TermLexicon;
 import com.github.oeuvres.alix.lucene.terms.TermRail;
 import com.github.oeuvres.alix.lucene.terms.TermStats;
@@ -107,8 +107,8 @@ public final class FlucText extends Fluc
      */
     private Optional<Hunspell> hunspell;
 
-    /** Span query parser built from the field tokenizer and cached resources. */
-    private SpanQueryParser spanQueryParser;
+    /** Lexical query parser built from the field tokenizer and cached resources. */
+    private LexicalQueryParser lexicalQueryParser;
 
     /**
      * Optional field stopwords.
@@ -206,7 +206,7 @@ public final class FlucText extends Fluc
         }
         finally {
             hunspell = null;
-            spanQueryParser = null;
+            lexicalQueryParser = null;
             stopwords = null;
             termSuggest = null;
             termRail = null;
@@ -333,6 +333,26 @@ public final class FlucText extends Fluc
     }
 
     /**
+     * Returns the shared lexical query parser for this field. The reader and
+     * indexed vocabulary are frozen together. The original, unrestricted
+     * Hunspell dictionary is retained here to preserve the existing lemma
+     * selection policy; it is not necessarily equivalent to the field-restricted
+     * dictionary in {@link TermLexicon#hunspell()}.
+     *
+     * @return cached lexical query parser
+     * @throws IOException if a field sidecar cannot be read
+     */
+    public synchronized LexicalQueryParser lexicalQueryParser() throws IOException
+    {
+        if (lexicalQueryParser == null) {
+            final WordTokenizer tokenizer = new FrenchCliticTokenizer();
+            lexicalQueryParser = new LexicalQueryParser(reader, termLexicon(),
+                tokenizer, hunspell(), stopwords());
+        }
+        return lexicalQueryParser;
+    }
+
+    /**
      * Reads this field's paragraph coordinates for one document directly from
      * binary DocValues. Each call obtains an independent iterator and returns
      * a fresh array; no synchronization or sidecar initialization is needed.
@@ -401,35 +421,6 @@ public final class FlucText extends Fluc
     public Path sideDir()
     {
         return sideDir;
-    }
-
-    /**
-     * Returns the shared span-query parser for this field.
-     *
-     * <p>
-     * The parser receives the field's frozen reader, optional Hunspell
-     * dictionary, and optional stopword sidecar. The tokenizer remains
-     * field-specific configuration and is currently French.
-     * </p>
-     *
-     * @return cached span-query parser
-     * @throws IOException if a field sidecar cannot be read
-     */
-    public synchronized SpanQueryParser spanQueryParser() throws IOException
-    {
-        if (spanQueryParser != null) {
-            return spanQueryParser;
-        }
-
-        final WordTokenizer tokenizer = new FrenchCliticTokenizer();
-        spanQueryParser = new SpanQueryParser(
-            name,
-            reader,
-            tokenizer,
-            hunspell(),
-            stopwords()
-        );
-        return spanQueryParser;
     }
 
     /**

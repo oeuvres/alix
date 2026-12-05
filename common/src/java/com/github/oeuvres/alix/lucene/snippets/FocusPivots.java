@@ -69,8 +69,8 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
     private KeynessScorer scorer;
 
     /**
-     * Creates an accumulator for an already rewritten union query.
-     * @param query rewritten query used for the search and both walks
+     * Creates an accumulator for a concrete positional query and its resolved pivots.
+     * @param query concrete span query used for the search and both walks
      * @param stats immutable field statistics
      * @param lexicon field lexicon aligned with the statistics
      * @param rail field positional rail
@@ -78,11 +78,12 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
      * @param left left context margin
      * @param right right context margin
      * @param focuses labels of the partitioning focuses; empty for a single population
-     * @param focusIds parallel arrays of rewritten term ids for each focus
+     * @param focusIds parallel arrays of resolved term ids for each focus
+     * @param pivotIds sorted distinct union of all resolved query term ids
      */
     public FocusPivots(final SpanQuery query, final TermStats stats, final TermLexicon lexicon,
             final TermRail rail, final TopTerms corpus, final int left, final int right,
-            final List<String> focuses, final int[][] focusIds)
+            final List<String> focuses, final int[][] focusIds, final int[] pivotIds)
     {
         if (focusIds.length != focuses.size()) throw new IllegalArgumentException("focus labels and ids differ in length");
         this.query = query;
@@ -94,7 +95,7 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
         this.right = right;
         final boolean partition = focuses.size() >= 2 && focuses.size() <= MAX_FOCUSES;
         this.focuses = partition ? List.copyOf(focuses) : List.of();
-        pivotIds = lexicon.termIds(query);
+        this.pivotIds = pivotIds.clone();
         term2mask = partition ? new int[stats.vocabSize()] : null;
         if (partition) {
             for (int i = 0; i < focusIds.length; i++) {

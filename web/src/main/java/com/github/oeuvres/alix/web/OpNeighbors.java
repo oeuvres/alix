@@ -9,11 +9,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-import org.apache.lucene.queries.spans.SpanQuery;
-
 import com.github.oeuvres.alix.lucene.LuceneIndex;
 import com.github.oeuvres.alix.lucene.fluc.FlucText;
-import com.github.oeuvres.alix.lucene.snippets.SpanQueryParser.ParseResult;
+import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.terms.TermLexicon;
 import com.github.oeuvres.alix.lucene.terms.TermStats;
 import com.github.oeuvres.alix.lucene.vecs.VecModel;
@@ -82,35 +80,24 @@ public class OpNeighbors extends Op
     private static final String RANK = "rank";
 
     /**
-     * Returns the indexed forms an item of the query resolves to, when it is
-     * analysed like a search query of the field: lemma, or the forms matched
-     * by a pattern.
-     *
-     * @param index Lucene index
+     * Returns the indexed forms an item resolves to through the shared lexical
+     * parser, without constructing or rewriting a span query.
      * @param fluc field the model was built from, or null
-     * @param item one item of the query, not found as it is in the model
+     * @param item one item of the query not found directly in the model
+     * @param meta response metadata for reporting bounded expansions
      * @return indexed forms, empty without a field or without a match
      * @throws IOException if query parsing or index access fails
      */
-    private static String[] analysed(
-        final LuceneIndex index,
-        final FlucText fluc,
-        final String item
-    ) throws IOException {
-        if (fluc == null) {
-            return new String[0];
-        }
-        // the slop does not change the terms of the query
-        final ParseResult res = fluc.spanQueryParser().parse(item, 0);
-        if (res == null || res.spanQuery() == null) {
-            return new String[0];
-        }
-        final SpanQuery spanQuery = (SpanQuery) index.searcher().rewrite(res.spanQuery());
-        final TermLexicon lexicon = fluc.termLexicon();
-        final int[] termIds = lexicon.termIds(spanQuery);
+    private static String[] analysed(final FlucText fluc, final String item,
+            final MetaUtil meta) throws IOException
+    {
+        if (fluc == null) return new String[0];
+        final LexicalQuery query = fluc.lexicalQueryParser().parse(item);
+        if (query.truncated()) meta.put("queryTruncated", true);
+        final int[] termIds = query.termIds();
         final String[] forms = new String[termIds.length];
         for (int i = 0; i < termIds.length; i++) {
-            forms[i] = lexicon.form(termIds[i]);
+            forms[i] = query.lexicon().form(termIds[i]);
         }
         return forms;
     }
@@ -139,9 +126,7 @@ public class OpNeighbors extends Op
 
     /**
      * Writes the counts of a form in the field the model was built from.
-     * Nothing is written without a field, or for a form the field does not
-     * index.
-     *
+     * Nothing is written without a field, or for a form the field does not index.
      * @param json writer, positioned inside the object of a row
      * @param lexicon lexicon of the field, or null
      * @param stats statistics of the field, or null
@@ -154,21 +139,15 @@ public class OpNeighbors extends Op
         final TermStats stats,
         final String form
     ) throws IOException {
-        if (lexicon == null || stats == null) {
-            return;
-        }
+        if (lexicon == null || stats == null) return;
         final int termId = lexicon.id(form);
-        if (termId < 1) {
-            return;
-        }
+        if (termId < 1) return;
         json.name("fieldDocs").value(stats.termDocs(termId));
         json.name("fieldFreq").value(stats.termFreq(termId));
     }
 
     /**
-     * Writes the query words found in the model, then their nearest
-     * neighbours.
-     *
+     * Writes the query words found in the model, then their nearest neighbours.
      * @param index Lucene index
      * @param request HTTP request
      * @param response HTTP response
@@ -216,25 +195,21 @@ public class OpNeighbors extends Op
         final Set<Integer> pivotSet = new LinkedHashSet<>();
         for (String item : q.split(",")) {
             item = item.strip();
-            if (item.isEmpty()) {
-                continue;
-            }
+            if (item.isEmpty()) continue;
             final int id = model.id(item);
             if (id >= 0) {
                 pivotSet.add(id);
                 continue;
             }
             boolean found = false;
-            for (final String form : analysed(index, fluc, item)) {
+            for (final String form : analysed(fluc, item, meta)) {
                 final int formId = model.id(form);
                 if (formId >= 0) {
                     pivotSet.add(formId);
                     found = true;
                 }
             }
-            if (!found) {
-                meta.log("[not in vector model: " + item + "]");
-            }
+            if (!found) meta.log("[not in vector model: " + item + "]");
         }
         if (pivotSet.isEmpty()) {
             badRequest(request, response, meta, "[no query word found in vector model]");
@@ -246,17 +221,13 @@ public class OpNeighbors extends Op
         final String rankName = pars.getString(RANK, null);
         VecModel.Shrink shrink = null;
         for (final VecModel.Shrink value : VecModel.Shrink.values()) {
-            if (value.name().equalsIgnoreCase(rankName)) {
-                shrink = value;
-            }
+            if (value.name().equalsIgnoreCase(rankName)) shrink = value;
         }
         if (shrink != null && !model.canShrink(shrink)) {
             meta.log("[rank " + rankName + " needs the vocabulary file of the model, ranked by cosine]");
             shrink = null;
         }
-        if (shrink != null) {
-            meta.put("rank", shrink.name().toLowerCase());
-        }
+        if (shrink != null) meta.put("rank", shrink.name().toLowerCase());
         final List<VecModel.Neighbor> neighbors = (shrink == null)
             ? model.nearest(pivotIds, limit)
             : model.nearestShrunk(pivotIds, limit, shrink);
@@ -298,7 +269,6 @@ public class OpNeighbors extends Op
      * Reads the field a model was built from, in the diagnosis file written
      * beside it by {@code Coocs2vec}: {@code <name>.json}, where {@code args}
      * holds the command line, the field being its second argument.
-     *
      * @param modelPath model file, {@code <name>.bin}
      * @return field name, or null without a readable diagnosis file
      */
@@ -308,9 +278,7 @@ public class OpNeighbors extends Op
         final int dot = fileName.lastIndexOf('.');
         final String name = (dot < 0) ? fileName : fileName.substring(0, dot);
         final Path diagnosis = modelPath.resolveSibling(name + ".json");
-        if (!Files.isRegularFile(diagnosis)) {
-            return null;
-        }
+        if (!Files.isRegularFile(diagnosis)) return null;
         try (
             Reader reader = Files.newBufferedReader(diagnosis, StandardCharsets.UTF_8);
             JsonReader json = new JsonReader(reader)
@@ -322,19 +290,14 @@ public class OpNeighbors extends Op
                     continue;
                 }
                 json.beginArray();
-                if (!json.hasNext()) {
-                    return null;
-                }
+                if (!json.hasNext()) return null;
                 json.skipValue(); // index directory
-                if (!json.hasNext() || json.peek() != JsonToken.STRING) {
-                    return null;
-                }
+                if (!json.hasNext() || json.peek() != JsonToken.STRING) return null;
                 return json.nextString();
             }
             return null;
         }
         catch (IOException | IllegalStateException e) {
-            // a diagnosis file that is not the expected JSON gives no field
             return null;
         }
     }
@@ -343,21 +306,16 @@ public class OpNeighbors extends Op
      * Returns the distance of one query word to the whole query, with the
      * measure of {@link VecModel#nearest(int[], int)}: {@code 1 - mean(cosine)}
      * over the query words, the word itself included.
-     *
      * @param model vector model
      * @param pivotIds vector ids of the query words
      * @param pivotId vector id of one of them
      * @return distance, 0 for a single query word
      */
-    private static double pivotDistance(
-        final VecModel model,
-        final int[] pivotIds,
-        final int pivotId
-    ) {
+    private static double pivotDistance(final VecModel model, final int[] pivotIds,
+            final int pivotId)
+    {
         double sum = 0d;
-        for (final int other : pivotIds) {
-            sum += model.cosine(pivotId, other);
-        }
+        for (final int other : pivotIds) sum += model.cosine(pivotId, other);
         return 1d - sum / pivotIds.length;
     }
 }
