@@ -119,12 +119,14 @@ import com.github.oeuvres.alix.util.Char.Prop;
  *   <li>{@code <persName type="subject" key="[sujet]">Sto</persName>}: [sujet], PROPNpers.</li>
  * </ul>
  * <p>The term is the concatenated, decoded character data of the element,
- * excluding tags, comments and processing instructions. CDATA remains literal.
+ * excluding tags, comments and processing instructions. CDATA remains literal before
+ * whitespace normalization. Whitespace runs in the surface and explicit lexical value
+ * are collapsed to a single space, with leading and trailing whitespace removed.
  * The lemma is the decoded nonblank {@code @value} or, for a supported native
  * TEI element, {@code @key} when {@code @value} is absent or blank. Native
  * name elements without either attribute use their surface text as lemma.
  * HTML {@code <data>} uses {@code @value} only. TEI keys are interpreted
- * literally; no authority lookup is performed. Offsets cover the whole element.
+ * without authority lookup, apart from whitespace normalization. Offsets cover the whole element.
  * The keyword flag protects atomic lexical tokens. The first HTML class identifies
  * the source TEI element; native TEI tags use their local name. Other elements
  * without explicit normalization retain ordinary tokenization. Exclusion zones must surround,
@@ -715,6 +717,30 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
+     * Collapses Unicode whitespace and space characters to one ordinary space,
+     * trimming both ends. Applied after decoding and concatenating character data,
+     * so inline formatting never introduces an artificial word boundary.
+     * @param text decoded atomic surface or lexical value
+     * @return whitespace-normalized text
+     */
+    private static String normalizeAtomicSpace(final CharSequence text)
+    {
+        final StringBuilder result = new StringBuilder(text.length());
+        boolean space = false;
+        for (int i = 0; i < text.length(); i++) {
+            final char c = text.charAt(i);
+            if (Character.isWhitespace(c) || Character.isSpaceChar(c)) {
+                space = result.length() != 0;
+                continue;
+            }
+            if (space) result.append(' ');
+            result.append(c);
+            space = false;
+        }
+        return result.toString();
+    }
+
+    /**
      * Normalize a character accepted in a word-like token. Note that the soft hyphen
      * (U+00AD) is a token character and becomes a plain hyphen.
      *
@@ -1008,10 +1034,10 @@ public class MarkupTokenizer extends Tokenizer
         if (!isAtomicName(name)) return true;
         if (attributeValue(termAtt, nameEnd, end, "data-noindex") != null) return true;
         final String rawValue = attributeValue(termAtt, nameEnd, end, "value");
-        String value = rawValue == null ? "" : decodeXmlText(rawValue);
+        String value = rawValue == null ? "" : normalizeAtomicSpace(decodeXmlText(rawValue));
         if (value.isBlank() && !name.equals("data")) {
             final String key = attributeValue(termAtt, nameEnd, end, "key");
-            if (key != null) value = decodeXmlText(key);
+            if (key != null) value = normalizeAtomicSpace(decodeXmlText(key));
         }
         final String classes = attributeValue(termAtt, nameEnd, end, "class");
         final String[] words = classes == null ? new String[0] : classes.strip().split("\\s+");
@@ -1098,8 +1124,10 @@ public class MarkupTokenizer extends Tokenizer
     /**
      * Reads a balanced inline subtree as one lexical token containing its text content.
      * Markup is consumed but not emitted; ordinary character data is entity-decoded,
-     * whereas CDATA remains literal. A nested exclusion marker cannot be hidden from
-     * the zone filter. The outer lexical value wins; otherwise the surface is the lemma.
+     * whereas CDATA remains literal before whitespace normalization. A nested exclusion
+     * marker cannot be hidden from the zone filter. Whitespace in the surface is collapsed
+     * and trimmed after concatenation.
+     * The normalized outer lexical value wins; otherwise the normalized surface is the lemma.
      * @param qname qualified name of the opening tag
      * @param start original source offset of the opening tag
      * @param value decoded authoritative lemma, or blank for an unnormalized name
@@ -1158,8 +1186,9 @@ public class MarkupTokenizer extends Tokenizer
             }
             termAtt.setEmpty();
         }
-        termAtt.append(surface);
-        lemmaAtt.append(value.isBlank() ? surface.toString() : value);
+        final String normalized = normalizeAtomicSpace(surface);
+        termAtt.append(normalized);
+        lemmaAtt.append(value.isEmpty() ? normalized : value);
         keywordAtt.setKeyword(true);
         posAtt.setPos(pos.ordinal());
         offsetAtt.setOffset(correctOffset(start), correctOffset(offset));

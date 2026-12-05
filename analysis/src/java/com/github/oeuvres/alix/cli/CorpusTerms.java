@@ -22,6 +22,7 @@ import javax.xml.transform.stream.StreamSource;
 
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.ingest.IngestConfig;
@@ -32,30 +33,41 @@ import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportConsole;
 
 /**
- * Exports the vocabulary of an XML corpus as a UTF-8 frequency list.
- * Each source file is optionally transformed by the configured prexslt and
- * analyzed directly, without building a Lucene index or applying alix.xsl.
- * Counts canonical lemmas (or terms when no lemma is available), grouping
- * recognized punctuation, symbols and cardinal numbers. No CleanupFilter or
- * lexical exclusion dictionary is applied. Empty tokens remain visible as
- * {@code [EMPTY]} for diagnosis.
+ * Exports canonical term frequencies by UPOS from an XML corpus, without
+ * building a Lucene index or applying alix.xsl. The configured prexslt is
+ * applied with word2vec=true. Uses the tsv analyzer field, skips XML events
+ * and applies the configured noise dictionary to the analyzed surface term.
+ * Recognized non-lexical categories retain their existing grouped markers.
+ * Empty terms remain visible as {@code [EMPTY]}.
+ * An optional UTF-8 list of canonical terms enables bounded concordances.
+ * TSV strings use backslash escaping for controls and literal backslashes.
  */
 public final class CorpusTerms
 {
+    /** Maximum concordance rows for each requested canonical term. */
+    private static final int MAX_HITS = 50;
+
+    /** Source characters retained on each side of a concordance match. */
+    private static final int CONTEXT = 80;
+
+    /** Frequency key, retaining the actual upstream grammatical category. */
+    private record TermPos(String term, Upos pos) {}
+
     /** Prevents construction of this command-line utility. */
     private CorpusTerms() {}
 
     /**
-     * Analyzes the configured corpus and writes a TSV with term and occurrence counts,
-     * ordered by decreasing frequency and then alphabetically.
-     * @param args configuration XML path, optionally followed by an output TSV path;
-     *        defaults to {@code <name>-<field>-terms.tsv} beside the configuration
+     * Analyzes the configured corpus and exports term, UPOS and occurrence count,
+     * ordered by decreasing frequency, then term and UPOS. Optionally writes
+     * a separate concordance for a list of exact canonical terms.
+     * @param args configuration XML path, optional frequency TSV path, and optional
+     *        UTF-8 target list (one TSV-escaped canonical term per line)
      * @throws IOException if input, transformation, analysis or writing fails
      */
     public static void main(final String[] args) throws IOException
     {
-        if (args.length < 1 || args.length > 2) {
-            System.err.println("Usage: CorpusTerms config.xml [output.tsv]");
+        if (args.length < 1 || args.length > 3) {
+            System.err.println("Usage: CorpusTerms config.xml [output.tsv [targets.txt]]");
             System.exit(1);
             return;
         }
@@ -64,53 +76,88 @@ public final class CorpusTerms
         final IngestConfig config = IngestConfig.load(configPath, report);
         final String field = "tsv";
         final Templates stylesheet = loadStylesheet(config);
-        final Map<String, Long> frequencies = new HashMap<>();
-        final Path outPath = args.length == 2 ? Path.of(args[1])
+        final Map<TermPos, Long> frequencies = new HashMap<>();
+        final Path outPath = args.length >= 2 ? Path.of(args[1])
             : configPath.resolveSibling(config.name + "-" + field + "-terms.tsv");
+        final Map<String, Integer> targets = new HashMap<>();
+        if (args.length == 3) {
+            for (String line : Files.readAllLines(Path.of(args[2]), StandardCharsets.UTF_8)) {
+                if (!line.isEmpty()) targets.put(line, 0);
+            }
+        }
+        final Path concordancePath = outPath.resolveSibling(
+            outPath.getFileName().toString().replaceFirst("\\.tsv$", "") + "-concordance.tsv");
 
-        try (FrenchAnalyzer analyzer = new FrenchAnalyzer(report)) {
+        try (FrenchAnalyzer analyzer = new FrenchAnalyzer(report);
+             BufferedWriter concordance = targets.isEmpty() ? null
+                 : Files.newBufferedWriter(concordancePath, StandardCharsets.UTF_8)) {
             analyzer.addNormalizations(config.files(NORMALIZATIONS));
             analyzer.addExpressions(config.files(EXPRESSIONS));
             analyzer.addBrevidots(config.files(BREVIDOTS));
             analyzer.addUcwords(config.files(UCWORDS));
             analyzer.addNoisetokens(config.files(NOISETOKENS));
             report.info(config.toString());
-
+            if (concordance != null) {
+                concordance.write("term\tupos\tsurface\tfilename\tstartOffset\tendOffset\tcontext\n");
+            }
             for (Path tei : config.teiFiles) {
                 report.info(tei.toString());
-                try (Reader reader = openInput(tei, stylesheet);
-                     TokenStream tokens = analyzer.tokenStream(field, reader)) {
-                    final CharTermAttribute term = tokens.addAttribute(CharTermAttribute.class);
-                    final LemmaAttribute lemma = tokens.addAttribute(LemmaAttribute.class);
-                    final PosAttribute posAtt = tokens.addAttribute(PosAttribute.class);
-                    tokens.reset();
-                    while (tokens.incrementToken()) {
-                        final Upos pos = Upos.get(posAtt.getPos());
-                        if (pos == null) {
-                            throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
-                        }
-                        if (pos == Upos.XML) continue;
-                        // filter known noise
-                        if (analyzer.noisetokens.contains(term)) continue;
-                        frequencies.merge(canonicalTerm(term, lemma, pos), 1L, Long::sum);
+                try (Reader reader = openInput(tei, stylesheet)) {
+                    // Only concordance mode needs the exact input text for excerpts.
+                    final String source;
+                    if (concordance == null) source = null;
+                    else {
+                        final StringWriter buffer = new StringWriter();
+                        reader.transferTo(buffer);
+                        source = buffer.toString();
                     }
-                    tokens.end();
+                    try (TokenStream tokens = analyzer.tokenStream(field,
+                            source == null ? reader : new StringReader(source))) {
+                        final CharTermAttribute term = tokens.addAttribute(CharTermAttribute.class);
+                        final LemmaAttribute lemma = tokens.addAttribute(LemmaAttribute.class);
+                        final PosAttribute posAtt = tokens.addAttribute(PosAttribute.class);
+                        final OffsetAttribute offsets = tokens.addAttribute(OffsetAttribute.class);
+                        tokens.reset();
+                        while (tokens.incrementToken()) {
+                            final Upos pos = Upos.get(posAtt.getPos());
+                            if (pos == null) {
+                                throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
+                            }
+                            if (pos == Upos.XML || analyzer.noisetokens.contains(term)) continue;
+                            final String canonical = canonicalTerm(term, lemma, pos);
+                            frequencies.merge(new TermPos(canonical, pos), 1L, Long::sum);
+                            if (concordance == null) continue;
+                            final String escaped = escapeTsv(canonical);
+                            final Integer count = targets.get(escaped);
+                            if (count == null || count >= MAX_HITS) continue;
+                            writeConcordance(concordance, canonical, pos, term, tei, offsets, source);
+                            targets.put(escaped, count + 1);
+                        }
+                        tokens.end();
+                    }
                 }
             }
         }
         try (BufferedWriter out = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8)) {
-            out.write("term\toccs\n");
-            for (Map.Entry<String, Long> entry : frequencies.entrySet().stream()
-                    .sorted(Map.Entry.<String, Long>comparingByValue().reversed()
-                        .thenComparing(Map.Entry.comparingByKey()))
+            out.write("term\tupos\toccs\n");
+            for (Map.Entry<TermPos, Long> entry : frequencies.entrySet().stream()
+                    .sorted(Map.Entry.<TermPos, Long>comparingByValue().reversed()
+                        .thenComparing(e -> e.getKey().term())
+                        .thenComparing(e -> e.getKey().pos().name()))
                     .toList()) {
-                out.write(entry.getKey());
+                out.write(escapeTsv(entry.getKey().term()));
+                out.write('\t');
+                out.write(entry.getKey().pos().name());
                 out.write('\t');
                 out.write(Long.toString(entry.getValue()));
                 out.write('\n');
             }
         }
-        report.info(outPath + ": " + frequencies.size() + " terms written");
+        report.info(outPath + ": " + frequencies.size() + " term/UPOS pairs written");
+        if (!targets.isEmpty()) {
+            report.info(concordancePath + ": " + targets.values().stream().mapToInt(Integer::intValue).sum()
+                + " concordance rows written (maximum " + MAX_HITS + " per term)");
+        }
     }
 
     /**
@@ -138,22 +185,55 @@ public final class CorpusTerms
     }
 
     /**
-     * Tests the same provisional year interval used for numerical projection.
-     * Only four literal ASCII digits are eligible; recognized measurements,
-     * references and other numerical categories are handled before this test.
-     * @param term analyzed numerical form
-     * @return true for a probable year between 1800 and 2099 inclusive
+     * Returns a bounded excerpt of the exact analyzer input. Long atomic spans
+     * are abbreviated in the middle; offsets in the export remain unchanged.
+     * @param source original or transformed XML supplied to the analyzer
+     * @param start inclusive UTF-16 match offset
+     * @param end exclusive UTF-16 match offset
+     * @return source excerpt, or empty when offsets are outside the input
      */
-    private static boolean probableYear(final CharSequence term)
+    private static String context(final String source, final int start, final int end)
     {
-        if (term.length() != 4) return false;
-        int year = 0;
-        for (int i = 0; i < 4; i++) {
-            final char c = term.charAt(i);
-            if (c < '0' || c > '9') return false;
-            year = 10 * year + c - '0';
+        if (start < 0 || end < start || end > source.length()) return "";
+        final int left = Math.max(0, start - CONTEXT);
+        final int right = end + Math.min(CONTEXT, source.length() - end);
+        if (end - start <= 2 * CONTEXT) return source.substring(left, right);
+        return source.substring(left, start + CONTEXT) + "…" + source.substring(end - CONTEXT, right);
+    }
+
+    /**
+     * Escapes literal backslashes and control characters without losing their identity.
+     * Each encoded field occupies exactly one TSV cell on one physical line.
+     * @param value unescaped field
+     * @return TSV-safe field
+     */
+    private static String escapeTsv(final CharSequence value)
+    {
+        int first = 0;
+        while (first < value.length()) {
+            final char c = value.charAt(first);
+            if (c == '\\' || Character.isISOControl(c) || c == '\u2028' || c == '\u2029') break;
+            first++;
         }
-        return year >= 1800 && year <= 2099;
+        if (first == value.length()) return value.toString();
+        final StringBuilder result = new StringBuilder(value.length());
+        result.append(value, 0, first);
+        for (int i = first; i < value.length(); i++) {
+            final char c = value.charAt(i);
+            switch (c) {
+                case '\\' -> result.append("\\\\");
+                case '\t' -> result.append("\\t");
+                case '\r' -> result.append("\\r");
+                case '\n' -> result.append("\\n");
+                default -> {
+                    if (Character.isISOControl(c) || c == '\u2028' || c == '\u2029') {
+                        result.append(String.format("\\u%04x", (int) c));
+                    }
+                    else result.append(c);
+                }
+            }
+        }
+        return result.toString();
     }
 
     /**
@@ -195,5 +275,58 @@ public final class CorpusTerms
             throw new IOException("Cannot transform input: " + tei, e);
         }
         return new StringReader(buffer.toString());
+    }
+
+    /**
+     * Tests the same provisional year interval used for numerical projection.
+     * Only four literal ASCII digits are eligible; recognized measurements,
+     * references and other numerical categories are handled before this test.
+     * @param term analyzed numerical form
+     * @return true for a probable year between 1800 and 2099 inclusive
+     */
+    private static boolean probableYear(final CharSequence term)
+    {
+        if (term.length() != 4) return false;
+        int year = 0;
+        for (int i = 0; i < 4; i++) {
+            final char c = term.charAt(i);
+            if (c < '0' || c > '9') return false;
+            year = 10 * year + c - '0';
+        }
+        return year >= 1800 && year <= 2099;
+    }
+
+    /**
+     * Writes one sampled occurrence with its analyzed surface and source context.
+     * Offsets refer to transformed input when preprocessing is enabled.
+     * @param out concordance writer
+     * @param canonical canonical diagnostic term
+     * @param pos upstream grammatical category
+     * @param surface analyzed surface term
+     * @param tei source XML path
+     * @param offsets token offsets in UTF-16 code units
+     * @param source exact input supplied to the analyzer
+     * @throws IOException if writing fails
+     */
+    private static void writeConcordance(final BufferedWriter out, final String canonical,
+        final Upos pos, final CharSequence surface, final Path tei, final OffsetAttribute offsets,
+        final String source) throws IOException
+    {
+        final int start = offsets.startOffset();
+        final int end = offsets.endOffset();
+        out.write(escapeTsv(canonical));
+        out.write('\t');
+        out.write(pos.name());
+        out.write('\t');
+        out.write(escapeTsv(surface));
+        out.write('\t');
+        out.write(escapeTsv(tei.toString()));
+        out.write('\t');
+        out.write(Integer.toString(start));
+        out.write('\t');
+        out.write(Integer.toString(end));
+        out.write('\t');
+        out.write(escapeTsv(context(source, start, end)));
+        out.write('\n');
     }
 }

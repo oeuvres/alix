@@ -442,7 +442,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             TokenStream ts = tokenizer;
             ts = new MarkupZoneFilter(
                 ts,
-                "bibl | formula | head | listBibl | note | table | teiHeader",
+                "@ana='noindex' | bibl | biblStruct | formula | head | listBibl | table | teiHeader",
                 MarkupZoneFilter.Mode.EXCLUDE
             );
             ts = canonicChain(ts);
@@ -468,7 +468,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             TokenStream stream = tokenizer;
             stream = new MarkupZoneFilter(
                 stream,
-                "bibl | formula | head | listBibl | note | table | teiHeader",
+                "@ana='noindex' | bibl | biblStruct | formula | head | label | listBibl | table | teiHeader | @ana='noindex' ",
                 MarkupZoneFilter.Mode.EXCLUDE
             );
             stream = canonicChain(stream);
