@@ -87,7 +87,7 @@ public class AlixServlet extends HttpServlet
     /** Keys written from validated index metadata rather than raw configuration. */
     private static final Set<String> CONFIG_RESERVED = Set.of(
         "name", "label", "numDocs", "content", "docline",
-        "fields", "servletStarted", "indexModified"
+        "fields", "generatedAt", "servletStarted", "indexModified"
     );
 
     /** Resolved root directory holding one subdirectory per corpus. */
@@ -145,7 +145,10 @@ public class AlixServlet extends HttpServlet
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-cache");
+        final String generatedAt = Instant.now().toString();
         MetaUtil meta = new MetaUtil();
+        meta.put("generatedAt", generatedAt);
+        meta.put("servletStarted", Instant.ofEpochMilli(servletStartedMillis).toString());
         request.setAttribute(ALIX_META, meta);
         HttpPars pars = new HttpPars(request, response);
         request.setAttribute(ALIX_PARS, pars);
@@ -154,7 +157,7 @@ public class AlixServlet extends HttpServlet
         final String[] segments = pathInfo.split("/");
 
         if (segments.length <= 1 || segments[1].isEmpty()) {
-            listIndices(response);
+            listIndices(response, generatedAt);
             return;
         }
 
@@ -167,17 +170,41 @@ public class AlixServlet extends HttpServlet
             jsonError(request, response);
             return;
         }
+        meta.put("indexModified", Instant.ofEpochMilli(index.lastModified()).toString());
         final long lastModified = Math.max(servletStartedMillis, index.lastModified());
         if (notModified(request, response, lastModified)) {
             return;
         }
 
         if (segments.length <= 2 || segments[2].isEmpty()) {
-            describeIndex(index, response);
+            describeIndex(index, response, generatedAt);
             return;
         }
 
         dispatchOperation(index, segments[2], request, response);
+    }
+
+    /**
+     * Resolves a document by its public identifier to its current Lucene docId.
+     *
+     * @param index target index
+     * @param docName public document identifier stored in the {@code ALIX_ID} field
+     * @return the Lucene docId, or {@code -1} if no document matches
+     * @throws IOException if the underlying search fails
+     */
+    static public int docIdByName(final LuceneIndex index, final String docName) throws IOException
+    {
+        if (docName == null || docName.isBlank()) return -1;
+        final TopDocs topDocs = index.searcher().search(
+            new TermQuery(new Term(ALIX_ID, docName)), 2);
+        final ScoreDoc[] docs = topDocs.scoreDocs;
+        if (docs.length < 1) {
+            return -1;
+        }
+        if (docs.length > 1) {
+            LOG.warning(docName + ": more than one document with this id in index " + index.name());
+        }
+        return docs[0].doc;
     }
 
     /**
@@ -247,23 +274,10 @@ public class AlixServlet extends HttpServlet
     }
 
     /**
-     * Sends an error response as a JSON document.
+     * Writes the request metadata as a JSON error response.
      *
-     * <p>
-     * The response shape is:
-     * </p>
-     *
-     * <pre>{@code
-     * {
-     *   "errors": [
-     *     { "status": 404, "message": "Unknown index: foo" }
-     *   ]
-     * }
-     * }</pre>
-     *
+     * @param request HTTP request containing metadata and parameters
      * @param response HTTP response
-     * @param status HTTP status code
-     * @param message error message
      * @throws IOException if writing the response fails
      */
     static void jsonError(
@@ -322,11 +336,13 @@ public class AlixServlet extends HttpServlet
      *
      * @param index index to describe
      * @param response HTTP response
+     * @param generatedAt UTC request generation timestamp
      * @throws IOException if configuration or response writing fails
      */
     private void describeIndex(
         final LuceneIndex index,
-        final HttpServletResponse response
+        final HttpServletResponse response,
+        final String generatedAt
     ) throws IOException {
         prepareJson(response);
 
@@ -335,9 +351,7 @@ public class AlixServlet extends HttpServlet
             jw.beginObject();
 
             jw.name("name").value(index.name());
-            writePublicMetadata(jw, index);
-            jw.name("servletStarted").value(Instant.ofEpochMilli(servletStartedMillis).toString());
-            jw.name("indexModified").value(Instant.ofEpochMilli(index.lastModified()).toString());
+            writePublicMetadata(jw, index, generatedAt);
 
             jw.name("fields");
             jw.beginObject();
@@ -397,29 +411,6 @@ public class AlixServlet extends HttpServlet
     }
     
     /**
-     * Resolves a document by its public identifier to its current Lucene docId.
-     *
-     * @param docName public document identifier stored in the {@code ALIX_ID} field
-     * @return the Lucene docId, or {@code -1} if no document matches
-     * @throws IOException if the underlying search fails
-     */
-    static public int docIdByName(final LuceneIndex index, final String docName) throws IOException
-    {
-        if (docName == null || docName.isBlank()) return -1;
-        final TopDocs topDocs = index.searcher().search(
-            new TermQuery(new Term(ALIX_ID, docName)), 2);
-        final ScoreDoc[] docs = topDocs.scoreDocs;
-        if (docs.length < 1) {
-            return -1;
-        }
-        if (docs.length > 1) {
-            LOG.warning(docName + ": more than one document with this id in index " + index.name());
-        }
-        return docs[0].doc;
-    }
-
-
-    /**
      * Lists configured indices as JSON.
      *
      * <p>
@@ -430,9 +421,10 @@ public class AlixServlet extends HttpServlet
      * </p>
      *
      * @param response HTTP response
+     * @param generatedAt UTC request generation timestamp
      * @throws IOException if configuration or response writing fails
      */
-    private void listIndices(final HttpServletResponse response) throws IOException
+    private void listIndices(final HttpServletResponse response, final String generatedAt) throws IOException
     {
         prepareJson(response);
 
@@ -443,7 +435,7 @@ public class AlixServlet extends HttpServlet
             for (LuceneIndex index : registry.all()) {
                 jw.name(index.name());
                 jw.beginObject();
-                writePublicMetadata(jw, index);
+                writePublicMetadata(jw, index, generatedAt);
                 jw.endObject();
             }
 
@@ -496,9 +488,11 @@ public class AlixServlet extends HttpServlet
      *
      * @param jw open JSON object writer
      * @param index opened Lucene index
+     * @param generatedAt UTC request generation timestamp
      * @throws IOException if configuration or JSON writing fails
      */
-    private void writePublicMetadata(final JsonWriter jw, final LuceneIndex index) throws IOException
+    private void writePublicMetadata(final JsonWriter jw, final LuceneIndex index,
+            final String generatedAt) throws IOException
     {
         jw.name("label").value(index.label());
         jw.name("numDocs").value(index.numDocs());
@@ -511,6 +505,9 @@ public class AlixServlet extends HttpServlet
         for (Map.Entry<String, String> entry : publicConfig(index).entrySet()) {
             jw.name(entry.getKey()).value(entry.getValue());
         }
+        jw.name("generatedAt").value(generatedAt);
+        jw.name("servletStarted").value(Instant.ofEpochMilli(servletStartedMillis).toString());
+        jw.name("indexModified").value(Instant.ofEpochMilli(index.lastModified()).toString());
     }
 
     /**
@@ -579,7 +576,7 @@ public class AlixServlet extends HttpServlet
         response.setContentType(CONTENT_JSONL);
         response.setCharacterEncoding("UTF-8");
     }
-
+    
     /**
      * Sets response headers for HTML output.
      *
@@ -602,6 +599,7 @@ public class AlixServlet extends HttpServlet
     private void registerOps()
     {
         ops.put("chronosnips", new OpChronosnips());
+        ops.put("chronoterms", new OpChronoterms());
         ops.put("compass", new OpCompass());
         ops.put("cooc-profile", new OpCoocProfile());
         ops.put("doc", new OpDoc());
