@@ -22,7 +22,7 @@ import com.google.gson.stream.JsonWriter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-public class OpChrono extends Op
+public class OpChronosnips extends Op
 {
     private HistoNum histoNum(final LuceneIndex index, final HttpPars pars, final MetaUtil meta) throws IOException
     {
