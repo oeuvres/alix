@@ -3,34 +3,57 @@ package com.github.oeuvres.alix.lucene.snippets;
 import java.io.IOException;
 import java.util.Objects;
 
-import com.github.oeuvres.alix.lucene.output.HistoNum;
-import com.github.oeuvres.alix.lucene.output.HistoNum.Col;
+import com.github.oeuvres.alix.lucene.output.SeriesData;
 import com.github.oeuvres.alix.lucene.snippets.SpanWalker.SnippetsConsumer;
 
+/**
+ * Distributes merged snippet counts and matching documents into one series.
+ * A complete {@link SpanWalker} traversal delivers each matching document once;
+ * this consumer must not be reused to collect the same documents again into
+ * the same series. It does not collect token counts or scores.
+ */
 public class HistoSnippets implements SnippetsConsumer
 {
-    private final HistoNum histo;
-    
+    private final SeriesData data;
+    private final int[] contexts;
+    private final int[] docs;
+
     /**
-     * Accumulates snippets counts into {@link NumHisto#SNIPPETS} of the given histogram.
+     * Creates a consumer for one series of the supplied accumulator.
+     *
+     * @param data shared numeric axis
+     * @param series destination series, created by data
+     * @throws IllegalArgumentException if the series does not belong to data
+     * @throws NullPointerException if data or series is null
      */
-    public HistoSnippets(final HistoNum histo)
+    public HistoSnippets(final SeriesData data, final SeriesData.Series series)
     {
-        this.histo = Objects.requireNonNull(histo);
-        histo.valueSnippets = new int[histo.length()];
-        histo.valueDocs = new int[histo.length()];
-        histo.cols().add(Col.SNIPPETS);
-        histo.cols().add(Col.DOCS);
+        this.data = Objects.requireNonNull(data);
+        Objects.requireNonNull(series);
+        if (!data.series().contains(series)) {
+            throw new IllegalArgumentException("Series does not belong to the accumulator");
+        }
+        contexts = series.ensureContexts();
+        docs = series.docs();
     }
-    
-	@Override
-	public void docSnippets(int docId, DocSnippets snippets) throws IOException {
-        final int histoIndex = histo.index(docId, -1);
-        if (histoIndex < 0) return;
-        final int snippetsCount = snippets.count();
-        if (snippetsCount <= 0) return;
-        histo.valueSnippets[histoIndex] += snippetsCount;
-        histo.valueDocs[histoIndex]++;
-	}
-   
+
+    /**
+     * Adds the number of merged snippets in a matching document and counts the
+     * document once if it has at least one snippet and a valid coordinate.
+     *
+     * @param docId global document id
+     * @param snippets completed snippets for this document
+     * @throws IOException required by the consumer interface
+     * @throws ArithmeticException if a context count exceeds the integer range
+     */
+    @Override
+    public void docSnippets(final int docId, final DocSnippets snippets) throws IOException
+    {
+        final int bin = data.index(docId);
+        if (bin < 0) return;
+        final int count = snippets.count();
+        if (count <= 0) return;
+        contexts[bin] = Math.addExact(contexts[bin], count);
+        docs[bin]++;
+    }
 }

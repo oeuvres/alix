@@ -16,7 +16,7 @@ import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.FixedBitSet;
 import org.apache.lucene.util.NumericUtils;
 
-import com.github.oeuvres.alix.lucene.output.HistoNum;
+import com.github.oeuvres.alix.lucene.output.SeriesData;
 
 /**
  * Helper for one Lucene numeric field.
@@ -50,7 +50,7 @@ import com.github.oeuvres.alix.lucene.output.HistoNum;
  * </ul>
  *
  * <p>
- * The arrays are exposed by reference through {@link #histo()} and
+ * The arrays are exposed by reference through {@link #seriesData()} and
  * {@link #valueDocsAll()}. Holders must not write through them: every
  * histogram produced by this field, and every {@link FlucNum} accessor,
  * reads the same memory.
@@ -300,16 +300,6 @@ public class FlucNum extends Fluc
     }
 
     /**
-     * Reports whether the dense arrays have been built.
-     *
-     * @return {@code true} once {@link #cacheHisto()} has succeeded
-     */
-    public boolean histoReady()
-    {
-        return histoReady;
-    }
-
-    /**
      * Returns the numeric value of one document.
      *
      * @param docId global Lucene document id
@@ -384,33 +374,13 @@ public class FlucNum extends Fluc
     }
 
     /**
-     * Returns a fresh {@link HistoNum} bound to this field's coordinate
-     * system, with the document-count channel pre-attached by reference.
+     * Reports whether the dense arrays have been built.
      *
-     * <p>
-     * Each call returns a new {@link HistoNum} instance. The three arrays it
-     * carries &mdash; {@link HistoNum#docValues}, {@link HistoNum#docHasValue}
-     * and the {@link HistoNum#valueDocsAll()} channel &mdash; are this field's
-     * cached arrays, shared by every histogram and every accessor. Holders
-     * must not write through them.
-     * </p>
-     *
-     * <p>
-     * Per-request channels populated downstream &mdash; {@code valueSpans},
-     * {@code valueTokens}, {@code valueScore} &mdash; are owned by the
-     * returned histogram and may be mutated freely by their producers.
-     * </p>
-     *
-     * @return per-request histogram assembly
-     * @throws IOException           if dense-array construction fails
-     * @throws IllegalStateException if the field cannot be represented as
-     *                               dense 4-byte integer arrays
+     * @return {@code true} once {@link #cacheHisto()} has succeeded
      */
-    public HistoNum histo() throws IOException
+    public boolean histoReady()
     {
-        cacheHisto();
-        final HistoNum h = new HistoNum(intMin, intMax, docValues, docHasValue, valueDocsAll);
-        return h;
+        return histoReady;
     }
 
     /**
@@ -487,6 +457,21 @@ public class FlucNum extends Fluc
             case 8  -> "long";
             default -> "point";
         };
+    }
+
+    /**
+     * Creates a fresh {@link SeriesData} using this field's cached numeric axis.
+     * The document coordinates, presence bitset and unfiltered counts are
+     * shared read-only; reference statistics and series are request-local.
+     *
+     * @return independent statistical accumulator
+     * @throws IOException if dense-array construction fails
+     * @throws IllegalStateException if the field cannot be represented as dense integers
+     */
+    public SeriesData seriesData() throws IOException
+    {
+        cacheHisto();
+        return new SeriesData(intMin, intMax, docValues, docHasValue, valueDocsAll);
     }
 
     /**
