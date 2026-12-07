@@ -80,7 +80,7 @@ import com.github.oeuvres.alix.util.Char.Prop;
  *   <li>after a dot is detached, its bare token becomes evidence for the preceding candidate;
  *       resolution therefore cascades right-to-left while that token begins with uppercase,
  *       titlecase, or a digit;</li>
- *   <li>a configured block tag (opening or closing, for example {@code </p>}) marks a
+ *   <li>a configured block tag (opening or closing, for example {@code </p>} or {@code </note>}) marks a
  *       boundary the sentence cannot cross, and detaches pending dots exactly like end of
  *       input;</li>
  *   <li>non-lexical brackets, quotation marks and dashes detach the rightmost pending dot,
@@ -93,6 +93,10 @@ import com.github.oeuvres.alix.util.Char.Prop;
  *       sentence boundary for downstream tagging without treating every quotation as a sentence;</li>
  *   <li>another unresolved dotted token extends the pending sequence.</li>
  * </ul>
+ *
+ * <p>Dotted uppercase Latin acronyms of at least three initials receive an undotted lemma
+ * after punctuation resolution. The dotted surface and source offsets are preserved;
+ * downstream acronym-aware case processing can still inspect the dots.
  *
  * <p>A brevidot never emits a sentence-boundary event. This deliberately favours common forms
  * such as {@code Dr. Martin} and {@code J.-J. Rousseau} over detecting the uncommon case where
@@ -188,7 +192,7 @@ public class MarkupTokenizer extends Tokenizer
     public static final String BLOCK_TAGS =
         "ab, address, article, aside, back, blockquote, body, caption, cell, chapter, dd, div, "
         + "div0, div1, div2, div3, div4, div5, div6, div7, dl, dt, figcaption, figure, front, group, "
-        + "h1, h2, h3, h4, h5, h6, head, item, l, label, lg, li, list, listBibl, main, ol, p, pre, "
+        + "h1, h2, h3, h4, h5, h6, head, item, l, label, lg, li, list, listBibl, main, note, ol, p, pre, "
         + "row, section, table, td, text, th, tr, ul";
 
     /** Configured brevidots, stored with their final dot, for example {@code "etc."}. */
@@ -495,17 +499,20 @@ public class MarkupTokenizer extends Tokenizer
         if (lookahead != null && !lookahead.isEmpty()) {
             clearAttributes();
             lookahead.removeFirst(this);
+            normalizeAcronym();
             return true;
         }
         if (!readToken()) {
             return false;
         }
         if (!isUnknownDotted()) {
+            normalizeAcronym();
             return true;
         }
         resolveDottedSequence();
         clearAttributes();
         lookahead.removeFirst(this);
+        normalizeAcronym();
         return true;
     }
 
@@ -738,6 +745,57 @@ public class MarkupTokenizer extends Tokenizer
             space = false;
         }
         return result.toString();
+    }
+
+    /**
+     * Assigns an undotted lemma to an emitted, unprotected acronym of at least three dotted uppercase
+     * Latin initials. The final dot is optional. Personal initials containing a hyphen,
+     * mixed-case abbreviations and authoritative atomic annotations remain untouched.
+     * Keeping the surface preserves the evidence used by UppercaseFilter. The lemma path
+     * in MweFilter can match the canonical acronym without a keyword barrier.
+     */
+    private void normalizeAcronym()
+    {
+        if (keywordAtt.isKeyword() || posAtt.getPos() == XML.ordinal() || lemmaAtt.length() != 0) return;
+        final int length = termAtt.length();
+        if (length < 5 || termAtt.charAt(1) != '.') return;
+        final char[] chars = termAtt.buffer();
+        int initials = 0;
+        int i = 0;
+        while (i < length) {
+            if (!Char.isLatin(chars[i]) || !Char.isUpperCase(chars[i])) return;
+            initials++;
+            i++;
+            if (i == length) break;
+            if (chars[i++] != '.') return;
+        }
+        if (initials < 3) return;
+        final char[] lemma = lemmaAtt.resizeBuffer(initials);
+        int write = 0;
+        for (i = 0; i < length; i++) {
+            if (chars[i] != '.') lemma[write++] = chars[i];
+        }
+        lemmaAtt.setLength(write);
+    }
+
+    /**
+     * Canonicalizes a numeric ordinal supplied by an explicitly normalized XML element.
+     * An unsigned integer or a value with e, er or re receives the canonical suffix:
+     * 1er for the first ordinal, e otherwise. Unrecognized editorial values remain intact.
+     * @param value decoded explicit lexical value
+     * @return canonical ordinal value, or the original value
+     */
+    private static String normalizeAtomicOrdinal(final String value)
+    {
+        int i = 0;
+        while (i < value.length() && value.charAt(i) >= '0' && value.charAt(i) <= '9') i++;
+        if (i == 0) return value;
+        final String suffix = value.substring(i);
+        if (!suffix.isEmpty() && !suffix.equals("e") && !suffix.equals("er") && !suffix.equals("re")) {
+            return value;
+        }
+        final String digits = value.substring(0, i);
+        return digits + (digits.equals("1") ? "er" : "e");
     }
 
     /**
@@ -1017,6 +1075,7 @@ public class MarkupTokenizer extends Tokenizer
      * A nonblank decoded {@code @value} takes precedence over {@code @key},
      * which is accepted as a fallback on supported native TEI elements only.
      * Ordinary markup, including excluded roots and empty elements, is unchanged.
+     * Explicit numeric ordinals receive the canonical ordinal suffix.
      * @return true when a token was produced
      * @throws IOException if the input cannot be read or an atomic element is malformed
      */
@@ -1047,6 +1106,7 @@ public class MarkupTokenizer extends Tokenizer
         final Upos pos = atomicPos(semantic, value, ordinal);
         // Unnormalized names are atomic; other annotations still require an explicit value.
         if (value.isBlank() && (name.equals("data") || !isNamePos(pos))) return true;
+        if (pos == ADJord) value = normalizeAtomicOrdinal(value);
         readAtomic(qname, start, value, pos);
         return true;
     }

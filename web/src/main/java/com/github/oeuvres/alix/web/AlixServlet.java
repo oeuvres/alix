@@ -170,6 +170,7 @@ public class AlixServlet extends HttpServlet
             jsonError(request, response);
             return;
         }
+        meta.put("corpus", index.label());
         meta.put("indexModified", Instant.ofEpochMilli(index.lastModified()).toString());
         final long lastModified = Math.max(servletStartedMillis, index.lastModified());
         if (notModified(request, response, lastModified)) {
@@ -598,7 +599,7 @@ public class AlixServlet extends HttpServlet
      */
     private void registerOps()
     {
-        ops.put("chronosnips", new OpChronosnips());
+        ops.put("chrono", new OpChronosnips());
         ops.put("chronoterms", new OpChronoterms());
         ops.put("compass", new OpCompass());
         ops.put("cooc-profile", new OpCoocProfile());
