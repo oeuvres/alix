@@ -173,17 +173,38 @@ public final class CSVReader implements Closeable
     private boolean started = false;
 
     /**
-     * Reads UTF-8 bytes from a file, decoding through {@link InputStreamReader}.
-     * Parsing options are set with the fluent methods, e.g.
-     * {@code new CSVReader(path).separator(';').cellMax(2)}.
+     * Reads a UTF-8 delimited text file.
+     * Files with a .tsv extension default to tab separation;
+     * other files default to comma separation.
+     * The separator can be overridden before reading.
      *
-     * @param path file to read; must not be {@code null}
+     * @param path file to read
      * @throws IOException if the file cannot be opened
      */
     public CSVReader(final Path path) throws IOException
     {
         this(openReader(path));
         this.spec = path.toString();
+        this.separator = separatorForName(spec);
+    }
+
+    /**
+     * Opens a UTF-8 classpath resource.
+     * Resources with a .tsv extension default to tab separation;
+     * other resources default to comma separation.
+     *
+     * @param anchor class used to resolve the resource
+     * @param resourcePath classpath resource path
+     * @throws IOException if the resource cannot be opened
+     */
+    public CSVReader(final Class<?> anchor, final String resourcePath)
+        throws IOException
+    {
+        this(new InputStreamReader(
+            IOUtil.openResource(anchor, resourcePath),
+            StandardCharsets.UTF_8));
+        this.spec = resourcePath;
+        this.separator = separatorForName(spec);
     }
 
     /**
@@ -196,22 +217,6 @@ public final class CSVReader implements Closeable
     public CSVReader(final InputStream utf8Stream)
     {
         this(new InputStreamReader(Objects.requireNonNull(utf8Stream, "utf8Stream is null"), StandardCharsets.UTF_8));
-    }
-
-    /**
-     * Opens a classpath resource (UTF-8) relative to an anchor class.
-     * <p>
-     * Using an anchor class is usually preferable in libraries: it avoids ambiguity
-     * between context class loaders.
-     *
-     * @param anchor       anchor class used to resolve the resource
-     * @param resourcePath classpath resource path (prefer absolute with leading '/')
-     * @throws IOException if the resource cannot be found or opened
-     */
-    public CSVReader(final Class<?> anchor, final String resourcePath) throws IOException
-    {
-        this(new InputStreamReader(IOUtil.openResource(anchor, resourcePath), StandardCharsets.UTF_8));
-        this.spec = resourcePath;
     }
 
     /**
@@ -725,5 +730,19 @@ public final class CSVReader implements Closeable
     {
         Objects.requireNonNull(path, "path is null");
         return new InputStreamReader(Files.newInputStream(path), StandardCharsets.UTF_8);
+    }
+    
+    /**
+     * Determines the default field separator from a filename.
+     * Extension matching is case-insensitive.
+     *
+     * @param name file or resource name
+     * @return tab for TSV files, comma otherwise
+     */
+    private static char separatorForName(final String name)
+    {
+        return name.regionMatches(
+            true, name.length() - 4, ".tsv", 0, 4)
+            ? '\t' : ',';
     }
 }
