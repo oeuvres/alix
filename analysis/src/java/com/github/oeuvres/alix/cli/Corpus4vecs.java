@@ -1,7 +1,5 @@
 package com.github.oeuvres.alix.cli;
 
-import static com.github.oeuvres.alix.ingest.IngestConfig.KeyGlob.*;
-
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.Reader;
@@ -63,15 +61,9 @@ public final class Corpus4vecs
         final IngestConfig config = IngestConfig.load(configPath, report);
         final Templates stylesheet = debug ? null : loadStylesheet(config, report);
         if (debug) report.info("Word2Vec XSLT: skipped in debug mode");
-        try (FrenchAnalyzer analyzer = new FrenchAnalyzer(report)) {
-            analyzer.addNormalizations(config.files(NORMALIZATIONS));
-            analyzer.addExpressions(config.files(EXPRESSIONS));
-            analyzer.addGramwords(config.files(GRAMWORDS));
-            analyzer.addNoisetokens(config.files(NOISETOKENS));
-            analyzer.addBrevidots(config.files(BREVIDOTS));
-            analyzer.addUcwords(config.files(UCWORDS));
+        try (FrenchAnalyzer analyzer = config.newAnalyzer(report)) {
             report.info(config.toString());
-            
+
             Path outPath = Path.of(args[1] + field + ".txt");
             try (BufferedWriter out = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8)) {
                 for (Path tei : config.teiFiles) {

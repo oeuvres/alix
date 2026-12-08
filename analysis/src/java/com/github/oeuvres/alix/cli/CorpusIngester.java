@@ -31,18 +31,25 @@ import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 import org.xml.sax.SAXException;
 
-import static com.github.oeuvres.alix.ingest.IngestConfig.KeyGlob.*;
-
 /**
- * Minimal entry point:
- * java ... AlixTeiIndexMain config1.xml config2.xml ...
+ * Indexes a configured TEI corpus and publishes its Lucene index with
+ * the field-specific Hunspell and stopword sidecars.
  */
 public final class CorpusIngester
 {
+    /** Prevents construction of this command-line utility. */
     private CorpusIngester()
     {
     }
-    
+
+    /**
+     * Indexes the configured corpus, creates sidecars, and publishes the staged index.
+     * @param args configuration XML path
+     * @throws IOException if a resource or index cannot be read or written
+     * @throws TransformerException if XML transformation fails
+     * @throws SAXException if XML parsing fails
+     * @throws ParserConfigurationException if the XML parser cannot be configured
+     */
     public static void main(String[] args) throws IOException, TransformerException, SAXException, ParserConfigurationException
     {
         if(args.length < 1) {
@@ -52,32 +59,23 @@ public final class CorpusIngester
         Path cfgPath = Path.of(args[0]);
         Report report = new ReportConsole();
         IngestConfig cfg = IngestConfig.load(cfgPath, report);
-        FrenchAnalyzer analyzer = new FrenchAnalyzer();
-        analyzer.addNormalizations(cfg.files(NORMALIZATIONS));
-        analyzer.addExpressions(cfg.files(EXPRESSIONS));
-        analyzer.addStopwords(cfg.files(STOPWORDS));
-        analyzer.addStopwords(cfg.files(GRAMWORDS));
-        // analyzer.addStopwords(cfg.files(NOISETOKENS));
-        analyzer.addGramwords(cfg.files(GRAMWORDS));
-        // analyzer.addNoisetokens(cfg.files(NOISETOKENS));
-        analyzer.addBrevidots(cfg.files(BREVIDOTS));
-        analyzer.addUcwords(cfg.files(UCWORDS));
-        
-        report.info(cfg.toString());
-        IndexWriterConfig iwc = new IndexWriterConfig(analyzer);
-        iwc.setIndexSort(new Sort(
-            new SortField("year", SortField.Type.INT, false, Integer.MAX_VALUE),
-            new SortField(Names.ALIX_ID, SortField.Type.STRING, false, SortField.STRING_LAST)
-        ));
-        TeiIngester ingester = new TeiIngester(report);
-        Path staged = ingester.ingest(cfg, iwc);
-        hunspell(cfg, staged, report);
-        String field = cfg.props.getProperty("content", "content");
-        stopwords(analyzer.stopwords(), staged, field, report);
-        stopwords(analyzer.stopwords(), staged, "word2vec", report);
-        ingester.publish(cfg);
+        try (FrenchAnalyzer analyzer = cfg.newAnalyzer(report)) {
+            report.info(cfg.toString());
+            IndexWriterConfig iwc = new IndexWriterConfig(analyzer);
+            iwc.setIndexSort(new Sort(
+                new SortField("year", SortField.Type.INT, false, Integer.MAX_VALUE),
+                new SortField(Names.ALIX_ID, SortField.Type.STRING, false, SortField.STRING_LAST)
+            ));
+            TeiIngester ingester = new TeiIngester(report);
+            Path staged = ingester.ingest(cfg, iwc);
+            hunspell(cfg, staged, report);
+            String field = cfg.props.getProperty("content", "content");
+            stopwords(analyzer.stopwords(), staged, field, report);
+            stopwords(analyzer.stopwords(), staged, "word2vec", report);
+            ingester.publish(cfg);
+        }
     }
-    
+
     /**
      * Compiles the field-restricted Hunspell sidecars after ingestion. The index is reopened frozen at
      * {@code indexPath}; the word sources are the global French pair from the classpath followed by
@@ -112,7 +110,6 @@ public final class CorpusIngester
             }
         }
     }
- 
 
     /**
      * Writes the effective analyzer stopword set beside the Lucene index.
@@ -196,6 +193,4 @@ public final class CorpusIngester
         }
         return in;
     }
-
-    
 }

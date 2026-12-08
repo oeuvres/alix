@@ -1,5 +1,6 @@
 package com.github.oeuvres.alix.ingest;
 
+import com.github.oeuvres.alix.lucene.analysis.fr.FrenchAnalyzer;
 import com.github.oeuvres.alix.util.Dir;
 import com.github.oeuvres.alix.util.Report;
 
@@ -48,6 +49,9 @@ import java.util.*;
  * ({@code ALIX_FILESTEM}). A different file with an already seen stem is reported via
  * {@link Report#error(String)} and skipped.
  * </p>
+ *
+ * <p>{@link #newAnalyzer(Report)} centralizes corpus-specific analyzer initialization.
+ * Field-specific analysis policies remain in {@link FrenchAnalyzer}.</p>
  */
 public final class IngestConfig
 {
@@ -182,7 +186,6 @@ public final class IngestConfig
             throw new IllegalArgumentException("Missing/empty required key: tei in " + cfg);
 
         List<String> teiGlobs = normalizeGlobs(cfg, teiLines);
-
         List<String> excludeGlobs = normalizeGlobs(cfg, lines(props, "exclude"));
 
         List<Path> teiFiles = expandTeiFiles(teiGlobs, report);
@@ -199,6 +202,44 @@ public final class IngestConfig
         return new IngestConfig(luceneRoot, name, teiGlobs, teiFiles, prexslt, fileLists, props);
     }
 
+    /**
+     * Creates a new French analyzer configured with all corpus-specific lexical resources.
+     * Normalizations and tokenization resources are loaded before corpus expressions are
+     * compiled and frozen. The effective statistical stopword set also includes the
+     * corpus gramwords and noise tokens, as in the indexing configuration.
+     * Field-specific filtering remains the responsibility of the analyzer. Hunspell
+     * sidecars are compiled separately by the ingester.
+     *
+     * @param report diagnostic sink, or null to suppress diagnostics
+     * @return fully configured analyzer, to be closed by the caller
+     * @throws IOException if a lexical resource cannot be loaded
+     */
+    public FrenchAnalyzer newAnalyzer(final Report report) throws IOException
+    {
+        final FrenchAnalyzer analyzer = new FrenchAnalyzer(
+            report == null ? Report.ReportNull.INSTANCE : report);
+        try {
+            analyzer.addBrevidots(files(KeyGlob.BREVIDOTS));
+            analyzer.addUcwords(files(KeyGlob.UCWORDS));
+            analyzer.addNormalizations(files(KeyGlob.NORMALIZATIONS));
+            analyzer.addGramwords(files(KeyGlob.GRAMWORDS));
+            analyzer.addNoisetokens(files(KeyGlob.NOISETOKENS));
+            analyzer.addStopwords(files(KeyGlob.STOPWORDS));
+            analyzer.addStopwords(files(KeyGlob.GRAMWORDS));
+            analyzer.addStopwords(files(KeyGlob.NOISETOKENS));
+            analyzer.addExpressions(files(KeyGlob.EXPRESSIONS));
+            return analyzer;
+        }
+        catch (IOException | RuntimeException e) {
+            analyzer.close();
+            throw e;
+        }
+    }
+
+    /**
+     * Returns a diagnostic summary of the resolved configuration.
+     * @return configuration summary including corpus and dictionary paths
+     */
     @Override
     public String toString()
     {
@@ -225,7 +266,7 @@ public final class IngestConfig
         if (list == null || list.isEmpty())
             return;
         sb.append("  ").append(key).append(" (").append(list.size()).append(")\n");
-        int n = (maxItems <= 0) ? list.size() : Math.min(list.size(), maxItems);
+        int n = (maxItems <= 0) ? list.size() : Math.min(maxItems, list.size());
         for (int i = 0; i < n; i++) {
             sb.append("    - ").append(list.get(i)).append('\n');
         }
@@ -238,13 +279,13 @@ public final class IngestConfig
      * Expand globs in config order into absolute normalized paths, deduping and warning on repeats,
      * skipping with an error a different file whose stem is already used.
      */
-    private static List<Path> expandTeiFiles(List<String> teiGlobs, Report rep) throws IOException
+    private static List<Path> expandTeiFiles(List<String> globs, Report rep) throws IOException
     {
         List<Path> out = new ArrayList<>();
         Set<Path> seen = new HashSet<>();
         Map<String, Path> stems = new HashMap<>();
 
-        for (String glob : teiGlobs) {
+        for (String glob : globs) {
             List<Path> matches = Dir.ls(glob);
             if (matches.isEmpty()) {
                 rep.warn("tei glob matched no files: " + glob);
@@ -256,7 +297,8 @@ public final class IngestConfig
                     rep.warn("Duplicate tei file (ignored repeat): " + abs);
                     continue;
                 }
-                Path first = stems.putIfAbsent(Dir.stem(abs), abs);
+                String stem = Dir.stem(abs);
+                Path first = stems.putIfAbsent(stem, abs);
                 if (first != null) {
                     rep.error("Duplicate file stem, " + abs + " skipped, already used by " + first);
                     continue;

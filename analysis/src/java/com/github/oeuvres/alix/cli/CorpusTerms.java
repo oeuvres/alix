@@ -1,7 +1,5 @@
 package com.github.oeuvres.alix.cli;
 
-import static com.github.oeuvres.alix.ingest.IngestConfig.KeyGlob.*;
-
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.Reader;
@@ -143,14 +141,9 @@ public final class CorpusTerms
         final Path concordancePath = outPath.resolveSibling(stem + "-concordance.tsv");
         final Path formsPath = outPath.resolveSibling(stem + "-forms.tsv");
 
-        try (FrenchAnalyzer analyzer = new FrenchAnalyzer(report);
+        try (FrenchAnalyzer analyzer = config.newAnalyzer(report);
              BufferedWriter concordance = targets.isEmpty() ? null
                  : Files.newBufferedWriter(concordancePath, StandardCharsets.UTF_8)) {
-            analyzer.addNormalizations(config.files(NORMALIZATIONS));
-            analyzer.addExpressions(config.files(EXPRESSIONS));
-            analyzer.addBrevidots(config.files(BREVIDOTS));
-            analyzer.addUcwords(config.files(UCWORDS));
-            analyzer.addNoisetokens(config.files(NOISETOKENS));
             report.info(config.toString());
             if (concordance != null) {
                 concordance.write("term\tupos\tsurface\tfilename\tstartOffset\tendOffset\tcontext\n");
@@ -184,10 +177,8 @@ public final class CorpusTerms
                                 throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
                             }
                             if (pos == Upos.XML) continue;
-                            // keep 
+                            // output noise for now
                             // if (analyzer.noisetokens.contains(term)) continue;
-                            
-                            
                             final String canonical = canonicalTerm(term, lemma, pos);
                             frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file, ocr);
                             forms.computeIfAbsent(canonical, k -> new Counts()).add(file, ocr);
