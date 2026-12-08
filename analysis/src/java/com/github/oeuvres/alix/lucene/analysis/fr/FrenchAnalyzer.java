@@ -12,17 +12,17 @@
  * 
  * Alix has been started in 2009 under the javacrim project
  * https://sf.net/projects/javacrim/
- * for a java course at Inalco http://www.er-tim.fr/
+ * for a java course at Inalco  http://www.er-tim.fr/
  * Alix continues the concepts of SDX under another licence
  * «Système de Documentation XML»
- * 2000-2010 Ministère de la culture et de la communication (France), AJLSM.
+ * 2000-2010  Ministère de la culture et de la communication (France), AJLSM.
  * http://savannah.nongnu.org/projects/sdx/
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
  *
- * http://www.apache.org/licenses/LICENSE-2.0
+ *     http://www.apache.org/licenses/LICENSE-2.0
  *
  * Unless required by applicable law or agreed to in writing, software
  * distributed under the License is distributed on an "AS IS" BASIS,
@@ -36,6 +36,8 @@ import static com.github.oeuvres.alix.lucene.analysis.util.LexiconHelper.CsvHead
 import static com.github.oeuvres.alix.lucene.analysis.util.LexiconHelper.OnDuplicate.REPLACE;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -46,6 +48,7 @@ import org.apache.lucene.analysis.CharArraySet;
 import org.apache.lucene.analysis.DelegatingAnalyzerWrapper;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.Tokenizer;
+import org.apache.lucene.util.automaton.CharacterRunAutomaton;
 
 import com.github.oeuvres.alix.lucene.analysis.CleanupFilter;
 import com.github.oeuvres.alix.lucene.analysis.LemmaFilter;
@@ -53,6 +56,7 @@ import com.github.oeuvres.alix.lucene.analysis.MarkupBoundaryFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupZoneFilter;
 import com.github.oeuvres.alix.lucene.analysis.MathVariableFilter;
 import com.github.oeuvres.alix.lucene.analysis.MweFilter;
+import com.github.oeuvres.alix.lucene.analysis.NonwordFilter;
 import com.github.oeuvres.alix.lucene.analysis.NumberFilter;
 import com.github.oeuvres.alix.lucene.analysis.PosTagger;
 import com.github.oeuvres.alix.lucene.analysis.PosTaggingFilter;
@@ -90,6 +94,12 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     /** Shared immutable POS model. */
     private static final POSModel POS_MODEL =
         LexiconHelper.loadPosModel(FrenchAnalyzer.class, POS_PATH);
+
+    /** UTF-8 resource containing one accepted written suffix per line. */
+    private static final String SUFFIX_PATH = "/com/github/oeuvres/alix/fr/suffixes.txt";
+
+    /** Shared reversed-suffix automaton, compiled once for this analyzer. */
+    private final CharacterRunAutomaton suffixAutomaton;
 
     /** Diagnostic sink shared by all lexical loading operations. */
     private final Report report;
@@ -159,7 +169,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /** POS constraints loaded from word.csv. Configure before concurrent analysis. */
     public final MutableTagDictionary tagDic;
-    
+
     /**
      * French words with the shape of a variable, marked as variables only next to an
      * operator: a (avoir), y, and elided clitics separated from their host, as in
@@ -213,6 +223,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         super(PER_FIELD_REUSE_STRATEGY);
         this.report = Objects.requireNonNull(report, "report");
         this.markupMode = (markupMode == null) ? MarkupMode.XML : markupMode;
+        suffixAutomaton = loadSuffixAutomaton();
         final FrenchLexicons lexicons = new FrenchLexicons(this.report);
 
         numbers = lexicons.buildNumberLexicon();
@@ -228,7 +239,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         ucwords = lexicons.buildUcwords();
         tagDic = lexicons.buildTagDictionary();
         posTagger = new PosTagger(POS_MODEL, tagDic);
-        
+
         mweEntryAnalyzer = new MweEntryAnalyzer();
         mweCompiler = lexicons.buildMweCompiler(mweEntryAnalyzer);
         expressions = mweCompiler.lexicon();
@@ -275,7 +286,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
      * @param expression expression to analyze and register
      * @param canonical canonical form emitted when the expression is matched
      * @return {@code true} if the analyzed expression contains at least two tokens
-     * @throws IOException if analysis fails
      */
     public boolean addExpression(
         final CharSequence expression,
@@ -356,7 +366,16 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     {
         addWords(ucwords, files);
     }
-    
+
+    /**
+     * Returns the current stopwords for this analyzer.
+     * @return current stop-word set
+     */
+    public CharArraySet stopwords()
+    {
+        return stopwords;
+    }
+
     /**
      * Adds first-column words from headered CSV files.
      * @param set target lexical set
@@ -367,15 +386,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     {
         LexiconHelper.loadFiles(files, report,
             (csv, rep) -> LexiconHelper.loadSet(set, csv, 0, SKIP, rep));
-    }
-
-    /**
-     * Returns the current stopwords for this analyzer.
-     * @return current stop-word set
-     */
-    public CharArraySet stopwords()
-    {
-        return stopwords;
     }
 
     /**
@@ -422,7 +432,29 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         stream = new MweFilter(stream, expressions);
         stream = new PosTaggingFilter(stream, posTagger);
         stream = new LemmaFilter(stream, lemmaLexicon, propn);
+        stream = new NonwordFilter(stream, suffixAutomaton);
         return stream;
+    }
+
+    /**
+     * Loads and compiles the default UTF-8 suffix resource.
+     *
+     * @return shared automaton recognizing reversed suffixes
+     * @throws IOException if the resource is missing, invalid or unreadable
+     */
+    private static CharacterRunAutomaton loadSuffixAutomaton() throws IOException
+    {
+        try (InputStream input = FrenchAnalyzer.class.getResourceAsStream(SUFFIX_PATH)) {
+            if (input == null) throw new IOException("Missing resource: " + SUFFIX_PATH);
+            final List<String> suffixes = new String(input.readAllBytes(), StandardCharsets.UTF_8)
+                .lines().toList();
+            try {
+                return NonwordFilter.compile(suffixes);
+            }
+            catch (IllegalArgumentException e) {
+                throw new IOException("Invalid suffix resource: " + SUFFIX_PATH, e);
+            }
+        }
     }
 
     /**
@@ -430,11 +462,17 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
      */
     public class TsvAnalyzer extends Analyzer
     {
+        /** Creates the diagnostic TSV analyzer. */
         public TsvAnalyzer()
         {
             super();
         }
 
+        /**
+         * Builds the TSV stream without final token exclusion.
+         * @param fieldName field name
+         * @return reusable token-stream components
+         */
         @Override
         protected TokenStreamComponents createComponents(final String fieldName)
         {
@@ -449,18 +487,24 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             return new TokenStreamComponents(tokenizer, ts);
         }
     }
-    
+
     /**
      * Analyzer for word2vec, lemmatize, but keep function words
      * (useful to separate words by pos)
      */
     public class Word2vecAnalyzer extends Analyzer
     {
+        /** Creates the Word2Vec training analyzer. */
         public Word2vecAnalyzer()
         {
             super(PER_FIELD_REUSE_STRATEGY);
         }
 
+        /**
+         * Builds the Word2Vec training stream.
+         * @param fieldName field name
+         * @return reusable token-stream components
+         */
         @Override
         protected TokenStreamComponents createComponents(final String fieldName)
         {
@@ -511,11 +555,17 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
      */
     public class DebugAnalyzer extends Analyzer
     {
+        /** Creates the surface-token diagnostic analyzer. */
         public DebugAnalyzer()
         {
             super(PER_FIELD_REUSE_STRATEGY);
         }
-    
+
+        /**
+         * Creates the surface-token diagnostic stream.
+         * @param fieldName field name
+         * @return reusable token-stream components
+         */
         @Override
         protected TokenStreamComponents createComponents(final String fieldName)
         {
@@ -559,7 +609,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             return new TokenStreamComponents(tokenizer, stream);
         }
     }
-
 
     /**
      * Analyzer restricted to TEI observation zones.

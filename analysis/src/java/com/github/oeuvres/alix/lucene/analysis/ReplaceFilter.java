@@ -1,22 +1,22 @@
 /*
  * Alix, A Lucene Indexer for XML documents.
- * 
+ *
  * Copyright 2026 Frédéric Glorieux <frederic.glorieux@fictif.org> & Unige
  * Copyright 2016 Frédéric Glorieux <frederic.glorieux@fictif.org>
- * Copyright 2009 Pierre Dittgen <pierre@dittgen.org> 
+ * Copyright 2009 Pierre Dittgen <pierre@dittgen.org>
  *                Frédéric Glorieux <frederic.glorieux@fictif.org>
  *
  * Alix is a java library to index and search XML text documents
  * with Lucene https://lucene.apache.org/core/
  * including linguistic expertness for French,
  * available under Apache license.
- * 
+ *
  * Alix has been started in 2009 under the javacrim project
  * https://sf.net/projects/javacrim/
- * for a java course at Inalco  http://www.er-tim.fr/
+ * for a java course at Inalco http://www.er-tim.fr/
  * Alix continues the concepts of SDX under another licence
  * «Système de Documentation XML»
- * 2000-2010  Ministère de la culture et de la communication (France), AJLSM.
+ * 2000-2010 Ministère de la culture et de la communication (France), AJLSM.
  * http://savannah.nongnu.org/projects/sdx/
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -33,101 +33,137 @@
  */
 package com.github.oeuvres.alix.lucene.analysis;
 
-
 import java.io.IOException;
+import java.util.Objects;
 
-import org.apache.lucene.analysis.CharArrayMap;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.util.TermProbe;
 import com.github.oeuvres.alix.util.Char;
 import com.github.oeuvres.alix.util.CharsMap;
 
 /**
- * Rewrite tokens by applying an exact, dictionary-based term mapping.
+ * Applies whole-token dictionary replacements to the surface term or canonical lemma.
  *
- * <p>This filter performs an <em>in-place</em> replacement of the current token term
- * (the {@link CharTermAttribute}) when it matches a key in the provided
- * {@link CharArrayMap}. It emits <strong>exactly one</strong> token for each input token:
- * no synonym expansion, no alternate paths, and no token graphs.</p>
+ * <p>In {@link Mode#TERM} mode, the filter reads and replaces the current
+ * {@link CharTermAttribute}. This is suitable for orthographic normalization
+ * before POS tagging and lemmatization.</p>
  *
- * <h2>Semantics</h2>
- * <ul>
- *   <li><strong>Match scope:</strong> whole-token match only (single token → single token).</li>
- *   <li><strong>Replacement:</strong> replaces the term text only; other attributes are untouched.</li>
- *   <li><strong>Offsets/positions:</strong> not modified (offsets remain those of the original text).</li>
- *   <li><strong>Tokenizer visibility:</strong> only terms that actually appear as tokens can be mapped;
- *       characters removed/merged by the tokenizer will never match (use a CharFilter for those).</li>
- * </ul>
+ * <p>In {@link Mode#LEMMA} mode, the filter reads the resolved
+ * {@link LemmaAttribute}, or the term if no lemma is available, and writes
+ * the replacement to {@code LemmaAttribute}. This is suitable for corpus-specific
+ * lexical reduction after lemmatization. A nonempty lemma is authoritative:
+ * a failed lemma lookup does not trigger a surface-form lookup.</p>
  *
- * <h2>Configuration notes</h2>
- * <ul>
- *   <li>Case-sensitivity depends on how the map is built and where this filter sits in the chain.
- *       If you lowercase upstream, store lowercase keys/values.</li>
- *   <li>The provided map should be treated as immutable for the lifetime of the analyzer/filter
- *       instance (do not mutate it concurrently).</li>
- * </ul>
- *
- * @see org.apache.lucene.analysis.charfilter.MappingCharFilter
- * @see org.apache.lucene.analysis.synonym.SynonymGraphFilter
+ * <p>Both modes try an exact match first, then a lowercase lookup if the
+ * first character is uppercase. Keywords and empty input values are preserved.
+ * Each token undergoes at most one replacement; mappings are not followed
+ * recursively. POS, offsets, positions and other token attributes are unchanged.
+ * The map must not be modified during analysis.</p>
  */
-public final class ReplaceFilter extends TokenFilter {
+public final class ReplaceFilter extends TokenFilter
+{
+    /** Selects the input and output attributes for dictionary replacement. */
+    public enum Mode
+    {
+        /** Read and replace the surface term. */
+        TERM,
+        /** Read the canonical value and write the replacement to the lemma. */
+        LEMMA
+    }
 
-    /**
-     * Term rewrite table. Keys are matched against the current token term; values are copied
-     * into the {@link CharTermAttribute} when a match is found.
-     */
+    /** Whole-token replacement table. */
     private final CharsMap map;
 
-    /** The current token term. */
+    /** Selected replacement mode. */
+    private final Mode mode;
+
+    /** Current surface term. */
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
-    /** Reusable probe for transformed dictionary lookup (no String allocation in hot path). */
-    private final TermProbe probe = new TermProbe();
+
+    /** Keyword protection shared with upstream filters. */
     private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
 
+    /** Canonical output attribute, registered only in lemma mode. */
+    private final LemmaAttribute lemmaAtt;
+
+    /** Reusable lowercase lookup buffer. */
+    private final TermProbe probe = new TermProbe();
 
     /**
-     * Create a new {@code TermMappingFilter}.
-     *
-     * @param input the upstream {@link TokenStream} (tokenizer or previous filter)
-     * @param map the rewrite table mapping surface forms to replacement forms
+     * Creates a surface-term replacement filter, preserving the original API.
+     * @param input upstream token stream
+     * @param map whole-token replacement table
      */
-    public ReplaceFilter(final TokenStream input, final CharsMap map) {
-        super(input);
-        this.map = map;
+    public ReplaceFilter(final TokenStream input, final CharsMap map)
+    {
+        this(input, map, Mode.TERM);
     }
 
     /**
-     * Advance to the next token, rewriting its term if a mapping exists.
-     *
-     * @return {@code true} if a token is available; {@code false} if end of stream
-     * @throws IOException if the upstream stream throws an {@link IOException}
+     * Creates a replacement filter for the selected attribute channel.
+     * @param input upstream token stream
+     * @param map whole-token replacement table
+     * @param mode surface-term or canonical-lemma replacement
+     * @throws NullPointerException if any argument is null
+     */
+    public ReplaceFilter(final TokenStream input, final CharsMap map, final Mode mode)
+    {
+        super(Objects.requireNonNull(input, "input"));
+        this.map = Objects.requireNonNull(map, "map");
+        this.mode = Objects.requireNonNull(mode, "mode");
+        lemmaAtt = mode == Mode.LEMMA ? addAttribute(LemmaAttribute.class) : null;
+    }
+
+    /**
+     * Advances the stream and replaces the selected lexical value if mapped.
+     * @return true if a token is available, false at end of stream
+     * @throws IOException if the upstream stream cannot advance
+     * @throws IllegalStateException if a lemma mapping has an empty replacement
      */
     @Override
-    public boolean incrementToken() throws IOException {
+    public boolean incrementToken() throws IOException
+    {
         if (!input.incrementToken()) return false;
         if (keywordAtt.isKeyword()) return true;
-        
-        int valueOrd = map.valueOrd(termAtt.buffer(), 0, termAtt.length());
-        // try lower casing
-        if (valueOrd < 0) {
-            final char c0 = termAtt.charAt(0);
-            // nothing to test
-            if (!Char.isUpperCase(c0)) return true;
-            probe.copyFrom(termAtt).toLowerCase();
-            valueOrd = map.valueOrd(probe);
-            if (valueOrd < 0) return true;
+
+        final boolean hasLemma = lemmaAtt != null && lemmaAtt.length() != 0;
+        final char[] src = hasLemma ? lemmaAtt.buffer() : termAtt.buffer();
+        final int len = hasLemma ? lemmaAtt.length() : termAtt.length();
+        final int valueOrd = lookup(src, len);
+        if (valueOrd < 0) return true;
+
+        final int valueLen = map.len(valueOrd);
+        if (mode == Mode.LEMMA) {
+            if (valueLen == 0) {
+                throw new IllegalStateException("Empty lemma replacement for " + new String(src, 0, len));
+            }
+            map.copy(valueOrd, lemmaAtt.resizeBuffer(valueLen), 0);
+            lemmaAtt.setLength(valueLen);
         }
-        
-        int valueLen = map.len(valueOrd); 
-        char[] dst = termAtt.resizeBuffer(valueLen);
-        map.copy(valueOrd, dst, 0);
-        termAtt.setLength(valueLen);
+        else {
+            map.copy(valueOrd, termAtt.resizeBuffer(valueLen), 0);
+            termAtt.setLength(valueLen);
+        }
         return true;
     }
+
+    /**
+     * Resolves a replacement using the existing exact-then-lowercase policy.
+     * @param src source character buffer
+     * @param len significant length of the source buffer
+     * @return mapped value ordinal, or a negative value when no mapping exists
+     */
+    private int lookup(final char[] src, final int len)
+    {
+        if (len == 0) return -1;
+        final int valueOrd = map.valueOrd(src, 0, len);
+        if (valueOrd >= 0 || !Char.isUpperCase(src[0])) return valueOrd;
+        probe.copyFrom(src, 0, len).toLowerCase();
+        return map.valueOrd(probe);
+    }
 }
-
-

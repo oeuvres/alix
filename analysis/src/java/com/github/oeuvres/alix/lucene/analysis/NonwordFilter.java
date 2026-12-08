@@ -1,101 +1,175 @@
+/*
+ * Alix, A Lucene Indexer for XML documents.
+ * 
+ * Copyright 2026 Frédéric Glorieux <frederic.glorieux@fictif.org> & Unige
+ * Copyright 2016 Frédéric Glorieux <frederic.glorieux@fictif.org>
+ * Copyright 2009 Pierre Dittgen <pierre@dittgen.org> 
+ *                Frédéric Glorieux <frederic.glorieux@fictif.org>
+ *
+ * Alix is a java library to index and search XML text documents
+ * with Lucene https://lucene.apache.org/core/
+ * including linguistic expertness for French,
+ * available under Apache license.
+ * 
+ * Alix has been started in 2009 under the javacrim project
+ * https://sf.net/projects/javacrim/
+ * for a java course at Inalco  http://www.er-tim.fr/
+ * Alix continues the concepts of SDX under another licence
+ * «Système de Documentation XML»
+ * 2000-2010  Ministère de la culture et de la communication (France), AJLSM.
+ * http://savannah.nongnu.org/projects/sdx/
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package com.github.oeuvres.alix.lucene.analysis;
 
-import java.io.IOException;
-import java.util.Objects;
-import java.util.function.Predicate;
+import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags.NONWORD;
+import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags.RECOGNIZED;
 
-import org.apache.lucene.analysis.CharArraySet;
+import java.io.IOException;
+import java.util.Collection;
+import java.util.Objects;
+import java.util.TreeSet;
+
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
-import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
-import org.apache.lucene.analysis.tokenattributes.TypeAttribute;
+import org.apache.lucene.analysis.tokenattributes.FlagsAttribute;
+import org.apache.lucene.util.BytesRef;
+import org.apache.lucene.util.automaton.Automata;
+import org.apache.lucene.util.automaton.CharacterRunAutomaton;
 
-import com.github.oeuvres.alix.common.Upos;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.NonwordAttribute;
-import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
-import com.github.oeuvres.alix.util.LemmaLexicon;
+import com.github.oeuvres.alix.util.Char;
 
 /**
- * Annotates unknown lexical candidates with nonword suspicion scores. Place after
- * LemmaFilter and before the final field-dependent cleanup. Known forms, explicit
- * keyword annotations, canonical MWEs and deterministic numerical categories are
- * protected. Ordinary predicted POS, including PROPN, is not treated as lexical proof.
- * Unsupported spellings and short words receive NaN. No token, position, surface,
- * lemma, offset, or POS is modified. Exclusion is the responsibility of a later filter.
+ * Marks unrecognized tokens failing lexical acceptability tests.
+ *
+ * <p>Recognized tokens are exempt. Other tokens must consist of BMP Latin
+ * letters. Capitalized tokens are exempt from the minimum length and suffix
+ * tests, but not from the alphabet test. Lowercase candidates must have at
+ * least four letters and end with a configured suffix.</p>
+ *
+ * <p>The filter reads a shared reversed-suffix automaton directly from the
+ * token buffer, then checks the remaining prefix with {@link Char#isLatin(char)}.
+ * Suffix letters are validated at compilation time. Input is expected to be
+ * normalized upstream. No token is removed or rewritten; only the
+ * {@code NONWORD} bit is updated. Downstream filters decide whether to retain
+ * the token.</p>
  */
 public final class NonwordFilter extends TokenFilter
 {
-    private final NonwordModel model;
-    private final LemmaLexicon lexicon;
-    private final CharArraySet protectedWords;
-    private final StringBuilder scratch = new StringBuilder(64);
-    private final Predicate<CharSequence> known = this::knownWord;
+    /** Minimum length of an unrecognized, noncapitalized token. */
+    private static final int MIN_LENGTH = 4;
+
+    /** Shared deterministic automaton of reversed Latin suffixes. */
+    private final CharacterRunAutomaton automaton;
+
+    /** Current token spelling. */
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
-    private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
-    private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
-    private final TypeAttribute typeAtt = addAttribute(TypeAttribute.class);
-    private final PosAttribute posAtt = addAttribute(PosAttribute.class);
-    private final NonwordAttribute nonwordAtt = addAttribute(NonwordAttribute.class);
+
+    /** Recognition and acceptability flags. */
+    private final FlagsAttribute flagsAtt = addAttribute(FlagsAttribute.class);
 
     /**
-     * Creates a scoring-only filter.
-     * @param input fully analyzed upstream stream
-     * @param model shared immutable nonword model
-     * @param lexicon shared lexical dictionary
-     * @param protectedWords optional exact spelling protection set, for example known proper names
+     * Creates a nonword annotation filter using a shared suffix automaton.
+     *
+     * @param input upstream recognized and normalized token stream
+     * @param automaton automaton produced by {@link #compile(Collection)}
+     * @throws NullPointerException if either argument is null
      */
-    public NonwordFilter(final TokenStream input, final NonwordModel model,
-        final LemmaLexicon lexicon, final CharArraySet protectedWords)
+    public NonwordFilter(final TokenStream input, final CharacterRunAutomaton automaton)
     {
-        super(input);
-        this.model = Objects.requireNonNull(model, "model");
-        this.lexicon = Objects.requireNonNull(lexicon, "lexicon");
-        this.protectedWords = protectedWords;
+        super(Objects.requireNonNull(input, "input"));
+        this.automaton = Objects.requireNonNull(automaton, "automaton");
     }
 
     /**
-     * Emits one upstream token with a score if eligible. The score is cleared explicitly
-     * after advancing upstream, since reusable buffered token states may carry attributes.
-     * @return true when a token was emitted
-     * @throws IOException if the input cannot advance
+     * Compiles a list of ordinary written suffixes into a deterministic
+     * automaton recognizing their reversals. The suffixes must be nonempty
+     * BMP Latin letter sequences. Duplicate entries are ignored. Compile
+     * once and share the returned automaton among token streams.
+     *
+     * @param suffixes nonempty collection of suffixes in normal reading order
+     * @return shared deterministic character automaton
+     * @throws NullPointerException if the collection or an entry is null
+     * @throws IllegalArgumentException if the collection is empty or a suffix
+     * is empty or contains a non-Latin character
+     */
+    public static CharacterRunAutomaton compile(final Collection<String> suffixes)
+    {
+        Objects.requireNonNull(suffixes, "suffixes");
+        if (suffixes.isEmpty()) throw new IllegalArgumentException("Empty suffix list");
+        final TreeSet<BytesRef> reversed = new TreeSet<>();
+        for (final String suffix : suffixes) {
+            Objects.requireNonNull(suffix, "suffix");
+            if (suffix.isEmpty()) throw new IllegalArgumentException("Empty suffix");
+            for (int i = 0; i < suffix.length(); i++) {
+                if (!Char.isLatin(suffix.charAt(i))) {
+                    throw new IllegalArgumentException("Non-Latin suffix: " + suffix);
+                }
+            }
+            reversed.add(new BytesRef(new StringBuilder(suffix).reverse().toString()));
+        }
+        return new CharacterRunAutomaton(Automata.makeStringUnion(reversed));
+    }
+
+    /**
+     * Emits one upstream token and updates only its nonword flag.
+     *
+     * @return true if a token is available, false at end of stream
+     * @throws IOException if the upstream stream cannot advance
      */
     @Override
     public boolean incrementToken() throws IOException
     {
         if (!input.incrementToken()) return false;
-        nonwordAtt.setScore(Float.NaN);
-        if (termAtt.length() == 0 || keywordAtt.isKeyword() || MweFilter.TYPE_MWE.equals(typeAtt.type())) return true;
-        final Upos pos = Upos.get(posAtt.getPos());
-        if (pos != null && isProtectedCategory(pos)) return true;
-        // Do not infer confidence from a predicted POS, or from mere presence of a lemma.
-        if (knownWord(termAtt) || (lemmaAtt.length() != 0 && knownWord(lemmaAtt))) return true;
-        final CharSequence canonical = lemmaAtt.length() == 0 ? termAtt : lemmaAtt;
-        nonwordAtt.setScore(model.score(canonical, known, scratch));
+        int flags = flagsAtt.getFlags() & ~NONWORD;
+        if ((flags & RECOGNIZED) == 0 && !accept(termAtt.buffer(), termAtt.length())) {
+            flags |= NONWORD;
+        }
+        flagsAtt.setFlags(flags);
         return true;
     }
 
     /**
-     * Tests deterministic upstream categories and structural non-words. The ordinary
-     * POS tagger does not supply these project-specific numerical/semantic subcategories.
-     * @param pos upstream category
-     * @return true if statistical spelling evaluation is inappropriate
+     * Tests an unrecognized spelling against the alphabet, length and suffix
+     * constraints, without allocating or modifying the token buffer.
+     *
+     * @param buffer token character buffer
+     * @param length logical token length
+     * @return true if the spelling passes the configured constraints
      */
-    private static boolean isProtectedCategory(final Upos pos)
+    private boolean accept(final char[] buffer, final int length)
     {
-        return pos == Upos.XML || pos.base() == Upos.PUNCT || pos.base() == Upos.SYM
-            || pos.isA(Upos.NUMcard) || pos == Upos.NUMdate || pos == Upos.NUMref
-            || pos == Upos.ADJord || pos == Upos.NOUNage || pos == Upos.NOUNqty || pos == Upos.NOUNtaxon;
-    }
-
-    /**
-     * Tests lexical membership independently of grammatical tagging.
-     * @param form surface, canonical or candidate correction
-     * @return true for an attested or explicitly protected spelling
-     */
-    private boolean knownWord(final CharSequence form)
-    {
-        return lexicon.ord(form) >= 0 || (protectedWords != null && protectedWords.contains(form));
+        if (length == 0) return false;
+        if (Char.isUpperOrTitleCase(buffer[0])) {
+            for (int i = 0; i < length; i++) {
+                if (!Char.isLatin(buffer[i])) return false;
+            }
+            return true;
+        }
+        if (length < MIN_LENGTH) return false;
+        int state = 0;
+        for (int i = length - 1; i >= 0; i--) {
+            state = automaton.step(state, buffer[i]);
+            if (state < 0) return false;
+            if (automaton.isAccept(state)) {
+                while (--i >= 0) {
+                    if (!Char.isLatin(buffer[i])) return false;
+                }
+                return true;
+            }
+        }
+        return false;
     }
 }
