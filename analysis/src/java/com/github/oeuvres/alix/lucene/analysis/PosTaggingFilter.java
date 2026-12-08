@@ -41,6 +41,7 @@ import static com.github.oeuvres.alix.common.Upos.PUNCT;
 import static com.github.oeuvres.alix.common.Upos.PROPN;
 import static com.github.oeuvres.alix.common.Upos.TOKEN;
 import static com.github.oeuvres.alix.common.Upos.XML;
+import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags.RECOGNIZED;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -50,6 +51,7 @@ import java.util.Locale;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.FlagsAttribute;
 import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 import org.apache.lucene.util.AttributeSource;
 
@@ -68,6 +70,11 @@ import opennlp.tools.util.Sequence;
  * without replacing the original tag. Other technical tags are preserved;
  * XML and empty terms are omitted. Structural boundaries are submitted as
  * periods. Each submitted token remains one model token, including MWEs.</p>
+ *
+ * <p>Before decoding, deterministic upstream structural, numerical and
+ * specialized categories are marked with {@link
+ * com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags#RECOGNIZED}.
+ * Ordinary POS predictions never establish lexical recognition.</p>
  *
  * <p>Sentence-initial lowercasing is confined to unassigned tokens and uses
  * the model's dictionary. Terms, lemmas, offsets and positions are unchanged.
@@ -111,6 +118,7 @@ public class PosTaggingFilter extends TokenFilter
         this.tagger = tagger;
         // Register attributes before the queue clones the attribute source.
         addAttribute(CharTermAttribute.class);
+        addAttribute(FlagsAttribute.class);
         addAttribute(LemmaAttribute.class);
         addAttribute(KeywordAttribute.class);
         addAttribute(ProbAttribute.class);
@@ -171,7 +179,6 @@ public class PosTaggingFilter extends TokenFilter
     /**
      * Reads upstream tokens until a sentence boundary, {@link #SENTMAX}, or
      * end of input is reached. The boundary token itself is included.
-     *
      * @throws IOException if the upstream token stream cannot be read
      */
     private void fillQueue() throws IOException
@@ -187,6 +194,21 @@ public class PosTaggingFilter extends TokenFilter
                 return;
             }
         }
+    }
+
+    /**
+     * Tests whether a deterministic upstream category establishes recognition.
+     * This test must run before statistical POS assignment; ordinary lexical
+     * categories, including PROPN, are not evidence of recognition.
+     * @param tag upstream category
+     * @return true for an authoritative structural or specialized category
+     */
+    private static boolean isRecognizedCategory(final Upos tag)
+    {
+        final Upos base = tag.base();
+        return tag == XML || base == Upos.PUNCT || base == Upos.SYM
+            || base == Upos.NUM || tag == Upos.ADJord || tag == Upos.NOUNage
+            || tag == Upos.NOUNqty || tag == Upos.NOUNtaxon;
     }
 
     /**
@@ -223,6 +245,10 @@ public class PosTaggingFilter extends TokenFilter
             if (tag == null) {
                 throw new IllegalStateException("Invalid upstream POS: "
                     + slot.getAttribute(PosAttribute.class).getPos());
+            }
+            if (isRecognizedCategory(tag)) {
+                final FlagsAttribute flags = slot.getAttribute(FlagsAttribute.class);
+                flags.setFlags(flags.getFlags() | RECOGNIZED);
             }
             final Upos base = tag.base();
             if (base != null || tag == XML) {
