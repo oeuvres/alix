@@ -203,7 +203,9 @@ public final class LemmaFilter extends TokenFilter
         }
 
         final int lemmaId = lookup(termId, pos, candidate == null);
-        if (lemmaId >= 0 && lemmaId != termId) copyLemma(lemmaId);
+        if (lemmaId >= 0) copyLemma(lemmaId);
+        // no lemma in the dictionary but known form
+        else copyLemma(termId);
         return true;
     }
 

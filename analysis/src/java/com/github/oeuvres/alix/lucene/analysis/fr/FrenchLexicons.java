@@ -149,7 +149,7 @@ public final class FrenchLexicons
      */
     public CharArraySet buildNoisetokens()
     {
-        return lexicons.buildSet(1500, true, "noisetokens.csv");
+        return lexicons.buildSet(3000, true);
     }
 
     /**
@@ -260,7 +260,7 @@ public final class FrenchLexicons
      */
     public CharArraySet buildStopwords()
     {
-        return lexicons.buildSet(4000, true, "gramwords.csv", "noisetokens.csv");
+        return lexicons.buildSet(4000, true, "gramwords.csv");
     }
     
     /**

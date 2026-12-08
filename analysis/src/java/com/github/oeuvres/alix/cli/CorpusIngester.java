@@ -57,9 +57,9 @@ public final class CorpusIngester
         analyzer.addExpressions(cfg.files(EXPRESSIONS));
         analyzer.addStopwords(cfg.files(STOPWORDS));
         analyzer.addStopwords(cfg.files(GRAMWORDS));
-        analyzer.addStopwords(cfg.files(NOISETOKENS));
+        // analyzer.addStopwords(cfg.files(NOISETOKENS));
         analyzer.addGramwords(cfg.files(GRAMWORDS));
-        analyzer.addNoisetokens(cfg.files(NOISETOKENS));
+        // analyzer.addNoisetokens(cfg.files(NOISETOKENS));
         analyzer.addBrevidots(cfg.files(BREVIDOTS));
         analyzer.addUcwords(cfg.files(UCWORDS));
         

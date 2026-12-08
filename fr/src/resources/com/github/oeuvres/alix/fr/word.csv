@@ -14122,8 +14122,8 @@ aimaient,VERB,aimer,16.42,ai.maie°n°t°
 aimais,VERB,aimer,57.16,ai.mais°
 aimait,VERB,aimer,128.72,ai.mait°
 aimâmes,VERB,aimer,0.14,ai.mâme°s°
+aimant,NOUN,aimant,4.70,ai.mant°
 aimant,VERBpartpres,aimer,3.92,ai.mant°
-aimant,NOUN,aimant,2.70,ai.mant°
 aimant,ADJ,aimant,0.81,ai.mant°
 aimanta,VERB,aimanter,,ai.man.ta
 aimantable,ADJ,aimantable,,ai.man.table°
@@ -338443,7 +338443,6 @@ ouvraisons,NOUN,ouvraison,,ou.vrai.sons°
 ouvrait,VERB,ouvrir,46.62,ou.vrait°
 ouvrait,VERB,ouvrer,46.62,ou.vrait°
 ouvrâmes,VERB,ouvrer,,ou.vrâme°s°
-ouvrant,VERBpartpres,ouvrer,18.65,ou.vrant°
 ouvrant,VERBpartpres,ouvrir,18.65,ou.vrant°
 ouvrant,ADJ,ouvrant,3.11,ou.vrant°
 ouvrante,ADJ,ouvrant,,ou.vrant°e°
@@ -352184,7 +352183,7 @@ persanophones,NOUN,persanophone,,per.sa.no.phone°s°
 persanophones,ADJ,persanophone,,per.sa.no.phone°s°
 persans,ADJ,persan,0.74,per.sans°
 persans,NOUN,persan,0.34,per.sans°
-perse,ADJ,pers,0.47,perse°
+perse,ADJ,perse,0.47,perse°
 perse,NOUN,perse,,perse°
 persécuta,VERB,persécuter,,per.sé.cu.ta
 persécutai,VERB,persécuter,,per.sé.cu.tai
