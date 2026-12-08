@@ -61,7 +61,7 @@ public final class Corpus4vecs
         final IngestConfig config = IngestConfig.load(configPath, report);
         final Templates stylesheet = debug ? null : loadStylesheet(config, report);
         if (debug) report.info("Word2Vec XSLT: skipped in debug mode");
-        try (FrenchAnalyzer analyzer = config.newAnalyzer(report)) {
+        try (FrenchAnalyzer analyzer = FrenchAnalyzer.build(config, report)) {
             report.info(config.toString());
 
             Path outPath = Path.of(args[1] + field + ".txt");

@@ -50,6 +50,8 @@ import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.Tokenizer;
 import org.apache.lucene.util.automaton.CharacterRunAutomaton;
 
+import com.github.oeuvres.alix.ingest.IngestConfig;
+import com.github.oeuvres.alix.ingest.IngestConfig.KeyGlob;
 import com.github.oeuvres.alix.lucene.analysis.CleanupFilter;
 import com.github.oeuvres.alix.lucene.analysis.LemmaFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupBoundaryFilter;
@@ -149,8 +151,11 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     /** Case-sensitive unit forms mapped to dimension lemmas. */
     private final CharArrayMap<char[]> quantities;
 
-    /** Term normalizer. */
+    /** Surface-form normalization map, applied before linguistic analysis. */
     public final CharsMap normalizer;
+
+    /** Corpus-specific lexical reductions, applied after lemmatization. */
+    public final CharsMap reductions;
 
     /** Proper names protected from lower-casing lemma lookup. */
     public final CharArraySet propn;
@@ -233,6 +238,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         gramwords = lexicons.buildGramwords();
         noisetokens = lexicons.buildNoisetokens();
         normalizer = lexicons.buildNormalizer();
+        reductions = new CharsMap(2000, false);
         lemmaLexicon = lexicons.buildLemmaLexicon();
         brevidots = lexicons.buildBrevidots();
         propn = lexicons.buildPropn();
@@ -346,6 +352,21 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     }
 
     /**
+     * Adds corpus-specific reductions of canonical lexical forms.
+     * The first two columns of each headered CSV or TSV file contain the
+     * source and its representative. Later mappings replace earlier ones.
+     * Configure before starting analysis.
+     *
+     * @param files reduction dictionary files in loading order
+     * @throws IOException if a file cannot be read
+     */
+    public void addReductions(final List<Path> files) throws IOException
+    {
+        LexiconHelper.loadFiles(files, report,
+            (csv, rep) -> LexiconHelper.loadMap(reductions, csv, REPLACE, SKIP, 0, 1, rep));
+    }
+
+    /**
      * Adds stop words.
      *
      * @param files CSV files to load
@@ -365,6 +386,45 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     public void addUcwords(final List<Path> files) throws IOException
     {
         addWords(ucwords, files);
+    }
+
+    /**
+     * Builds a French analyzer in XML mode using the corpus configuration.
+     * Loads only the lexical resources needed by this analyzer and compiles
+     * corpus-specific expressions last, after surface normalization and
+     * tokenization resources have been configured. The statistical stopword
+     * set includes corpus-specific gramwords and noise tokens. Hunspell
+     * sidecars are handled separately by the ingester.
+     *
+     * @param config resolved corpus configuration
+     * @param report diagnostic sink, or null to suppress diagnostics
+     * @return configured analyzer, to be closed by the caller
+     * @throws IOException if a lexical resource cannot be loaded
+     * @throws NullPointerException if config is null
+     */
+    public static FrenchAnalyzer build(final IngestConfig config, final Report report)
+        throws IOException
+    {
+        Objects.requireNonNull(config, "config");
+        final FrenchAnalyzer analyzer = new FrenchAnalyzer(
+            report == null ? Report.ReportNull.INSTANCE : report);
+        try {
+            analyzer.addBrevidots(config.files(KeyGlob.BREVIDOTS));
+            analyzer.addUcwords(config.files(KeyGlob.UCWORDS));
+            analyzer.addNormalizations(config.files(KeyGlob.NORMALIZATIONS));
+            analyzer.addReductions(config.files(KeyGlob.REDUCTIONS));
+            analyzer.addGramwords(config.files(KeyGlob.GRAMWORDS));
+            analyzer.addNoisetokens(config.files(KeyGlob.NOISETOKENS));
+            analyzer.addStopwords(config.files(KeyGlob.STOPWORDS));
+            analyzer.addStopwords(config.files(KeyGlob.GRAMWORDS));
+            analyzer.addStopwords(config.files(KeyGlob.NOISETOKENS));
+            analyzer.addExpressions(config.files(KeyGlob.EXPRESSIONS));
+            return analyzer;
+        }
+        catch (IOException | RuntimeException e) {
+            analyzer.close();
+            throw e;
+        }
     }
 
     /**
@@ -432,6 +492,9 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         stream = new MweFilter(stream, expressions);
         stream = new PosTaggingFilter(stream, posTagger);
         stream = new LemmaFilter(stream, lemmaLexicon, propn);
+        if (reductions.size() != 0) {
+            stream = new ReplaceFilter(stream, reductions, ReplaceFilter.Mode.LEMMA);
+        }
         stream = new NonwordFilter(stream, suffixAutomaton);
         return stream;
     }

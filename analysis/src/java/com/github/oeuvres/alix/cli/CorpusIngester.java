@@ -56,23 +56,23 @@ public final class CorpusIngester
             System.out.println("Required argument: corpus-properties.xml");
             System.exit(1);
         }
-        Path cfgPath = Path.of(args[0]);
+        Path configPath = Path.of(args[0]);
         Report report = new ReportConsole();
-        IngestConfig cfg = IngestConfig.load(cfgPath, report);
-        try (FrenchAnalyzer analyzer = cfg.newAnalyzer(report)) {
-            report.info(cfg.toString());
+        IngestConfig config = IngestConfig.load(configPath, report);
+        try (FrenchAnalyzer analyzer = FrenchAnalyzer.build(config, report)) {
+            report.info(config.toString());
             IndexWriterConfig iwc = new IndexWriterConfig(analyzer);
             iwc.setIndexSort(new Sort(
                 new SortField("year", SortField.Type.INT, false, Integer.MAX_VALUE),
                 new SortField(Names.ALIX_ID, SortField.Type.STRING, false, SortField.STRING_LAST)
             ));
             TeiIngester ingester = new TeiIngester(report);
-            Path staged = ingester.ingest(cfg, iwc);
-            hunspell(cfg, staged, report);
-            String field = cfg.props.getProperty("content", "content");
+            Path staged = ingester.ingest(config, iwc);
+            hunspell(config, staged, report);
+            String field = config.props.getProperty("content", "content");
             stopwords(analyzer.stopwords(), staged, field, report);
             stopwords(analyzer.stopwords(), staged, "word2vec", report);
-            ingester.publish(cfg);
+            ingester.publish(config);
         }
     }
 

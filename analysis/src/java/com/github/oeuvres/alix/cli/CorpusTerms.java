@@ -141,7 +141,7 @@ public final class CorpusTerms
         final Path concordancePath = outPath.resolveSibling(stem + "-concordance.tsv");
         final Path formsPath = outPath.resolveSibling(stem + "-forms.tsv");
 
-        try (FrenchAnalyzer analyzer = config.newAnalyzer(report);
+        try (FrenchAnalyzer analyzer = FrenchAnalyzer.build(config, report);
              BufferedWriter concordance = targets.isEmpty() ? null
                  : Files.newBufferedWriter(concordancePath, StandardCharsets.UTF_8)) {
             report.info(config.toString());

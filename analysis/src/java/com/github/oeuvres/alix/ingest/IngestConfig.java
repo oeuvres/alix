@@ -1,6 +1,5 @@
 package com.github.oeuvres.alix.ingest;
 
-import com.github.oeuvres.alix.lucene.analysis.fr.FrenchAnalyzer;
 import com.github.oeuvres.alix.util.Dir;
 import com.github.oeuvres.alix.util.Report;
 
@@ -49,9 +48,7 @@ import java.util.*;
  * ({@code ALIX_FILESTEM}). A different file with an already seen stem is reported via
  * {@link Report#error(String)} and skipped.
  * </p>
- *
- * <p>{@link #newAnalyzer(Report)} centralizes corpus-specific analyzer initialization.
- * Field-specific analysis policies remain in {@link FrenchAnalyzer}.</p>
+
  */
 public final class IngestConfig
 {
@@ -70,6 +67,7 @@ public final class IngestConfig
         HUNSPELL,
         NOISETOKENS,
         NORMALIZATIONS,
+        REDUCTIONS,
         STOPWORDS,
         UCWORDS;
 
@@ -200,40 +198,6 @@ public final class IngestConfig
         }
 
         return new IngestConfig(luceneRoot, name, teiGlobs, teiFiles, prexslt, fileLists, props);
-    }
-
-    /**
-     * Creates a new French analyzer configured with all corpus-specific lexical resources.
-     * Normalizations and tokenization resources are loaded before corpus expressions are
-     * compiled and frozen. The effective statistical stopword set also includes the
-     * corpus gramwords and noise tokens, as in the indexing configuration.
-     * Field-specific filtering remains the responsibility of the analyzer. Hunspell
-     * sidecars are compiled separately by the ingester.
-     *
-     * @param report diagnostic sink, or null to suppress diagnostics
-     * @return fully configured analyzer, to be closed by the caller
-     * @throws IOException if a lexical resource cannot be loaded
-     */
-    public FrenchAnalyzer newAnalyzer(final Report report) throws IOException
-    {
-        final FrenchAnalyzer analyzer = new FrenchAnalyzer(
-            report == null ? Report.ReportNull.INSTANCE : report);
-        try {
-            analyzer.addBrevidots(files(KeyGlob.BREVIDOTS));
-            analyzer.addUcwords(files(KeyGlob.UCWORDS));
-            analyzer.addNormalizations(files(KeyGlob.NORMALIZATIONS));
-            analyzer.addGramwords(files(KeyGlob.GRAMWORDS));
-            analyzer.addNoisetokens(files(KeyGlob.NOISETOKENS));
-            analyzer.addStopwords(files(KeyGlob.STOPWORDS));
-            analyzer.addStopwords(files(KeyGlob.GRAMWORDS));
-            analyzer.addStopwords(files(KeyGlob.NOISETOKENS));
-            analyzer.addExpressions(files(KeyGlob.EXPRESSIONS));
-            return analyzer;
-        }
-        catch (IOException | RuntimeException e) {
-            analyzer.close();
-            throw e;
-        }
     }
 
     /**
