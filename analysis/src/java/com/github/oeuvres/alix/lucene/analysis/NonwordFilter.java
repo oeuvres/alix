@@ -33,8 +33,7 @@
  */
 package com.github.oeuvres.alix.lucene.analysis;
 
-import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags.NONWORD;
-import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags.RECOGNIZED;
+import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags.*;
 
 import java.io.IOException;
 import java.util.Collection;
@@ -165,7 +164,7 @@ public final class NonwordFilter extends TokenFilter
             if (state < 0) return false;
             if (automaton.isAccept(state)) {
                 while (--i >= 0) {
-                    if (!Char.isLatin(buffer[i])) return false;
+                    if (!Char.isLatin(buffer[i]) && buffer[i] != '-' && buffer[i] != ' ') return false;
                 }
                 return true;
             }

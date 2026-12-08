@@ -392,6 +392,37 @@ public final class LexiconHelper
     }
 
     /**
+     * Loads written forms, optionally selecting rows by their numeric frequency.
+     * Forms are returned in resource order, without sorting or deduplication.
+     * The reader remains owned by the caller.
+     *
+     * @param csv unread, caller-owned reader
+     * @param csvHeader header policy
+     * @param formCol column containing the written form
+     * @param freqCol frequency column; if negative, frequency is ignored
+     * @param freqMin minimum accepted frequency when {@code freqCol >= 0}
+     * @param report diagnostic sink; null suppresses warnings
+     * @return selected forms as independent strings
+     * @throws UncheckedIOException if reading fails
+     * @throws IllegalArgumentException if the form column is negative
+     */
+    public static List<String> loadForms(final CSVReader csv, final CsvHeader csvHeader,
+        final int formCol, final int freqCol, final double freqMin, final Report report)
+    {
+        checkColumnIndex(formCol, "formCol");
+        final Report rep = orSilent(report);
+        final int minCols = freqCol < 0 ? formCol + 1 : maxRequiredCol(formCol, freqCol);
+        final List<String> forms = new ArrayList<>();
+        forEachDataRow(csv, csvHeader, minCols, formCol, rep, row -> {
+            if (!meetsFrequency(row, freqCol, freqMin, rep)) return;
+            final StringBuilder form = row.getCell(formCol);
+            Char.trim(form);
+            if (form.length() != 0) forms.add(form.toString());
+        });
+        return forms;
+    }
+
+    /**
      * Loads a lemma dictionary with optional POS-specific entries. Every
      * accepted form has a POS-independent entry, even if its POS is unknown.
      *
@@ -740,30 +771,7 @@ public final class LexiconHelper
             : maxRequiredCol(formCol, tagCol, freqCol);
 
         final Consumer<CSVReader> handler = row -> {
-            if (freqCol >= 0) {
-                final String freqText = row.getCellAsString(freqCol);
-                if (freqText == null || freqText.isBlank()) {
-                    return;
-                }
-
-                final double frequency;
-                try {
-                    frequency = Double.parseDouble(freqText.trim());
-                } catch (NumberFormatException e) {
-                    rep.warn(
-                        row.getSpec() + ":" + row.getLineNo()
-                        + " invalid frequency=" + freqText
-                    );
-                    return;
-                }
-
-                if (!Double.isFinite(frequency)) {
-                    rep.warn(row.getSpec() + ":" + row.getLineNo()
-                        + " invalid frequency=" + freqText);
-                    return;
-                }
-                if (frequency < freqMin) return;
-            }
+            if (!meetsFrequency(row, freqCol, freqMin, rep)) return;
 
             final Upos pos = pr.resolve(row.getCellAsString(tagCol), row.getLineNo());
             if (pos == null) {
@@ -848,6 +856,37 @@ public final class LexiconHelper
         }
         warn.accept("unsupported MWE POS " + label + " -> " + tag.name());
         return tag;
+    }
+
+    /**
+     * Applies the shared optional frequency constraint for lexical resources.
+     * Blank frequencies are skipped; invalid and nonfinite values are reported.
+     *
+     * @param row current CSV row
+     * @param freqCol frequency column; if negative, no constraint is applied
+     * @param freqMin inclusive minimum frequency
+     * @param report non-null diagnostic sink
+     * @return true if the row satisfies the frequency constraint
+     */
+    private static boolean meetsFrequency(final CSVReader row, final int freqCol,
+        final double freqMin, final Report report)
+    {
+        if (freqCol < 0) return true;
+        final String text = row.getCellAsString(freqCol);
+        if (text.isBlank()) return false;
+        final double frequency;
+        try {
+            frequency = Double.parseDouble(text.trim());
+        } catch (NumberFormatException e) {
+            report.warn(row.getSpec() + ":" + row.getLineNo() + " invalid frequency=" + text);
+            return false;
+        }
+        if (!Double.isFinite(frequency)) {
+            report.warn(row.getSpec() + ":" + row.getLineNo() + " invalid frequency=" + text);
+            return false;
+        }
+        if (frequency < freqMin) return false;
+        return true;
     }
 
     /**

@@ -24,6 +24,7 @@ import javax.xml.transform.stream.StreamSource;
 
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.FlagsAttribute;
 import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 
 import com.github.oeuvres.alix.common.Upos;
@@ -33,6 +34,8 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportConsole;
+
+import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags.*;
 
 /**
  * Exports canonical term frequencies by UPOS from an XML corpus, without
@@ -61,23 +64,18 @@ public final class CorpusTerms
     private static final class Counts
     {
         private long occs;
-        private long ocrOccs;
         private int files;
-        private int ocrFiles;
         private int lastFile = -1;
 
         /**
          * Records an occurrence. Input files are processed sequentially, exactly once.
          * @param file zero-based input file identifier
-         * @param ocr whether this input filename ends with _OCR.xml
          */
-        private void add(final int file, final boolean ocr)
+        private void add(final int file)
         {
             occs++;
-            if (ocr) ocrOccs++;
             if (file != lastFile) {
                 files++;
-                if (ocr) ocrFiles++;
                 lastFile = file;
             }
         }
@@ -93,10 +91,6 @@ public final class CorpusTerms
             out.write(Long.toString(occs));
             out.write('\t');
             out.write(Integer.toString(files));
-            out.write('\t');
-            out.write(Long.toString(ocrOccs));
-            out.write('\t');
-            out.write(Integer.toString(ocrFiles));
             out.write('\n');
         }
     }
@@ -128,7 +122,6 @@ public final class CorpusTerms
         final Map<TermPos, Counts> frequencies = new HashMap<>();
         final Map<String, Counts> forms = new HashMap<>();
         final Set<Path> seen = new HashSet<>();
-        int ocrFileCount = 0;
         final Path outPath = args.length >= 2 ? Path.of(args[1])
             : configPath.resolveSibling(config.name + "-" + field + "-terms.tsv");
         final Map<String, Integer> targets = new HashMap<>();
@@ -152,8 +145,6 @@ public final class CorpusTerms
                 // A source listed by several globs is still one input file.
                 if (!seen.add(tei.toRealPath())) continue;
                 final int file = seen.size() - 1;
-                final boolean ocr = tei.getFileName().toString().toLowerCase(Locale.ROOT).endsWith("_ocr.xml");
-                if (ocr) ocrFileCount++;
                 report.info(tei.toString());
                 try (Reader reader = openInput(tei, stylesheet)) {
                     // Only concordance mode needs the exact input text for excerpts.
@@ -170,6 +161,8 @@ public final class CorpusTerms
                         final LemmaAttribute lemma = tokens.addAttribute(LemmaAttribute.class);
                         final PosAttribute posAtt = tokens.addAttribute(PosAttribute.class);
                         final OffsetAttribute offsets = tokens.addAttribute(OffsetAttribute.class);
+                        /** Shared token control flags, including lexical rejection. */
+                        final FlagsAttribute flagsAtt = tokens.addAttribute(FlagsAttribute.class);
                         tokens.reset();
                         while (tokens.incrementToken()) {
                             final Upos pos = Upos.get(posAtt.getPos());
@@ -179,9 +172,13 @@ public final class CorpusTerms
                             if (pos == Upos.XML) continue;
                             // output noise for now
                             // if (analyzer.noisetokens.contains(term)) continue;
+                            // output noise only
+                            boolean nonword = (flagsAtt.getFlags() & NONWORD) != 0;
+                            if (!nonword) continue;
+                            
                             final String canonical = canonicalTerm(term, lemma, pos);
-                            frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file, ocr);
-                            forms.computeIfAbsent(canonical, k -> new Counts()).add(file, ocr);
+                            frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
+                            forms.computeIfAbsent(canonical, k -> new Counts()).add(file);
                             if (concordance == null) continue;
                             final String escaped = escapeTsv(canonical);
                             final Integer count = targets.get(escaped);
@@ -195,7 +192,7 @@ public final class CorpusTerms
             }
         }
         try (BufferedWriter out = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8)) {
-            out.write("term\tupos\toccs\tfiles\tocr_occs\tocr_files\n");
+            out.write("term\tupos\toccs\tfiles\n");
             for (Map.Entry<TermPos, Counts> entry : frequencies.entrySet().stream()
                     .sorted(Comparator.<Map.Entry<TermPos, Counts>>comparingLong(e -> e.getValue().occs).reversed()
                         .thenComparing(e -> e.getKey().term())
@@ -219,7 +216,6 @@ public final class CorpusTerms
         }
         report.info(outPath + ": " + frequencies.size() + " term/UPOS pairs written");
         report.info(formsPath + ": " + forms.size() + " canonical forms written");
-        report.info(seen.size() + " input files, including " + ocrFileCount + " OCR files");
         if (!targets.isEmpty()) {
             report.info(concordancePath + ": " + targets.values().stream().mapToInt(Integer::intValue).sum()
                 + " concordance rows written (maximum " + MAX_HITS + " per term)");

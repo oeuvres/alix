@@ -36,8 +36,7 @@ import static com.github.oeuvres.alix.lucene.analysis.util.LexiconHelper.CsvHead
 import static com.github.oeuvres.alix.lucene.analysis.util.LexiconHelper.OnDuplicate.REPLACE;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
@@ -69,6 +68,7 @@ import com.github.oeuvres.alix.lucene.analysis.UppercaseFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupTokenizer;
 import com.github.oeuvres.alix.lucene.analysis.MarkupTokenizer.MarkupMode;
 import com.github.oeuvres.alix.lucene.analysis.util.LexiconHelper;
+import com.github.oeuvres.alix.util.CSVReader;
 import com.github.oeuvres.alix.util.CharsMap;
 import com.github.oeuvres.alix.util.LemmaLexicon;
 import com.github.oeuvres.alix.util.MweLexicon;
@@ -97,8 +97,11 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     private static final POSModel POS_MODEL =
         LexiconHelper.loadPosModel(FrenchAnalyzer.class, POS_PATH);
 
-    /** UTF-8 resource containing one accepted written suffix per line. */
-    private static final String SUFFIX_PATH = "/com/github/oeuvres/alix/fr/suffixes.txt";
+    /** UTF-8 resource containing written suffixes and distinct-form counts. */
+    private static final String SUFFIX_PATH = "/com/github/oeuvres/alix/fr/suffixes-fr.csv";
+
+    /** Minimum number of distinct inflected spellings supporting an accepted suffix. */
+    private static final int SUFFIX_MIN_FORMS = 5;
 
     /** Shared reversed-suffix automaton, compiled once for this analyzer. */
     private final CharacterRunAutomaton suffixAutomaton;
@@ -500,23 +503,21 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     }
 
     /**
-     * Loads and compiles the default UTF-8 suffix resource.
+     * Loads suffixes supported by at least the configured number of distinct
+     * inflected forms and compiles the shared automaton.
      *
      * @return shared automaton recognizing reversed suffixes
      * @throws IOException if the resource is missing, invalid or unreadable
      */
-    private static CharacterRunAutomaton loadSuffixAutomaton() throws IOException
+    private CharacterRunAutomaton loadSuffixAutomaton() throws IOException
     {
-        try (InputStream input = FrenchAnalyzer.class.getResourceAsStream(SUFFIX_PATH)) {
-            if (input == null) throw new IOException("Missing resource: " + SUFFIX_PATH);
-            final List<String> suffixes = new String(input.readAllBytes(), StandardCharsets.UTF_8)
-                .lines().toList();
-            try {
-                return NonwordFilter.compile(suffixes);
-            }
-            catch (IllegalArgumentException e) {
-                throw new IOException("Invalid suffix resource: " + SUFFIX_PATH, e);
-            }
+        try (CSVReader csv = new CSVReader(FrenchAnalyzer.class, SUFFIX_PATH)) {
+            final List<String> suffixes = LexiconHelper.loadForms(
+                csv, SKIP, 0, 1, SUFFIX_MIN_FORMS, report);
+            return NonwordFilter.compile(suffixes);
+        }
+        catch (UncheckedIOException | IllegalArgumentException e) {
+            throw new IOException("Cannot load suffix resource: " + SUFFIX_PATH, e);
         }
     }
 
