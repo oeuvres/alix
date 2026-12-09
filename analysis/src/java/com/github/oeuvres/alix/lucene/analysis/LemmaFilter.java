@@ -72,8 +72,8 @@ import com.github.oeuvres.alix.util.LemmaLexicon;
  * <p>Authoritative keyword and MWE annotations, validated numeric candidates,
  * retained upstream lemmas and lexical dictionary membership establish the
  * {@link com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags#RECOGNIZED}
- * flag. An identity lemma remains sparse. Final punctuation, symbol, number
- * and proper-name categories are exempt from nonword testing. Unknown
+ * flag. An identity lemma remains sparse. Final punctuation, symbol and number
+ * categories are exempt from nonword testing. A predicted proper name does not\n * establish recognition. Unknown
  * hyphenated compounds are recognized if every component belongs to the
  * lexical or proper-name dictionary. Existing upstream flags are preserved.</p>
  *
@@ -158,20 +158,14 @@ public final class LemmaFilter extends TokenFilter
         lemmaAtt.setEmpty();
         if (!input.incrementToken()) return false;
 
-        if (keywordAtt.isKeyword() || MweFilter.TYPE_MWE.equals(typeAtt.type())) {
-            recognize();
-        }
         final Upos pos = Upos.get(posAtt.getPos());
         if (pos == null) {
             throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
         }
         final Upos base = pos.base();
-        if (isSentenceBoundary(pos.ordinal())) {
-            sentenceStart = true;
-            recognize();
-            return true;
-        }
-        if (pos == Upos.XML || base == Upos.PUNCT) {
+        final boolean boundary = isSentenceBoundary(pos.ordinal());
+        if (boundary) sentenceStart = true;
+        if (pos == Upos.XML || base == Upos.PUNCT || boundary) {
             recognize();
             return true;
         }
@@ -180,69 +174,33 @@ public final class LemmaFilter extends TokenFilter
         final boolean atSentenceStart = sentenceStart;
         sentenceStart = false;
 
-        // An editorial lemma is authoritative, even if it looks like a provisional number.
-        if (keywordAtt.isKeyword()) return true;
-
-        // These annotations have already been resolved by upstream rules.
-        if (pos.isA(Upos.NUMcard) || pos == Upos.NUMdate || pos == Upos.ADJord
+        if (keywordAtt.isKeyword() || MweFilter.TYPE_MWE.equals(typeAtt.type())
+                || pos.isA(Upos.NUMcard) || pos == Upos.NUMdate || pos == Upos.ADJord
                 || pos == Upos.NOUNage || pos == Upos.NOUNqty || base == Upos.SYM) {
             recognize();
             return true;
         }
 
-        // Only unresolved numerical candidates need contextual validation.
         final Upos candidate = numericCandidate(lemmaAtt);
         if (candidate != null) {
             if (base == Upos.NUM || (candidate == Upos.ADJord && base == Upos.ADJ)) {
-                final Upos resolved = candidate == Upos.NUMcard
-                    ? cardinalCandidate(termAtt) : candidate;
-                posAtt.setPos(resolved.ordinal());
+                posAtt.setPos((candidate == Upos.NUMcard
+                    ? cardinalCandidate(termAtt) : candidate).ordinal());
                 recognize();
                 return true;
             }
             lemmaAtt.setEmpty();
         }
-        // Retain other upstream lemmas and canonical expressions.
-        if (lemmaAtt.length() != 0 || MweFilter.TYPE_MWE.equals(typeAtt.type())) {
-            recognize();
-            return true;
-        }
-        if (base == Upos.NUM || base == Upos.PROPN) {
+        if (lemmaAtt.length() != 0 || base == Upos.NUM) {
             recognize();
             return true;
         }
 
-        final boolean uppercase = Char.isUpperCase(termAtt.charAt(0));
-        int termId;
-        if (uppercase) {
-            // Protect acronyms and sentence-internal known proper names.
-            if (termAtt.length() > 1 && Char.isUpperCase(termAtt.charAt(1))) {
-                recognizeSurface();
-                return true;
-            }
-            if (!atSentenceStart && propn != null && propn.contains(termAtt)) {
-                recognize();
-                return true;
-            }
-            probe.copyFrom(termAtt).toLowerCase();
-            termId = lexicon.ord(probe);
-            if (termId < 0) {
-                // Preserve exact-case dictionary forms and known proper names.
-                if (lexicon.ord(termAtt) >= 0 || (propn != null && propn.contains(termAtt))
-                        || knownCompound()) recognize();
-                return true;
-            }
-            // Keep the existing common-word case normalization policy.
-            termAtt.setEmpty().append(probe);
+        final int termId = lexicalOrd(pos, atSentenceStart);
+        if (termId < 0) {
+            recognizeSurface();
+            return true;
         }
-        else {
-            termId = lexicon.ord(termAtt);
-            if (termId < 0) {
-                if ((propn != null && propn.contains(termAtt)) || knownCompound()) recognize();
-                return true;
-            }
-        }
-
         recognize();
         final int lemmaId = lookup(termId, pos, candidate == null);
         if (lemmaId >= 0 && lemmaId != termId) copyLemma(lemmaId);
@@ -286,6 +244,29 @@ public final class LemmaFilter extends TokenFilter
         final char[] dst = lemmaAtt.resizeBuffer(len);
         lexicon.copy(lemmaId, dst, 0);
         lemmaAtt.setLength(len);
+    }
+
+    /**
+     * Resolves the surface ordinal for ordinary lemmatization. Proper-name
+     * predictions, acronyms and known sentence-internal names bypass
+     * lemmatization but do not thereby establish lexical recognition.
+     * Capitalized common words are lowercased only after a successful lookup.
+     *
+     * @param pos upstream grammatical tag
+     * @param atSentenceStart whether the token begins a sentence
+     * @return form ordinal, or a negative value if lexical lookup is bypassed
+     * or unsuccessful
+     */
+    private int lexicalOrd(final Upos pos, final boolean atSentenceStart)
+    {
+        if (pos.base() == Upos.PROPN) return -1;
+        if (!Char.isUpperOrTitleCase(termAtt.charAt(0))) return lexicon.ord(termAtt);
+        if (termAtt.length() > 1 && Char.isUpperCase(termAtt.charAt(1))) return -1;
+        if (!atSentenceStart && propn != null && propn.contains(termAtt)) return -1;
+        probe.copyFrom(termAtt).toLowerCase();
+        final int ord = lexicon.ord(probe);
+        if (ord >= 0) termAtt.setEmpty().append(probe);
+        return ord;
     }
 
     /**
@@ -341,18 +322,9 @@ public final class LemmaFilter extends TokenFilter
      */
     private void recognizeSurface()
     {
-        if (lexicon.ord(termAtt) >= 0 || (propn != null && propn.contains(termAtt))) {
+        if (knownComponent(termAtt.buffer(), 0, termAtt.length()) || knownCompound()) {
             recognize();
-            return;
         }
-        if (termAtt.length() != 0 && Char.isUpperCase(termAtt.charAt(0))) {
-            probe.copyFrom(termAtt).toLowerCase();
-            if (lexicon.ord(probe) >= 0) {
-                recognize();
-                return;
-            }
-        }
-        if (knownCompound()) recognize();
     }
 
     /**

@@ -152,12 +152,8 @@ public final class NonwordFilter extends TokenFilter
     private boolean accept(final char[] buffer, final int length)
     {
         if (length == 0) return false;
-        if (Char.isUpperOrTitleCase(buffer[0])) {
-            for (int i = 0; i < length; i++) {
-                if (!isLatinOrInternalHyphen(buffer, i, length)) return false;
-            }
-            return true;
-        }
+        char c1=buffer[0];
+        if (Char.isLatin(c1) && Char.isUpperOrTitleCase(buffer[0])) return true;
         if (length < MIN_LENGTH) return false;
         int state = 0;
         for (int i = length - 1; i >= 0; i--) {

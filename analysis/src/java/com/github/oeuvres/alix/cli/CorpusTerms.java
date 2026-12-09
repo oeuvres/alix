@@ -32,6 +32,7 @@ import com.github.oeuvres.alix.ingest.IngestConfig;
 import com.github.oeuvres.alix.lucene.analysis.fr.FrenchAnalyzer;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
+import com.github.oeuvres.alix.util.Char;
 import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportConsole;
 
@@ -172,8 +173,12 @@ public final class CorpusTerms
                             if (pos == Upos.XML) continue;
                             boolean nonword = (flagsAtt.getFlags() & NONWORD) != 0;
                             if (nonword) continue;
-                            // output noise for now
-                            // if (analyzer.noisetokens.contains(term)) continue;
+                            // retain known noise
+                            if (analyzer.noisetokens.contains(term)) continue;
+                            // output capitalized only
+                            char c1 = term.charAt(0);
+                            if (!Char.isUpperCase(c1)) continue;
+                            
                             
                             final String canonical = canonicalTerm(term, lemma, pos);
                             frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
