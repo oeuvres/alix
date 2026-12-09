@@ -77,11 +77,22 @@ import com.github.oeuvres.alix.util.Char;
  * retained, the consumed positions collapse, and offsets cover the whole match.
  * The term retains the upstream surface form; aggregated terms are reconstructed
  * from component terms, inserting a space for a gap in source offsets. Exact
- * nonterminating vulgar fractions use a rational string (e.g. 1/3). A later
- * contextual filter must accept or reject ambiguous lemma candidates.</p>
+ * nonterminating vulgar fractions use a rational string (e.g. 1/3). After contextual POS tagging, {@link #resolveCandidate} accepts or rejects
+ * ambiguous lemma candidates.</p>
  */
 public final class NumberFilter extends CompoundFilterBase
 {
+    /** Outcome of contextual resolution of an ambiguous numerical lemma. */
+    public enum Candidate
+    {
+        /** No unresolved numerical candidate. */
+        NONE,
+        /** Candidate validated by the contextual POS. */
+        ACCEPTED,
+        /** Incompatible candidate cleared from the lemma attribute. */
+        REJECTED
+    }
+
     /** Shared, read-only numeric vocabulary, with prefixes for bounded lookahead. */
     public static final class Lexicon
     {
@@ -143,6 +154,38 @@ public final class NumberFilter extends CompoundFilterBase
     {
         super(input, LOOKAHEAD);
         this.lexicon = Objects.requireNonNull(lexicon, "lexicon");
+    }
+
+    /**
+     * Resolves an ambiguous numerical lemma after contextual POS tagging.
+     * Call only after excluding authoritative editorial lemmas, canonical MWEs
+     * and already resolved numerical or symbolic annotations. A rejected
+     * candidate is cleared; callers must not restore it through an unrelated
+     * POS-independent lexical mapping. Recognition flags remain the caller's
+     * responsibility.
+     *
+     * @param term original surface token
+     * @param lemma lemma attribute carrying the provisional numerical value
+     * @param posAtt contextual POS attribute, refined on acceptance
+     * @return whether a candidate was absent, accepted or rejected
+     * @throws IllegalStateException if the contextual POS is invalid
+     */
+    public static Candidate resolveCandidate(final CharTermAttribute term,
+        final LemmaAttribute lemma, final PosAttribute posAtt)
+    {
+        final Upos candidate = numericCandidate(lemma);
+        if (candidate == null) return Candidate.NONE;
+        final Upos pos = Upos.get(posAtt.getPos());
+        if (pos == null) {
+            throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
+        }
+        final Upos base = pos.base();
+        if (base == NUM || (candidate == ADJord && base == ADJ)) {
+            posAtt.setPos((candidate == NUMcard ? cardinalCandidate(term) : candidate).ordinal());
+            return Candidate.ACCEPTED;
+        }
+        lemma.setEmpty();
+        return Candidate.REJECTED;
     }
 
     /**
@@ -231,6 +274,38 @@ public final class NumberFilter extends CompoundFilterBase
             }
         }
         return false;
+    }
+
+    /**
+     * Refines an already validated integer candidate. Under NumberFilter's
+     * current contract, unresolved cardinals are lexical number words or
+     * single-letter ASCII Roman numerals. No numerical value is parsed here.
+     * @param term original surface token of the validated candidate
+     * @return cardinal category distinguishing words from Roman notation
+     */
+    private static Upos cardinalCandidate(final CharSequence term)
+    {
+        return term.length() == 1 && Char.isRoman(term.charAt(0))
+            ? Upos.NUMcard : Upos.NUMword;
+    }
+
+    /**
+     * Identifies an unresolved integer or ordinal candidate supplied by NumberFilter.
+     * The numeric grammar itself remains in NumberFilter.
+     * @param lemma upstream lemma value
+     * @return canonical numeric category, or null for a noncandidate
+     */
+    private static Upos numericCandidate(final CharSequence lemma)
+    {
+        final int length = lemma.length();
+        if (length == 0) return null;
+        int i = 0;
+        while (i < length && lemma.charAt(i) >= '0' && lemma.charAt(i) <= '9') i++;
+        if (i == 0) return null;
+        if (i == length) return Upos.NUMcard;
+        if (lemma.charAt(i) == 'e' && (i + 1 == length
+                || (i + 2 == length && lemma.charAt(i + 1) == 'r'))) return Upos.ADJord;
+        return null;
     }
 
     /**

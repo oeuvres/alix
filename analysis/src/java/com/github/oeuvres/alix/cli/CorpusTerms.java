@@ -173,14 +173,11 @@ public final class CorpusTerms
                             if (pos == Upos.XML) continue;
                             boolean nonword = (flagsAtt.getFlags() & NONWORD) != 0;
                             if (nonword) continue;
-                            // retain known noise
-                            if (analyzer.noisetokens.contains(term)) continue;
-                            // output capitalized only
-                            char c1 = term.charAt(0);
-                            if (!Char.isUpperCase(c1)) continue;
-                            
-                            
                             final String canonical = canonicalTerm(term, lemma, pos);
+                            if (canonical.isEmpty()) continue;
+                            if (!Char.isUpperCase(canonical.charAt(0))) continue;
+                            if (analyzer.noisetokens.contains(canonical)) continue;
+                            
                             frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
                             forms.computeIfAbsent(canonical, k -> new Counts()).add(file);
                             if (concordance == null) continue;
@@ -209,7 +206,7 @@ public final class CorpusTerms
             }
         }
         try (BufferedWriter out = Files.newBufferedWriter(formsPath, StandardCharsets.UTF_8)) {
-            out.write("term\toccs\tfiles\tocr_occs\tocr_files\n");
+            out.write("term\toccs\tfiles\n");
             for (Map.Entry<String, Counts> entry : forms.entrySet().stream()
                     .sorted(Comparator.<Map.Entry<String, Counts>>comparingLong(e -> e.getValue().occs).reversed()
                         .thenComparing(Map.Entry::getKey))

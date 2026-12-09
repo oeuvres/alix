@@ -55,14 +55,12 @@ import com.github.oeuvres.alix.util.Char;
 import com.github.oeuvres.alix.util.LemmaLexicon;
 
 /**
- * Resolves numerical lemma candidates and looks up lexical lemmas after POS tagging.
+ * Looks up lexical lemmas after POS tagging and establishes lexical recognition.
  *
  * <p>Confirmed numerical annotations, canonical ages and quantities, symbols,
  * keywords, proper names and canonical MWEs are protected. Ambiguous numerical
- * candidates from {@link NumberFilter} are accepted only with compatible POS;
- * otherwise they are cleared before lexical lookup. This relies on the current
- * upstream contract: unresolved numerical candidates are unsigned integers or
- * integer ordinals ending in {@code e} or {@code er}.</p>
+ * candidates are resolved by {@link NumberFilter#resolveCandidate} before
+ * lexical lookup.</p>
  *
  * <p>Lexical lookup tries the exact POS, its standard UPOS base, then the
  * POS-independent mapping. The last fallback is not used for rejected numeric
@@ -73,8 +71,8 @@ import com.github.oeuvres.alix.util.LemmaLexicon;
  * retained upstream lemmas and lexical dictionary membership establish the
  * {@link com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags#RECOGNIZED}
  * flag. An identity lemma remains sparse. Final punctuation, symbol and number
- * categories are exempt from nonword testing. A predicted proper name does not\n * establish recognition. Unknown
- * hyphenated compounds are recognized if every component belongs to the
+ * categories are exempt from nonword testing. A predicted proper name does not
+ * establish recognition. Unknown hyphenated compounds are recognized if every component belongs to the
  * lexical or proper-name dictionary. Existing upstream flags are preserved.</p>
  *
  * <p>Known capitalized common words are normalized to lowercase, except
@@ -181,15 +179,10 @@ public final class LemmaFilter extends TokenFilter
             return true;
         }
 
-        final Upos candidate = numericCandidate(lemmaAtt);
-        if (candidate != null) {
-            if (base == Upos.NUM || (candidate == Upos.ADJord && base == Upos.ADJ)) {
-                posAtt.setPos((candidate == Upos.NUMcard
-                    ? cardinalCandidate(termAtt) : candidate).ordinal());
-                recognize();
-                return true;
-            }
-            lemmaAtt.setEmpty();
+        final NumberFilter.Candidate candidate = NumberFilter.resolveCandidate(termAtt, lemmaAtt, posAtt);
+        if (candidate == NumberFilter.Candidate.ACCEPTED) {
+            recognize();
+            return true;
         }
         if (lemmaAtt.length() != 0 || base == Upos.NUM) {
             recognize();
@@ -202,7 +195,7 @@ public final class LemmaFilter extends TokenFilter
             return true;
         }
         recognize();
-        final int lemmaId = lookup(termId, pos, candidate == null);
+        final int lemmaId = lookup(termId, pos, candidate == NumberFilter.Candidate.NONE);
         if (lemmaId >= 0 && lemmaId != termId) copyLemma(lemmaId);
         return true;
     }
@@ -218,19 +211,6 @@ public final class LemmaFilter extends TokenFilter
         super.reset();
         sentenceStart = true;
         probe.clear();
-    }
-
-    /**
-     * Refines an already validated integer candidate. Under NumberFilter's
-     * current contract, unresolved cardinals are lexical number words or
-     * single-letter ASCII Roman numerals. No numerical value is parsed here.
-     * @param term original surface token of the validated candidate
-     * @return cardinal category distinguishing words from Roman notation
-     */
-    private static Upos cardinalCandidate(final CharSequence term)
-    {
-        return term.length() == 1 && Char.isRoman(term.charAt(0))
-            ? Upos.NUMcard : Upos.NUMword;
     }
 
     /**
@@ -289,25 +269,6 @@ public final class LemmaFilter extends TokenFilter
         }
         if (lemmaId == NO_LEMMA && fallback) lemmaId = lexicon.lemmaId(termId);
         return lemmaId;
-    }
-
-    /**
-     * Identifies an unresolved integer or ordinal candidate supplied by NumberFilter.
-     * The numeric grammar itself remains in NumberFilter.
-     * @param lemma upstream lemma value
-     * @return canonical numeric category, or null for a noncandidate
-     */
-    private static Upos numericCandidate(final CharSequence lemma)
-    {
-        final int length = lemma.length();
-        if (length == 0) return null;
-        int i = 0;
-        while (i < length && lemma.charAt(i) >= '0' && lemma.charAt(i) <= '9') i++;
-        if (i == 0) return null;
-        if (i == length) return Upos.NUMcard;
-        if (lemma.charAt(i) == 'e' && (i + 1 == length
-                || (i + 2 == length && lemma.charAt(i + 1) == 'r'))) return Upos.ADJord;
-        return null;
     }
 
     /** Records recognition without overwriting flags from other components. */
