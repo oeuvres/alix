@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -32,6 +31,7 @@ import com.github.oeuvres.alix.ingest.IngestConfig;
 import com.github.oeuvres.alix.lucene.analysis.fr.FrenchAnalyzer;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ProbAttribute;
 import com.github.oeuvres.alix.util.Char;
 import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportConsole;
@@ -42,12 +42,11 @@ import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags
  * Exports canonical term frequencies by UPOS from an XML corpus, without
  * building a Lucene index or applying alix.xsl. The configured prexslt is
  * applied with word2vec=true. Uses the tsv analyzer field, skips XML events
- * and applies the configured noise dictionary to the analyzed surface term.
- * Recognized non-lexical categories retain their existing grouped markers.
- * Frequencies include distinct input files and the subset named *_OCR.xml.
+ * and excludes nonwords and configured noise tokens.
+ * Frequencies count capitalized canonical forms and distinct input files.
  * A companion -forms.tsv aggregates canonical forms independently of UPOS.
- * Empty terms remain visible as {@code [EMPTY]}.
- * An optional UTF-8 list of canonical terms enables bounded concordances.
+ * An optional UTF-8 corpus-pivots.txt beside the configuration file enables
+ * bounded concordances, including POS probabilities, regardless of capitalization.
  * TSV strings use backslash escaping for controls and literal backslashes.
  */
 public final class CorpusTerms
@@ -105,7 +104,8 @@ public final class CorpusTerms
      * Both exports are ordered by decreasing frequency, then term (and UPOS). Optionally writes
      * a separate concordance for a list of exact canonical terms.
      * @param args configuration XML path, optional frequency TSV path, and optional
-     *        UTF-8 target list (one TSV-escaped canonical term per line)
+     *        UTF-8 target list (one TSV-escaped canonical term per line);
+     *        defaults to corpus-pivots.txt beside the XML configuration
      * @throws IOException if input, transformation, analysis or writing fails
      */
     public static void main(final String[] args) throws IOException
@@ -126,9 +126,11 @@ public final class CorpusTerms
         final Path outPath = args.length >= 2 ? Path.of(args[1])
             : configPath.resolveSibling(config.name + "-" + field + "-terms.tsv");
         final Map<String, Integer> targets = new HashMap<>();
-        if (args.length == 3) {
-            for (String line : Files.readAllLines(Path.of(args[2]), StandardCharsets.UTF_8)) {
-                if (!line.isEmpty()) targets.put(line, 0);
+        final Path pivotsPath = args.length == 3 ? Path.of(args[2])
+            : configPath.resolveSibling("corpus-pivots.txt");
+        if (args.length == 3 || Files.isRegularFile(pivotsPath)) {
+            for (String line : Files.readAllLines(pivotsPath, StandardCharsets.UTF_8)) {
+                if (!line.isBlank()) targets.put(line, 0);
             }
         }
         final String stem = outPath.getFileName().toString().replaceFirst("\\.tsv$", "");
@@ -140,7 +142,7 @@ public final class CorpusTerms
                  : Files.newBufferedWriter(concordancePath, StandardCharsets.UTF_8)) {
             report.info(config.toString());
             if (concordance != null) {
-                concordance.write("term\tupos\tsurface\tfilename\tstartOffset\tendOffset\tcontext\n");
+                concordance.write("term\tupos\tprob\tsurface\tfilename\tstartOffset\tendOffset\tcontext\n");
             }
             for (Path tei : config.teiFiles) {
                 // A source listed by several globs is still one input file.
@@ -161,6 +163,7 @@ public final class CorpusTerms
                         final CharTermAttribute term = tokens.addAttribute(CharTermAttribute.class);
                         final LemmaAttribute lemma = tokens.addAttribute(LemmaAttribute.class);
                         final PosAttribute posAtt = tokens.addAttribute(PosAttribute.class);
+                        final ProbAttribute probAtt = tokens.addAttribute(ProbAttribute.class);
                         final OffsetAttribute offsets = tokens.addAttribute(OffsetAttribute.class);
                         /** Shared token control flags, including lexical rejection. */
                         final FlagsAttribute flagsAtt = tokens.addAttribute(FlagsAttribute.class);
@@ -175,16 +178,18 @@ public final class CorpusTerms
                             if (nonword) continue;
                             final String canonical = canonicalTerm(term, lemma, pos);
                             if (canonical.isEmpty()) continue;
-                            if (!Char.isUpperCase(canonical.charAt(0))) continue;
                             if (analyzer.noisetokens.contains(canonical)) continue;
-                            
-                            frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
-                            forms.computeIfAbsent(canonical, k -> new Counts()).add(file);
+
+                            if (Char.isUpperCase(canonical.charAt(0))) {
+                                frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
+                                forms.computeIfAbsent(canonical, k -> new Counts()).add(file);
+                            }
                             if (concordance == null) continue;
                             final String escaped = escapeTsv(canonical);
                             final Integer count = targets.get(escaped);
                             if (count == null || count >= MAX_HITS) continue;
-                            writeConcordance(concordance, canonical, pos, term, tei, offsets, source);
+                            writeConcordance(concordance, canonical, pos, probAtt.getProb(),
+                                term, tei, offsets, source);
                             targets.put(escaped, count + 1);
                         }
                         tokens.end();
@@ -365,6 +370,7 @@ public final class CorpusTerms
      * @param out concordance writer
      * @param canonical canonical diagnostic term
      * @param pos upstream grammatical category
+     * @param prob POS probability carried by the analyzed token
      * @param surface analyzed surface term
      * @param tei source XML path
      * @param offsets token offsets in UTF-16 code units
@@ -372,7 +378,8 @@ public final class CorpusTerms
      * @throws IOException if writing fails
      */
     private static void writeConcordance(final BufferedWriter out, final String canonical,
-        final Upos pos, final CharSequence surface, final Path tei, final OffsetAttribute offsets,
+        final Upos pos, final double prob, final CharSequence surface, final Path tei,
+        final OffsetAttribute offsets,
         final String source) throws IOException
     {
         final int start = offsets.startOffset();
@@ -380,6 +387,8 @@ public final class CorpusTerms
         out.write(escapeTsv(canonical));
         out.write('\t');
         out.write(pos.name());
+        out.write('\t');
+        out.write(Double.toString(prob));
         out.write('\t');
         out.write(escapeTsv(surface));
         out.write('\t');
