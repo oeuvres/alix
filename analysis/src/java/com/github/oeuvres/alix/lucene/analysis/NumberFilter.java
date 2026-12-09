@@ -62,7 +62,8 @@ import com.github.oeuvres.alix.util.Char;
  * points and no grouping spaces. Resolved cardinals written entirely in words
  * receive NUMword; figures, Roman numerals and mixed notation receive NUMcard.
  * Ordinals retain their suffix
- * and receive ADJord. Raw NUM tokens come from the tokenizer. Numerical
+ * and receive ADJord. Digit-initial literals can also be recognized without
+ * a numerical POS annotation from the tokenizer. Numerical
  * values remain available to subsequent compound filters; this class does
  * not infer calendar years or project semantic markers.
  *
@@ -222,7 +223,7 @@ public final class NumberFilter extends CompoundFilterBase
         final int length = term.length();
         if (lexicon.forms.containsKey(chars, 0, length) || lexicon.prefixes.contains(chars, 0, length)) return true;
         final char first = chars[0];
-        if (Char.isRoman(first)) return true;
+        if (Char.isDigit(first) || Char.isRoman(first)) return true;
         for (int i = 0; i < length; i++) {
             if (chars[i] == '-' || chars[i] == '‐' || chars[i] == '‑') {
                 final String key = wordKey(term.toString());
@@ -271,23 +272,29 @@ public final class NumberFilter extends CompoundFilterBase
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
         final int pos = slot.getAttribute(PosAttribute.class).getPos();
         final String raw = term.toString();
-        if (pos == NUM.ordinal() || pos == NUMcard.ordinal() || pos == ADJord.ordinal()) {
+        final boolean taggedLiteral = pos == NUM.ordinal() || pos == NUMcard.ordinal()
+            || pos == ADJord.ordinal();
+        if (taggedLiteral || (!raw.isEmpty() && Char.isDigit(raw.charAt(0)))) {
             final String literal = normalizeLiteral(raw);
-            if (literal == null) {
+            if (literal != null) {
+                if (isUnsignedInteger(literal) && eligible(start + 1)) {
+                    final String suffix = at(start + 1).getAttribute(CharTermAttribute.class).toString();
+                    final String canonical = lexicon.get("@suffix:" + suffix);
+                    // A separated plain 'e' may be a mathematical variable.
+                    if (canonical != null && (!suffix.equalsIgnoreCase("e") || adjacent(start, start + 1))) {
+                        return new Match(literal + canonical, start + 2, true);
+                    }
+                }
+                return new Match(literal, start + 1, true);
+            }
+            if (taggedLiteral) {
                 // Unicode Roman numerals may already carry NUM from the tokenizer.
                 if (raw.isEmpty() || raw.charAt(0) < '\u2160' || raw.charAt(0) > '\u216F') return null;
                 final String roman = normalizeRoman(raw);
                 return roman == null ? null : new Match(roman, start + 1, true);
             }
-            if (isUnsignedInteger(literal) && eligible(start + 1)) {
-                final String suffix = at(start + 1).getAttribute(CharTermAttribute.class).toString();
-                final String canonical = lexicon.get("@suffix:" + suffix);
-                // A separated plain 'e' may be a mathematical variable.
-                if (canonical != null && (!suffix.equalsIgnoreCase("e") || adjacent(start, start + 1))) {
-                    return new Match(literal + canonical, start + 2, true);
-                }
-            }
-            return new Match(literal, start + 1, true);
+            // A digit-initial spelling is not necessarily a number. Retain the
+            // existing dictionary lookup when literal parsing fails.
         }
         final String key = wordKey(raw);
         String value = lexicon.get(key);
@@ -479,7 +486,7 @@ public final class NumberFilter extends CompoundFilterBase
     }
 
     /**
-     * Normalizes a tokenizer-identified number without locale-sensitive output.
+     * Normalizes a numerical literal without locale-sensitive output.
      * @param raw original numerical term
      * @return canonical numerical term, or null for unsupported syntax
      */

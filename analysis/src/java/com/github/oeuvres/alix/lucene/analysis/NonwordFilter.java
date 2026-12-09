@@ -53,8 +53,9 @@ import com.github.oeuvres.alix.util.Char;
 /**
  * Marks unrecognized tokens failing lexical acceptability tests.
  *
- * <p>Recognized tokens are exempt. Other tokens must consist of BMP Latin
- * letters. Capitalized tokens are exempt from the minimum length and suffix
+ * <p>Recognized tokens are exempt. Other tokens may contain BMP Latin
+ * letters and internal hyphens between Latin letters. The lowercase prefix
+ * test also retains its existing allowance for spaces. Capitalized tokens are exempt from the minimum length and suffix
  * tests, but not from the alphabet test. Lowercase candidates must have at
  * least four letters and end with a configured suffix.</p>
  *
@@ -153,7 +154,7 @@ public final class NonwordFilter extends TokenFilter
         if (length == 0) return false;
         if (Char.isUpperOrTitleCase(buffer[0])) {
             for (int i = 0; i < length; i++) {
-                if (!Char.isLatin(buffer[i])) return false;
+                if (!isLatinOrInternalHyphen(buffer, i, length)) return false;
             }
             return true;
         }
@@ -164,11 +165,27 @@ public final class NonwordFilter extends TokenFilter
             if (state < 0) return false;
             if (automaton.isAccept(state)) {
                 while (--i >= 0) {
-                    if (!Char.isLatin(buffer[i]) && buffer[i] != '-' && buffer[i] != ' ') return false;
+                    if (!isLatinOrInternalHyphen(buffer, i, length) && buffer[i] != ' ') return false;
                 }
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Tests a Latin letter or a hyphen joining two Latin letters.
+     *
+     * @param buffer token character buffer
+     * @param index character index to test
+     * @param length logical token length
+     * @return true for a Latin letter or an internal lexical hyphen
+     */
+    private static boolean isLatinOrInternalHyphen(final char[] buffer,
+        final int index, final int length)
+    {
+        return Char.isLatin(buffer[index])
+            || (buffer[index] == '-' && index > 0 && index < length - 1
+                && Char.isLatin(buffer[index - 1]) && Char.isLatin(buffer[index + 1]));
     }
 }

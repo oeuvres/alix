@@ -72,8 +72,10 @@ import com.github.oeuvres.alix.util.LemmaLexicon;
  * <p>Authoritative keyword and MWE annotations, validated numeric candidates,
  * retained upstream lemmas and lexical dictionary membership establish the
  * {@link com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags#RECOGNIZED}
- * flag. An identity lemma remains sparse. Statistical POS alone is not evidence
- * of lexical recognition. Existing upstream flags are preserved.</p>
+ * flag. An identity lemma remains sparse. Final punctuation, symbol, number
+ * and proper-name categories are exempt from nonword testing. Unknown
+ * hyphenated compounds are recognized if every component belongs to the
+ * lexical or proper-name dictionary. Existing upstream flags are preserved.</p>
  *
  * <p>Known capitalized common words are normalized to lowercase, except
  * acronyms and protected proper names. Unknown capitalized forms are retained.
@@ -166,14 +168,14 @@ public final class LemmaFilter extends TokenFilter
         final Upos base = pos.base();
         if (isSentenceBoundary(pos.ordinal())) {
             sentenceStart = true;
+            recognize();
             return true;
         }
-        if (pos == Upos.XML || termAtt.length() == 0) return true;
-        if (base == Upos.PUNCT) {
-            // Actual punctuation is already flagged before POS prediction.
-            if ((flagsAtt.getFlags() & RECOGNIZED) == 0) recognizeSurface();
+        if (pos == Upos.XML || base == Upos.PUNCT) {
+            recognize();
             return true;
         }
+        if (termAtt.length() == 0) return true;
 
         final boolean atSentenceStart = sentenceStart;
         sentenceStart = false;
@@ -184,8 +186,7 @@ public final class LemmaFilter extends TokenFilter
         // These annotations have already been resolved by upstream rules.
         if (pos.isA(Upos.NUMcard) || pos == Upos.NUMdate || pos == Upos.ADJord
                 || pos == Upos.NOUNage || pos == Upos.NOUNqty || base == Upos.SYM) {
-            // A plain SYM may instead be a statistical prediction.
-            if ((flagsAtt.getFlags() & RECOGNIZED) == 0) recognizeSurface();
+            recognize();
             return true;
         }
 
@@ -207,7 +208,7 @@ public final class LemmaFilter extends TokenFilter
             return true;
         }
         if (base == Upos.NUM || base == Upos.PROPN) {
-            if ((flagsAtt.getFlags() & RECOGNIZED) == 0) recognizeSurface();
+            recognize();
             return true;
         }
 
@@ -227,7 +228,8 @@ public final class LemmaFilter extends TokenFilter
             termId = lexicon.ord(probe);
             if (termId < 0) {
                 // Preserve exact-case dictionary forms and known proper names.
-                if (lexicon.ord(termAtt) >= 0 || (propn != null && propn.contains(termAtt))) recognize();
+                if (lexicon.ord(termAtt) >= 0 || (propn != null && propn.contains(termAtt))
+                        || knownCompound()) recognize();
                 return true;
             }
             // Keep the existing common-word case normalization policy.
@@ -236,7 +238,7 @@ public final class LemmaFilter extends TokenFilter
         else {
             termId = lexicon.ord(termAtt);
             if (termId < 0) {
-                if (propn != null && propn.contains(termAtt)) recognize();
+                if ((propn != null && propn.contains(termAtt)) || knownCompound()) recognize();
                 return true;
             }
         }
@@ -345,8 +347,50 @@ public final class LemmaFilter extends TokenFilter
         }
         if (termAtt.length() != 0 && Char.isUpperCase(termAtt.charAt(0))) {
             probe.copyFrom(termAtt).toLowerCase();
-            if (lexicon.ord(probe) >= 0) recognize();
+            if (lexicon.ord(probe) >= 0) {
+                recognize();
+                return;
+            }
         }
+        if (knownCompound()) recognize();
+    }
+
+    /**
+     * Tests whether every component of a hyphenated surface form is attested.
+     * Empty components are rejected. The token and its lemma are not changed.
+     *
+     * @return true for a compound of at least two known components
+     */
+    private boolean knownCompound()
+    {
+        final char[] buffer = termAtt.buffer();
+        final int length = termAtt.length();
+        int start = 0;
+        for (int i = 0; i < length; i++) {
+            if (buffer[i] != '-') continue;
+            if (!knownComponent(buffer, start, i - start)) return false;
+            start = i + 1;
+        }
+        return start != 0 && knownComponent(buffer, start, length - start);
+    }
+
+    /**
+     * Checks a component in the common-word and proper-name dictionaries,
+     * trying lowercase for capitalized forms when exact lookup fails.
+     *
+     * @param buffer surface token buffer
+     * @param offset component start
+     * @param length component length
+     * @return true if the component is attested
+     */
+    private boolean knownComponent(final char[] buffer, final int offset, final int length)
+    {
+        if (length == 0) return false;
+        if (lexicon.ord(buffer, offset, length) >= 0
+                || (propn != null && propn.contains(buffer, offset, length))) return true;
+        if (!Char.isUpperOrTitleCase(buffer[offset])) return false;
+        probe.copyFrom(buffer, offset, length).toLowerCase();
+        return lexicon.ord(probe) >= 0 || (propn != null && propn.contains(probe));
     }
 
     /**

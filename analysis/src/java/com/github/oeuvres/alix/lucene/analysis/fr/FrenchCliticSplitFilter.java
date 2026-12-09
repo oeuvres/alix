@@ -109,6 +109,7 @@ public class FrenchCliticSplitFilter extends TokenFilter
     private static final CharArrayMap<char[]> PREFIX = new CharArrayMap<>(30, true);
     static {
         PREFIX.put("c'", "ce".toCharArray());
+        PREFIX.put("ç'", "ça".toCharArray());
         PREFIX.put("d'", "de".toCharArray());
         PREFIX.put("j'", "je".toCharArray());
         PREFIX.put("jusqu'", "jusque".toCharArray());
@@ -119,6 +120,7 @@ public class FrenchCliticSplitFilter extends TokenFilter
         PREFIX.put("presqu'", "presque".toCharArray());
         PREFIX.put("puisqu'", "puisque".toCharArray());
         PREFIX.put("qu'", "que".toCharArray());
+        PREFIX.put("quelqu'", "quelque".toCharArray());
         PREFIX.put("quoiqu'", "quoique".toCharArray());
         PREFIX.put("s'", "se".toCharArray());
         PREFIX.put("t'", "te".toCharArray());

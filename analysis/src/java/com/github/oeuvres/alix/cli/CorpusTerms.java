@@ -170,11 +170,10 @@ public final class CorpusTerms
                                 throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
                             }
                             if (pos == Upos.XML) continue;
+                            boolean nonword = (flagsAtt.getFlags() & NONWORD) != 0;
+                            if (nonword) continue;
                             // output noise for now
                             // if (analyzer.noisetokens.contains(term)) continue;
-                            // output noise only
-                            boolean nonword = (flagsAtt.getFlags() & NONWORD) != 0;
-                            if (!nonword) continue;
                             
                             final String canonical = canonicalTerm(term, lemma, pos);
                             frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
