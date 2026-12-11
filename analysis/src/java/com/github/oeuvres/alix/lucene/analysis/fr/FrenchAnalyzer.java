@@ -246,9 +246,11 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         brevidots = lexicons.buildBrevidots();
         propn = lexicons.buildPropn();
         ucwords = lexicons.buildUcwords();
-        tagDic = lexicons.buildTagDictionary();
-        posTagger = new PosTagger(POS_MODEL, tagDic);
-
+        // tagDic = lexicons.buildTagDictionary();
+        // posTagger = new PosTagger(POS_MODEL, tagDic);
+        tagDic = null;
+        posTagger = new PosTagger(POS_MODEL);
+        
         mweEntryAnalyzer = new MweEntryAnalyzer();
         mweCompiler = lexicons.buildMweCompiler(mweEntryAnalyzer);
         expressions = mweCompiler.lexicon();

@@ -86,9 +86,12 @@ public final class PosTagger
             "POS model has no sequence model");
         this.contextGenerator = factory.getPOSContextGenerator(beamSize);
         this.tagDic = tagDic == null ? factory.getTagDictionary() : tagDic;
+        /*
         this.sequenceValidator = tagDic == null
             ? factory.getSequenceValidator()
             : new DefaultPOSSequenceValidator(tagDic);
+        */
+        this.sequenceValidator = (i, input, previous, outcome) -> true;
     }
 
     /**
