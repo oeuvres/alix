@@ -1,99 +1,54 @@
 package com.github.oeuvres.alix.util;
 
+import java.util.Arrays;
 import java.util.Objects;
 
 /**
  * Dictionary-backed lemma lexicon with stable integer identifiers.
- *
- * <p>
- * This class stores surface forms and lemma
- * forms in one {@link CharsDic}. Lemma mappings are represented as:
- * </p>
- *
- * <pre>{@code
- * (formId, posId) -> lemmaId
- * }</pre>
- *
- * <p>
- * All ids are ordinals in the internal {@link CharsDic}. Public mutation is
- * intentionally limited to {@link #put(CharSequence, CharSequence)} and its
- * variants: a form enters the dictionary only because it participates in a
- * lemma mapping. If a caller needs a standalone character dictionary, it should
- * use {@link CharsDic} directly.
- * </p>
- *
- * <p>
- * Lookup is strict. {@link #lemmaId(int, int)} does not automatically fall
- * back to {@link #ANY_POS}; callers decide whether and when to perform fallback
- * lookup.
- * </p>
- *
- * <p>
- * Thread-safety: not thread-safe during mutation. Concurrent reads are safe
- * only when no thread mutates the instance.
- * </p>
+ * Surface and lemma forms share a {@link CharsDic}. Lemma mappings use
+ * packed (formId, posId) keys; POS lookup is strict and does not fall back
+ * implicitly to {@link #ANY_POS}.
+ * A dense ordinal-indexed array records whether each form has one or
+ * several POS-specific mappings. Concurrent reads are safe only when no
+ * thread mutates the lexicon.
  */
 public final class LemmaLexicon
 {
-    /**
-     * POS-agnostic mapping id.
-     *
-     * <p>
-     * An entry {@code (formId, ANY_POS) -> lemmaId} may be used by callers
-     * as a fallback when no POS-specific mapping exists.
-     * </p>
-     */
+    /** POS-agnostic mapping id; also indicates no POS-specific mapping. */
     public static final int ANY_POS = 0;
 
-    /**
-     * Returned by {@link #lemmaId} variants when no mapping is found, whether
-     * because the form is not in the dictionary or because no lemma is
-     * registered for the {@code (formId, posId)} pair.
-     *
-     * <p>
-     * Numerically equal to {@link CharsDic#NOT_IN_DIC} for caller convenience:
-     * {@code lemmaId(...) < 0} suffices to detect absence in either case.
-     * </p>
-     */
+    /** Returned when a lemma mapping is absent. */
     public static final int NO_LEMMA = -1;
+
+    /** Returned by uniquePos when several distinct positive POS ids are attested. */
+    public static final int AMBIGUOUS_POS = -1;
 
     /** Interned storage for both surface forms and lemma forms. */
     private final CharsDic forms;
 
-    /** Mapping from packed {@code (formId, posId)} key to {@code lemmaId}. */
+    /** Mapping from packed (formId, posId) key to lemmaId. */
     private final LongIntMap lemmas;
 
-    /** Default duplicate policy used by {@code put(...)} methods. */
+    /** Positive POS id, ANY_POS, or AMBIGUOUS_POS for each surface ordinal. */
+    private int[] uniquePos = new int[16];
+
+    /** Default duplicate policy. */
     private OnDuplicate onDuplicate = OnDuplicate.IGNORE;
 
     /**
      * Creates a lemma lexicon.
-     *
-     * <p>
-     * The expected-entry count is only a sizing hint. It does not limit the
-     * number of mappings.
-     * </p>
-     *
      * @param expectedEntries estimated number of lemma mappings
      */
     public LemmaLexicon(final int expectedEntries)
     {
         final int entries = Math.max(8, expectedEntries);
-        // Distinct sequences typically exceed mapping count: a lemma may not
-        // appear as its own form (e.g. infinitive vs conjugation). Doubling
-        // is generous; rehashing absorbs error.
         final int expectedForms = entries > Integer.MAX_VALUE / 2 ? entries : entries * 2;
         this.forms = new CharsDic(expectedForms);
         this.lemmas = new LongIntMap(entries);
     }
 
     /**
-     * Returns an interned form as a new {@link String}.
-     *
-     * <p>
-     * Intended for tests, diagnostics, and messages, not hot paths.
-     * </p>
-     *
+     * Returns an interned form as a new string, for diagnostics rather than hot paths.
      * @param ord form or lemma id
      * @return form string
      */
@@ -103,10 +58,9 @@ public final class LemmaLexicon
     }
 
     /**
-     * Copies an interned form into a destination character array.
-     *
+     * Copies an interned form into a character array.
      * @param ord form or lemma id
-     * @param dst destination character array
+     * @param dst destination array
      * @param off destination offset
      * @return number of copied characters
      */
@@ -116,10 +70,9 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the POS-agnostic lemma id for a form id.
-     *
+     * Returns the POS-independent lemma for a form.
      * @param formId form id
-     * @return lemma id, or {@link #NO_LEMMA} if absent
+     * @return lemma id, or NO_LEMMA
      */
     public int lemmaId(final int formId)
     {
@@ -127,29 +80,24 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the lemma id for a form id and POS id. No fallback to
-     * {@link #ANY_POS} is performed.
-     *
+     * Returns the lemma for an exact (form, POS) pair, without fallback.
      * @param formId form id
-     * @param posId  POS id
-     * @return lemma id, or {@link #NO_LEMMA} if absent
+     * @param posId POS id
+     * @return lemma id, or NO_LEMMA
      */
     public int lemmaId(final int formId, final int posId)
     {
-        if (formId < 0) {
-            return NO_LEMMA;
-        }
+        if (formId < 0) return NO_LEMMA;
         final int v = lemmas.get(formId, posId);
         return v == lemmas.missingValue() ? NO_LEMMA : v;
     }
 
     /**
-     * Returns the POS-agnostic lemma id for a character-array slice.
-     *
-     * @param form source character array
-     * @param off  start offset
-     * @param len  number of characters
-     * @return lemma id, or {@link #NO_LEMMA} if absent
+     * Returns the POS-independent lemma.
+     * @param form source form
+     * @param off start offset
+     * @param len number of characters
+     * @return lemma id, or NO_LEMMA
      */
     public int lemmaId(final char[] form, final int off, final int len)
     {
@@ -157,14 +105,12 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the lemma id for a character-array slice and POS id. No fallback
-     * to {@link #ANY_POS} is performed.
-     *
-     * @param form  source character array
-     * @param off   start offset
-     * @param len   number of characters
+     * Returns the POS-specific lemma, without fallback.
+     * @param form source form
+     * @param off start offset
+     * @param len number of characters
      * @param posId POS id
-     * @return lemma id, or {@link #NO_LEMMA} if absent
+     * @return lemma id, or NO_LEMMA
      */
     public int lemmaId(final char[] form, final int off, final int len, final int posId)
     {
@@ -172,10 +118,9 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the POS-agnostic lemma id for a character sequence.
-     *
+     * Returns the POS-independent lemma.
      * @param form source form
-     * @return lemma id, or {@link #NO_LEMMA} if absent
+     * @return lemma id, or NO_LEMMA
      */
     public int lemmaId(final CharSequence form)
     {
@@ -183,12 +128,10 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the lemma id for a character sequence and POS id. No fallback to
-     * {@link #ANY_POS} is performed.
-     *
-     * @param form  source form
+     * Returns the POS-specific lemma, without fallback.
+     * @param form source form
      * @param posId POS id
-     * @return lemma id, or {@link #NO_LEMMA} if absent
+     * @return lemma id, or NO_LEMMA
      */
     public int lemmaId(final CharSequence form, final int posId)
     {
@@ -196,12 +139,11 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the POS-agnostic lemma id for a character-sequence slice.
-     *
-     * @param form source character sequence
-     * @param off  start offset
-     * @param len  number of characters
-     * @return lemma id, or {@link #NO_LEMMA} if absent
+     * Returns the POS-independent lemma.
+     * @param form source form
+     * @param off start offset
+     * @param len number of characters
+     * @return lemma id, or NO_LEMMA
      */
     public int lemmaId(final CharSequence form, final int off, final int len)
     {
@@ -209,14 +151,12 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the lemma id for a character-sequence slice and POS id. No
-     * fallback to {@link #ANY_POS} is performed.
-     *
-     * @param form  source character sequence
-     * @param off   start offset
-     * @param len   number of characters
+     * Returns the POS-specific lemma, without fallback.
+     * @param form source form
+     * @param off start offset
+     * @param len number of characters
      * @param posId POS id
-     * @return lemma id, or {@link #NO_LEMMA} if absent
+     * @return lemma id, or NO_LEMMA
      */
     public int lemmaId(final CharSequence form, final int off, final int len, final int posId)
     {
@@ -225,9 +165,8 @@ public final class LemmaLexicon
 
     /**
      * Returns the length of an interned form.
-     *
      * @param id form or lemma id
-     * @return form length in UTF-16 code units
+     * @return length in UTF-16 code units
      */
     public int length(final int id)
     {
@@ -236,8 +175,7 @@ public final class LemmaLexicon
 
     /**
      * Returns the maximum interned form length.
-     *
-     * @return maximum form length in UTF-16 code units
+     * @return maximum length in UTF-16 code units
      */
     public int maxLength()
     {
@@ -245,8 +183,7 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the current default duplicate policy.
-     *
+     * Returns the current duplicate policy.
      * @return duplicate policy
      */
     public OnDuplicate onDuplicate()
@@ -255,8 +192,7 @@ public final class LemmaLexicon
     }
 
     /**
-     * Sets the current default duplicate policy.
-     *
+     * Sets the current duplicate policy.
      * @param policy duplicate policy
      */
     public void onDuplicate(final OnDuplicate policy)
@@ -265,12 +201,11 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the id of a character-array slice.
-     *
-     * @param form source character array
-     * @param off  start offset
-     * @param len  number of characters
-     * @return form id, or {@link CharsDic#NOT_IN_DIC} if absent
+     * Looks up an interned form.
+     * @param form source form
+     * @param off start offset
+     * @param len number of characters
+     * @return form id, or CharsDic.NOT_IN_DIC
      */
     public int ord(final char[] form, final int off, final int len)
     {
@@ -278,10 +213,9 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the id of a character sequence.
-     *
+     * Looks up an interned form.
      * @param form source form
-     * @return form id, or {@link CharsDic#NOT_IN_DIC} if absent
+     * @return form id, or CharsDic.NOT_IN_DIC
      */
     public int ord(final CharSequence form)
     {
@@ -289,12 +223,11 @@ public final class LemmaLexicon
     }
 
     /**
-     * Returns the id of a character-sequence slice.
-     *
-     * @param form source character sequence
-     * @param off  start offset
-     * @param len  number of characters
-     * @return form id, or {@link CharsDic#NOT_IN_DIC} if absent
+     * Looks up an interned form.
+     * @param form source form
+     * @param off start offset
+     * @param len number of characters
+     * @return form id, or CharsDic.NOT_IN_DIC
      */
     public int ord(final CharSequence form, final int off, final int len)
     {
@@ -302,9 +235,8 @@ public final class LemmaLexicon
     }
 
     /**
-     * Inserts a POS-agnostic lemma mapping using the current duplicate policy.
-     *
-     * @param form  surface form
+     * Inserts a POS-independent mapping using the current duplicate policy.
+     * @param form surface form
      * @param lemma lemma form
      * @return lemma id
      */
@@ -314,9 +246,8 @@ public final class LemmaLexicon
     }
 
     /**
-     * Inserts a lemma mapping using the current duplicate policy.
-     *
-     * @param form  surface form
+     * Inserts a mapping using the current duplicate policy.
+     * @param form surface form
      * @param posId POS id
      * @param lemma lemma form
      * @return lemma id
@@ -330,16 +261,14 @@ public final class LemmaLexicon
     }
 
     /**
-     * Inserts a lemma mapping from character arrays using the current duplicate
-     * policy.
-     *
-     * @param form     source surface form array
-     * @param formOff  surface form offset
-     * @param formLen  surface form length
-     * @param posId    POS id
-     * @param lemma    source lemma form array
-     * @param lemmaOff lemma form offset
-     * @param lemmaLen lemma form length
+     * Inserts a mapping from character arrays using the current duplicate policy.
+     * @param form source surface array
+     * @param formOff surface offset
+     * @param formLen surface length
+     * @param posId POS id
+     * @param lemma source lemma array
+     * @param lemmaOff lemma offset
+     * @param lemmaLen lemma length
      * @return lemma id
      */
     public int put(
@@ -358,11 +287,9 @@ public final class LemmaLexicon
     }
 
     /**
-     * Inserts a lemma mapping from already-interned ids using the current
-     * duplicate policy. The ids must already be present in this lexicon.
-     *
-     * @param formId  surface form id
-     * @param posId   POS id
+     * Inserts a mapping between already-interned ids using the current policy.
+     * @param formId surface form id
+     * @param posId POS id
      * @param lemmaId lemma form id
      */
     public void put(final int formId, final int posId, final int lemmaId)
@@ -371,98 +298,113 @@ public final class LemmaLexicon
     }
 
     /**
-     * Inserts a lemma mapping from already-interned ids using an explicit
-     * duplicate policy. The ids must already be present in this lexicon.
-     *
-     * @param formId  surface form id
-     * @param posId   POS id
+     * Inserts a mapping between already-interned ids with an explicit policy.
+     * POS uniqueness is updated only after a successful insertion or replacement.
+     * @param formId surface form id
+     * @param posId POS id
      * @param lemmaId lemma form id
-     * @param policy  duplicate policy
+     * @param policy duplicate policy
      */
     public void put(final int formId, final int posId, final int lemmaId, final OnDuplicate policy)
     {
         Objects.requireNonNull(policy, "policy");
         checkId(formId, "formId");
         checkId(lemmaId, "lemmaId");
-
         final long key = LongIntMap.packIntPair(formId, posId);
-
         switch (policy) {
             case IGNORE:
                 lemmas.putIfAbsent(key, lemmaId);
-                return;
-
+                break;
             case REPLACE:
                 lemmas.put(key, lemmaId);
-                return;
-
+                break;
             case ERROR:
                 final int previous = lemmas.putIfAbsent(key, lemmaId);
                 if (previous != lemmas.missingValue() && previous != lemmaId) {
                     throw new IllegalArgumentException(
-                            "Duplicate lemma mapping: formId=" + formId
-                                    + " \"" + asString(formId) + "\""
-                                    + ", posId=" + posId
-                                    + ", previous lemmaId=" + previous
-                                    + " \"" + asString(previous) + "\""
-                                    + ", new lemmaId=" + lemmaId
-                                    + " \"" + asString(lemmaId) + "\"");
+                        "Duplicate lemma mapping: formId=" + formId
+                            + " \"" + asString(formId) + "\""
+                            + ", posId=" + posId
+                            + ", previous lemmaId=" + previous
+                            + " \"" + asString(previous) + "\""
+                            + ", new lemmaId=" + lemmaId
+                            + " \"" + asString(lemmaId) + "\"");
                 }
-                return;
-
+                break;
             default:
                 throw new AssertionError(policy);
         }
+        recordPos(formId, posId);
     }
 
     /**
      * Returns the number of interned forms.
-     *
-     * @return number of interned forms
+     * @return number of forms
      */
     public int size()
     {
         return forms.size();
     }
 
-    /**
-     * Shrinks internal storage after bulk loading.
-     */
+    /** Shrinks internal storage after bulk loading. */
     public void trimToSize()
     {
         forms.trimToSize();
         lemmas.trimToSize();
+        uniquePos = Arrays.copyOf(uniquePos, Math.min(uniquePos.length, forms.size()));
     }
 
     /**
-     * Duplicate handling policy for lemma mappings.
+     * Returns the unique positive POS id registered for a form, in constant time.
+     * The POS-independent mapping and nonpositive ids do not contribute.
+     * Repeated mappings for the same POS do not introduce ambiguity.
+     * @param formId interned surface form id
+     * @return positive POS id, ANY_POS if no POS-specific mapping exists,
+     *         or AMBIGUOUS_POS if more than one exists
      */
+    public int uniquePos(final int formId)
+    {
+        if (formId < 0 || formId >= uniquePos.length) return ANY_POS;
+        return uniquePos[formId];
+    }
+
+    /** Duplicate handling policy for lemma mappings. */
     public enum OnDuplicate
     {
-        /** Keep the existing mapping and ignore the new one. */
+        /** Keep the existing mapping. */
         IGNORE,
-
-        /** Replace any existing mapping with the new one. */
+        /** Replace the existing mapping. */
         REPLACE,
-
-        /**
-         * Insert only if absent; if a different mapping already exists, throw.
-         * Reinserting the exact same mapping is accepted.
-         */
+        /** Reject conflicting mappings but accept identical ones. */
         ERROR
     }
 
     /**
-     * Validates an assigned id.
-     *
-     * @param id   form or lemma id
+     * Validates an interned ordinal.
+     * @param id form or lemma id
      * @param name parameter name
      */
     private void checkId(final int id, final String name)
     {
         if (id < 0 || id >= forms.size()) {
-            throw new IllegalArgumentException(
-                    name + " out of range: " + id + " (size=" + forms.size() + ")");
+            throw new IllegalArgumentException(name + " out of range: " + id + " (size=" + forms.size() + ")");
         }
+    }
+
+    /**
+     * Records distinct positive POS ids without scanning the lemma map.
+     * @param formId interned surface form id
+     * @param posId POS id
+     */
+    private void recordPos(final int formId, final int posId)
+    {
+        if (posId <= ANY_POS) return;
+        if (formId >= uniquePos.length) {
+            final int growth = uniquePos.length + (uniquePos.length >>> 1) + 1;
+            uniquePos = Arrays.copyOf(uniquePos, Math.max(formId + 1, growth));
+        }
+        final int previous = uniquePos[formId];
+        if (previous == ANY_POS) uniquePos[formId] = posId;
+        else if (previous != posId) uniquePos[formId] = AMBIGUOUS_POS;
     }
 }

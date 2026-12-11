@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -24,6 +25,7 @@ import javax.xml.transform.stream.StreamSource;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.analysis.tokenattributes.FlagsAttribute;
+import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 
 import com.github.oeuvres.alix.common.Upos;
@@ -33,6 +35,7 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ProbAttribute;
 import com.github.oeuvres.alix.util.Char;
+import com.github.oeuvres.alix.util.LemmaLexicon;
 import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportConsole;
 
@@ -44,7 +47,10 @@ import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags
  * applied with word2vec=true. Uses the tsv analyzer field, skips XML events
  * and excludes nonwords and configured noise tokens.
  * Frequencies count capitalized canonical forms and distinct input files.
- * A companion -forms.tsv aggregates canonical forms independently of UPOS.
+ * With --sentence-start, counts only analyzed capital-initial forms at
+ * sentence starts whose lowercase spelling has a lemma mapping. In this
+ * mode the analyzed form, rather than the canonical lemma, is exported.
+ * A companion -forms.tsv aggregates forms independently of UPOS.
  * An optional UTF-8 corpus-pivots.txt beside the configuration file enables
  * bounded concordances, including POS probabilities, regardless of capitalization.
  * TSV strings use backslash escaping for controls and literal backslashes.
@@ -103,15 +109,18 @@ public final class CorpusTerms
      * by term and UPOS, and independently by canonical term in a companion file.
      * Both exports are ordered by decreasing frequency, then term (and UPOS). Optionally writes
      * a separate concordance for a list of exact canonical terms.
-     * @param args configuration XML path, optional frequency TSV path, and optional
-     *        UTF-8 target list (one TSV-escaped canonical term per line);
+     * @param args configuration XML path, optional --sentence-start switch,
+     *        optional frequency TSV path, and optional UTF-8 target list
+     *        (one TSV-escaped exported term per line);
      *        defaults to corpus-pivots.txt beside the XML configuration
      * @throws IOException if input, transformation, analysis or writing fails
      */
     public static void main(final String[] args) throws IOException
     {
-        if (args.length < 1 || args.length > 3) {
-            System.err.println("Usage: CorpusTerms config.xml [output.tsv [targets.txt]]");
+        final boolean sentenceInitialOnly = args.length >= 2 && "--sentence-start".equals(args[1]);
+        final int firstOptional = sentenceInitialOnly ? 2 : 1;
+        if (args.length < 1 || args.length > firstOptional + 2) {
+            System.err.println("Usage: CorpusTerms config.xml [--sentence-start] [output.tsv [targets.txt]]");
             System.exit(1);
             return;
         }
@@ -123,12 +132,14 @@ public final class CorpusTerms
         final Map<TermPos, Counts> frequencies = new HashMap<>();
         final Map<String, Counts> forms = new HashMap<>();
         final Set<Path> seen = new HashSet<>();
-        final Path outPath = args.length >= 2 ? Path.of(args[1])
-            : configPath.resolveSibling(config.name + "-" + field + "-terms.tsv");
+        final Path outPath = args.length > firstOptional ? Path.of(args[firstOptional])
+            : configPath.resolveSibling(config.name + "-" + field + "-terms"
+                + (sentenceInitialOnly ? "-sentence-start" : "") + ".tsv");
         final Map<String, Integer> targets = new HashMap<>();
-        final Path pivotsPath = args.length == 3 ? Path.of(args[2])
+        final boolean explicitPivots = args.length > firstOptional + 1;
+        final Path pivotsPath = explicitPivots ? Path.of(args[firstOptional + 1])
             : configPath.resolveSibling("corpus-pivots.txt");
-        if (args.length == 3 || Files.isRegularFile(pivotsPath)) {
+        if (explicitPivots || Files.isRegularFile(pivotsPath)) {
             for (String line : Files.readAllLines(pivotsPath, StandardCharsets.UTF_8)) {
                 if (!line.isBlank()) targets.put(line, 0);
             }
@@ -165,22 +176,42 @@ public final class CorpusTerms
                         final PosAttribute posAtt = tokens.addAttribute(PosAttribute.class);
                         final ProbAttribute probAtt = tokens.addAttribute(ProbAttribute.class);
                         final OffsetAttribute offsets = tokens.addAttribute(OffsetAttribute.class);
+                        final KeywordAttribute keywordAtt = tokens.addAttribute(KeywordAttribute.class);
                         /** Shared token control flags, including lexical rejection. */
                         final FlagsAttribute flagsAtt = tokens.addAttribute(FlagsAttribute.class);
                         tokens.reset();
+                        boolean sentenceStart = true;
                         while (tokens.incrementToken()) {
                             final Upos pos = Upos.get(posAtt.getPos());
                             if (pos == null) {
                                 throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
                             }
+                            // Track boundaries before any vocabulary exclusions.
+                            final boolean boundary = isSentenceBoundary(pos);
+                            if (boundary) sentenceStart = true;
+                            final boolean lexical = !boundary && pos != Upos.XML
+                                && pos.base() != Upos.PUNCT && term.length() != 0;
+                            final boolean atSentenceStart = sentenceStart && lexical;
+                            if (lexical) sentenceStart = false;
+
                             if (pos == Upos.XML) continue;
                             boolean nonword = (flagsAtt.getFlags() & NONWORD) != 0;
                             if (nonword) continue;
-                            final String canonical = canonicalTerm(term, lemma, pos);
+                            final String canonical;
+                            if (sentenceInitialOnly) {
+                                if (keywordAtt.isKeyword()) continue;
+                                if (!atSentenceStart || !isCapitalizedLexicalForm(term, analyzer.lemmaLexicon)) {
+                                    continue;
+                                }
+                                canonical = term.toString();
+                            }
+                            else {
+                                canonical = canonicalTerm(term, lemma, pos);
+                            }
                             if (canonical.isEmpty()) continue;
                             if (analyzer.noisetokens.contains(canonical)) continue;
 
-                            if (Char.isUpperCase(canonical.charAt(0))) {
+                            if (sentenceInitialOnly || Char.isUpperCase(canonical.charAt(0))) {
                                 frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
                                 forms.computeIfAbsent(canonical, k -> new Counts()).add(file);
                             }
@@ -302,6 +333,32 @@ public final class CorpusTerms
             }
         }
         return result.toString();
+    }
+
+    /**
+     * Tests an analyzed capital-initial form against the complete lemma lexicon.
+     * A mapping is required: interned lemma strings alone are not evidence of
+     * membership as an inflected form. Proper-name protection is not consulted.
+     * @param term analyzed form
+     * @param lexicon complete lemma lexicon
+     * @return true if the lowercase spelling has a registered lemma mapping
+     */
+    private static boolean isCapitalizedLexicalForm(final CharSequence term,
+        final LemmaLexicon lexicon)
+    {
+        return term.length() != 0 && Char.isUpperOrTitleCase(term.charAt(0))
+            && lexicon.lemmaId(term.toString().toLowerCase(Locale.ROOT)) >= 0;
+    }
+
+    /**
+     * Tests the same sentence boundary events as LemmaFilter.
+     * @param pos upstream grammatical category
+     * @return true if the next lexical token starts a sentence
+     */
+    private static boolean isSentenceBoundary(final Upos pos)
+    {
+        return pos == Upos.PUNCTsent || pos == Upos.PUNCTpara
+            || pos == Upos.PUNCTsection || pos == Upos.PUNCTstruct;
     }
 
     /**

@@ -35,6 +35,7 @@ package com.github.oeuvres.alix.lucene.analysis;
 
 import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags.RECOGNIZED;
 import static com.github.oeuvres.alix.util.LemmaLexicon.NO_LEMMA;
+import static com.github.oeuvres.alix.util.LemmaLexicon.AMBIGUOUS_POS;
 
 import java.io.IOException;
 import java.util.Objects;
@@ -50,6 +51,7 @@ import org.apache.lucene.analysis.tokenattributes.TypeAttribute;
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
+import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ProbAttribute;
 import com.github.oeuvres.alix.lucene.analysis.util.TermProbe;
 import com.github.oeuvres.alix.util.Char;
 import com.github.oeuvres.alix.util.LemmaLexicon;
@@ -78,7 +80,9 @@ import com.github.oeuvres.alix.util.LemmaLexicon;
  * <p>Known capitalized common words are normalized to lowercase, except
  * acronyms and protected proper names. Unknown capitalized forms are retained.
  * Sentence boundaries reset the sentence-start state. XML and punctuation do
- * not consume it. POS is never changed by lexical lookup; accepted numerical
+ * not consume it. At a sentence start, an unprotected statistical PROPN may
+ * be corrected using a lowercase lexical entry: a unique POS is assigned,
+ * while multiple POS mappings leave the token unresolved. Accepted numerical
  * candidates are refined to NUMcard, NUMword or ADJord.</p>
  */
 public final class LemmaFilter extends TokenFilter
@@ -103,6 +107,9 @@ public final class LemmaFilter extends TokenFilter
 
     /** Current POS supplied by upstream analysis. */
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
+
+    /** Statistical POS score, cleared when the model label is corrected. */
+    private final ProbAttribute probAtt = addAttribute(ProbAttribute.class);
 
     /** Token type identifies already canonical multiword expressions. */
     private final TypeAttribute typeAtt = addAttribute(TypeAttribute.class);
@@ -189,6 +196,11 @@ public final class LemmaFilter extends TokenFilter
             return true;
         }
 
+        if (atSentenceStart && pos == Upos.PROPN
+                && candidate == NumberFilter.Candidate.NONE && recoverInitialPropn()) {
+            return true;
+        }
+
         final int termId = lexicalOrd(pos, atSentenceStart);
         if (termId < 0) {
             recognizeSurface();
@@ -269,6 +281,42 @@ public final class LemmaFilter extends TokenFilter
         }
         if (lemmaId == NO_LEMMA && fallback) lemmaId = lexicon.lemmaId(termId);
         return lemmaId;
+    }
+
+    /**
+     * Corrects an unprotected capital-initial proper-name prediction using the
+     * complete common-word lexicon. No arbitrary POS-independent lemma is used
+     * when several grammatical categories are attested.
+     * @return true if the surface and POS have been corrected
+     */
+    private boolean recoverInitialPropn()
+    {
+        if (!Char.isUpperCase(termAtt.charAt(0))) return false;
+        if (termAtt.length() > 1 && Char.isUpperCase(termAtt.charAt(1))) return false;
+        if (propn != null && propn.contains(termAtt)) return false;
+        probe.copyFrom(termAtt).toLowerCase();
+        final int formId = lexicon.ord(probe);
+        final int posId = lexicon.uniquePos(formId);
+        if (posId == LemmaLexicon.ANY_POS) return false;
+        if (posId == AMBIGUOUS_POS) {
+            termAtt.setEmpty().append(probe);
+            posAtt.setPos(Upos.TOKEN.ordinal());
+            probAtt.setProb(0.0);
+            recognize();
+            return true;
+        }
+        final Upos lexicalPos = Upos.get(posId);
+        if (lexicalPos == null || lexicalPos.base() == null || lexicalPos.base() == Upos.PROPN) {
+            return false;
+        }
+        final int lemmaId = lexicon.lemmaId(formId, posId);
+        if (lemmaId < 0) return false;
+        termAtt.setEmpty().append(probe);
+        posAtt.setPos(posId);
+        probAtt.setProb(0.0);
+        if (lemmaId != formId) copyLemma(lemmaId);
+        recognize();
+        return true;
     }
 
     /** Records recognition without overwriting flags from other components. */
