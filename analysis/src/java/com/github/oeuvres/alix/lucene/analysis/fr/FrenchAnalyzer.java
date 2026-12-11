@@ -79,119 +79,66 @@ import opennlp.tools.postag.POSModel;
 
 /**
  * French analysis scenario used by Alix.
- *
- * <p>The analyzer owns mutable lexical resources. Expressions loaded through
- * {@link #addExpressions(List)} are compiled with the normalization
- * resources present at call time. Previously compiled expressions are not
- * rebuilt when those resources are modified later. Configure normalization
- * before adding expressions, and complete all MWE additions
- * before freezing the lexicon or starting analysis.</p>
+ * The analyzer owns mutable lexical resources. Expressions loaded through
+ * {@link #addExpressions(List)} are compiled with the normalization resources
+ * present at call time. Configure normalization before adding expressions,
+ * and complete all MWE additions before freezing the lexicon or starting analysis.
  */
 public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 {
     /** OpenNLP POS model resource. */
     private static final String POS_PATH =
         "/com/github/oeuvres/alix/fr/opennlp-fr-ud-gsd-pos-1.3-2.5.4.bin";
-
     /** Shared immutable POS model. */
-    private static final POSModel POS_MODEL =
-        LexiconHelper.loadPosModel(FrenchAnalyzer.class, POS_PATH);
-
+    private static final POSModel POS_MODEL = LexiconHelper.loadPosModel(FrenchAnalyzer.class, POS_PATH);
     /** UTF-8 resource containing written suffixes and distinct-form counts. */
     private static final String SUFFIX_PATH = "/com/github/oeuvres/alix/fr/suffixes-fr.csv";
-
     /** Minimum number of distinct inflected spellings supporting an accepted suffix. */
     private static final int SUFFIX_MIN_FORMS = 5;
-
-    /** Shared reversed-suffix automaton, compiled once for this analyzer. */
     private final CharacterRunAutomaton suffixAutomaton;
-
-    /** Diagnostic sink shared by all lexical loading operations. */
     private final Report report;
-
-    /** Shared thread-safe POS decoder for this analyzer. */
     private final PosTagger posTagger;
-
-    /** Markup parsing mode used by every tokenizer created by this analyzer. */
     private final MarkupMode markupMode;
-
-    /** Word2vec analyzer. */
     private final Analyzer word2vec;
-
-    /** Surface-token diagnostic analyzer. */
     private final Analyzer debug;
-
-    /** Tsv analyzer. */
     private final Analyzer tsv;
-
-    /** Canonical indexing analyzer. */
     private final Analyzer canonic;
-
-    /** Analyzer used only to compile MWE lexicon entries. */
     private final Analyzer mweEntryAnalyzer;
-
-    /** Compiler retained for default and corpus-specific MWE declarations. */
     private final VerbalMweCompiler mweCompiler;
-
-    /** Observation-zone analyzer. */
     private final Analyzer observation;
-
     /** Words with ending dots. */
     public final CharArraySet brevidots;
-
     /** Multi-word expressions. */
     public final MweLexicon expressions;
-
-    /** Lemma dictionary. */
+    /** Lemma dictionary shared by POS preparation and lemmatization. */
     public final LemmaLexicon lemmaLexicon;
-
-    /** Shared numerical vocabulary. */
     private final NumberFilter.Lexicon numbers;
-
-    /** Localized reference introducers. */
     private final CharArraySet references;
-
-    /** Case-sensitive unit forms mapped to dimension lemmas. */
     private final CharArrayMap<char[]> quantities;
-
     /** Surface-form normalization map, applied before linguistic analysis. */
     public final CharsMap normalizer;
-
     /** Corpus-specific lexical reductions, applied after lemmatization. */
     public final CharsMap reductions;
-
-    /** Proper names protected from lower-casing lemma lookup. */
+    /** Proper-name dictionary shared by POS preparation and lemmatization. */
     public final CharArraySet propn;
-
     /** Stop-word set. */
     public final CharArraySet stopwords;
-
     /** Function word set. */
     public final CharArraySet gramwords;
-
     /** Noise tokens set. */
     public final CharArraySet noisetokens;
-
     /** Uppercase words protected by the uppercase filter. */
     public final CharArraySet ucwords;
-
-    /** POS constraints loaded from word.csv. Configure before concurrent analysis. */
+    /** Optional external POS dictionary; null for the unrestricted decoder. */
     public final MutableTagDictionary tagDic;
 
-    /**
-     * French words with the shape of a variable, marked as variables only next to an
-     * operator: a (avoir), y, and elided clitics separated from their host, as in
-     * {@code l'<hi>enfant</hi>}. Case-sensitive. A capital A is not protected: at a sentence
-     * start it is À or a variable, never avoir.
-     */
+    /** French words with the shape of a variable, marked as variables only next to an operator. */
     private static final CharArraySet MATH_PROTECT = CharArraySet.unmodifiableSet(new CharArraySet(List.of(
-        "a", "y", "Y",
-        "c'", "d'", "j'", "l'", "m'", "n'", "s'", "t'",
+        "a", "y", "Y", "c'", "d'", "j'", "l'", "m'", "n'", "s'", "t'",
         "C'", "D'", "J'", "L'", "M'", "N'", "S'", "T'"), false));
 
     /**
      * Builds a French analyzer with the default lexical resources.
-     *
      * @throws IOException if an analyzer resource cannot be initialized
      */
     public FrenchAnalyzer() throws IOException
@@ -201,7 +148,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Builds a French analyzer with the default lexical resources and markup mode.
-     *
      * @param markupMode markup parsing mode used by the analyzer tokenizers
      * @throws IOException if an analyzer resource cannot be initialized
      */
@@ -233,7 +179,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         this.markupMode = (markupMode == null) ? MarkupMode.XML : markupMode;
         suffixAutomaton = loadSuffixAutomaton();
         final FrenchLexicons lexicons = new FrenchLexicons(this.report);
-
         numbers = lexicons.buildNumberLexicon();
         references = lexicons.buildReferences();
         quantities = lexicons.buildQuantities();
@@ -246,15 +191,11 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         brevidots = lexicons.buildBrevidots();
         propn = lexicons.buildPropn();
         ucwords = lexicons.buildUcwords();
-        // tagDic = lexicons.buildTagDictionary();
-        // posTagger = new PosTagger(POS_MODEL, tagDic);
         tagDic = null;
         posTagger = new PosTagger(POS_MODEL);
-        
         mweEntryAnalyzer = new MweEntryAnalyzer();
         mweCompiler = lexicons.buildMweCompiler(mweEntryAnalyzer);
         expressions = mweCompiler.lexicon();
-
         canonic = new CanonicAnalyzer();
         word2vec = new Word2vecAnalyzer();
         debug = new DebugAnalyzer();
@@ -264,7 +205,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Adds abbreviation forms whose final dot must remain attached.
-     *
      * @param files CSV files to load
      * @throws IOException if a file cannot be read
      */
@@ -275,12 +215,8 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Adds one MWE whose declared form is also its canonical output.
-     *
-     * <p>The expression is compiled with the normalization resources
-     * present when this method is called.</p>
-     *
      * @param expression expression to analyze and register
-     * @return {@code true} if the analyzed expression contains at least two tokens
+     * @return true if the analyzed expression contains at least two tokens
      * @throws IOException if analysis fails
      */
     public boolean addExpression(final CharSequence expression) throws IOException
@@ -290,29 +226,19 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Adds one MWE with an explicit canonical output.
-     *
-     * <p>The expression is compiled with the normalization resources
-     * present when this method is called.</p>
-     *
      * @param expression expression to analyze and register
      * @param canonical canonical form emitted when the expression is matched
-     * @return {@code true} if the analyzed expression contains at least two tokens
+     * @return true if the analyzed expression contains at least two tokens
      */
-    public boolean addExpression(
-        final CharSequence expression,
-        final CharSequence canonical)
+    public boolean addExpression(final CharSequence expression, final CharSequence canonical)
     {
         return mweCompiler.addExpression(expression, "", canonical, report);
     }
 
     /**
-     * Adds MWE files and freezes the expression lexicon.
-     *
-     * <p>Each entry is compiled with the current normalization resources.
-     * Verbal declarations expand only their initial verbal head. Explicit
-     * declarations take precedence over generated variants across all files.
-     * Call once, after any individual expression additions and before analysis.</p>
-     *
+     * Adds MWE files and freezes the expression lexicon. Each entry is compiled
+     * with the current normalization resources. Explicit declarations take
+     * precedence over generated variants. Call once before analysis.
      * @param files CSV files to load
      * @throws IOException if a file cannot be read
      */
@@ -324,7 +250,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Adds gram words.
-     *
      * @param files CSV files to load
      * @throws IOException if a file cannot be read
      */
@@ -335,7 +260,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Adds noise tokens.
-     *
      * @param files CSV files to load
      * @throws IOException if a file cannot be read
      */
@@ -346,7 +270,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Adds normalization mappings.
-     *
      * @param files CSV files to load
      * @throws IOException if a file cannot be read
      */
@@ -357,11 +280,9 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     }
 
     /**
-     * Adds corpus-specific reductions of canonical lexical forms.
-     * The first two columns of each headered CSV or TSV file contain the
-     * source and its representative. Later mappings replace earlier ones.
-     * Configure before starting analysis.
-     *
+     * Adds corpus-specific reductions of canonical lexical forms. The first
+     * two columns contain the source and its representative. Later mappings
+     * replace earlier ones. Configure before starting analysis.
      * @param files reduction dictionary files in loading order
      * @throws IOException if a file cannot be read
      */
@@ -373,7 +294,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Adds stop words.
-     *
      * @param files CSV files to load
      * @throws IOException if a file cannot be read
      */
@@ -384,7 +304,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Adds uppercase words protected by the uppercase filter.
-     *
      * @param files CSV files to load
      * @throws IOException if a file cannot be read
      */
@@ -395,20 +314,15 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Builds a French analyzer in XML mode using the corpus configuration.
-     * Loads only the lexical resources needed by this analyzer and compiles
-     * corpus-specific expressions last, after surface normalization and
-     * tokenization resources have been configured. The statistical stopword
-     * set includes corpus-specific gramwords and noise tokens. Hunspell
-     * sidecars are handled separately by the ingester.
-     *
+     * Compiles corpus-specific expressions after all normalization resources
+     * have been configured. Hunspell sidecars are handled by the ingester.
      * @param config resolved corpus configuration
      * @param report diagnostic sink, or null to suppress diagnostics
      * @return configured analyzer, to be closed by the caller
      * @throws IOException if a lexical resource cannot be loaded
      * @throws NullPointerException if config is null
      */
-    public static FrenchAnalyzer build(final IngestConfig config, final Report report)
-        throws IOException
+    public static FrenchAnalyzer build(final IngestConfig config, final Report report) throws IOException
     {
         Objects.requireNonNull(config, "config");
         final FrenchAnalyzer analyzer = new FrenchAnalyzer(
@@ -455,31 +369,21 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Selects the analyzer used for a field.
-     *
      * @param fieldName field name
      * @return analyzer assigned to the field
      */
     @Override
     protected Analyzer getWrappedAnalyzer(final String fieldName)
     {
-        if (fieldName.equals("tsv")) {
-            return tsv;
-        }
-        if (fieldName.startsWith("obs")) {
-            return observation;
-        }
-        if (fieldName.startsWith("word2vec")) {
-            return word2vec;
-        }
-        if (fieldName.startsWith("debug")) {
-            return debug;
-        }
+        if (fieldName.equals("tsv")) return tsv;
+        if (fieldName.startsWith("obs")) return observation;
+        if (fieldName.startsWith("word2vec")) return word2vec;
+        if (fieldName.startsWith("debug")) return debug;
         return canonic;
     }
 
     /**
      * Builds the canonical filter chain for running text.
-     *
      * @param stream upstream token stream
      * @return final canonical token stream
      */
@@ -495,7 +399,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         stream = new QuantityFilter(stream, quantities);
         stream = new UppercaseFilter(stream, ucwords, 4);
         stream = new MweFilter(stream, expressions);
-        stream = new PosTaggingFilter(stream, posTagger);
+        stream = new PosTaggingFilter(stream, posTagger, lemmaLexicon, propn);
         stream = new LemmaFilter(stream, lemmaLexicon, propn);
         if (reductions.size() != 0) {
             stream = new ReplaceFilter(stream, reductions, ReplaceFilter.Mode.LEMMA);
@@ -507,15 +411,13 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     /**
      * Loads suffixes supported by at least the configured number of distinct
      * inflected forms and compiles the shared automaton.
-     *
      * @return shared automaton recognizing reversed suffixes
      * @throws IOException if the resource is missing, invalid or unreadable
      */
     private CharacterRunAutomaton loadSuffixAutomaton() throws IOException
     {
         try (CSVReader csv = new CSVReader(FrenchAnalyzer.class, SUFFIX_PATH)) {
-            final List<String> suffixes = LexiconHelper.loadForms(
-                csv, SKIP, 0, 1, SUFFIX_MIN_FORMS, report);
+            final List<String> suffixes = LexiconHelper.loadForms(csv, SKIP, 0, 1, SUFFIX_MIN_FORMS, report);
             return NonwordFilter.compile(suffixes);
         }
         catch (UncheckedIOException | IllegalArgumentException e) {
@@ -523,9 +425,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         }
     }
 
-    /**
-     * Analyzer for vertical lemmatisation, lemmatize, but keep function words.
-     */
+    /** Analyzer for vertical lemmatization, retaining function words. */
     public class TsvAnalyzer extends Analyzer
     {
         /** Creates the diagnostic TSV analyzer. */
@@ -544,20 +444,15 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         {
             final Tokenizer tokenizer = new MarkupTokenizer(brevidots, markupMode);
             TokenStream ts = tokenizer;
-            ts = new MarkupZoneFilter(
-                ts,
+            ts = new MarkupZoneFilter(ts,
                 "@ana='noindex' | bibl | biblStruct | formula | head | listBibl | table | teiHeader",
-                MarkupZoneFilter.Mode.EXCLUDE
-            );
+                MarkupZoneFilter.Mode.EXCLUDE);
             ts = canonicChain(ts);
             return new TokenStreamComponents(tokenizer, ts);
         }
     }
 
-    /**
-     * Analyzer for word2vec, lemmatize, but keep function words
-     * (useful to separate words by pos)
-     */
+    /** Analyzer for Word2Vec training, retaining function words. */
     public class Word2vecAnalyzer extends Analyzer
     {
         /** Creates the Word2Vec training analyzer. */
@@ -576,25 +471,19 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         {
             final Tokenizer tokenizer = new MarkupTokenizer(brevidots, markupMode);
             TokenStream stream = tokenizer;
-            stream = new MarkupZoneFilter(
-                stream,
+            stream = new MarkupZoneFilter(stream,
                 "@ana='noindex' | bibl | biblStruct | formula | head | label | listBibl | table | teiHeader | @ana='noindex' ",
-                MarkupZoneFilter.Mode.EXCLUDE
-            );
+                MarkupZoneFilter.Mode.EXCLUDE);
             stream = canonicChain(stream);
-            stream = new CleanupFilter(stream, fieldName, noisetokens, null); // keep function words
+            stream = new CleanupFilter(stream, fieldName, noisetokens, null);
             return new TokenStreamComponents(tokenizer, stream);
         }
     }
 
-    /**
-     * Analyzer for canonical French indexing fields.
-     */
+    /** Analyzer for canonical French indexing fields. */
     public class CanonicAnalyzer extends Analyzer
     {
-        /**
-         * Builds a canonical analyzer.
-         */
+        /** Builds a canonical analyzer. */
         public CanonicAnalyzer()
         {
             super(PER_FIELD_REUSE_STRATEGY);
@@ -602,7 +491,6 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
         /**
          * Creates the canonical analysis chain.
-         *
          * @param fieldName field name
          * @return reusable token-stream components
          */
@@ -616,9 +504,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         }
     }
 
-    /**
-     * Surface-token analyzer retaining punctuation and symbols for diagnostics.
-     */
+    /** Surface-token analyzer retaining punctuation and symbols for diagnostics. */
     public class DebugAnalyzer extends Analyzer
     {
         /** Creates the surface-token diagnostic analyzer. */
@@ -637,11 +523,9 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         {
             final Tokenizer tokenizer = new MarkupTokenizer(brevidots, markupMode);
             TokenStream stream = tokenizer;
-            stream = new MarkupZoneFilter(
-                    stream,
+            stream = new MarkupZoneFilter(stream,
                 "bibl | formula | head | listBibl | note | table | teiHeader",
-                MarkupZoneFilter.Mode.EXCLUDE
-            );
+                MarkupZoneFilter.Mode.EXCLUDE);
             stream = new FrenchCliticSplitFilter(stream);
             stream = new MarkupBoundaryFilter(stream);
             return new TokenStreamComponents(tokenizer, stream);
@@ -650,18 +534,13 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
 
     /**
      * Analyzer used to compile plain-text MWE declarations and verbal forms.
-     *
-     * <p>Only lexical segmentation and normalization are applied. Numerical
-     * aggregation, uppercase cleanup, POS tagging and lemmatization are omitted.
-     * Unconditional lemma aliases would introduce false matches for fixed
-     * expressions, such as de faire for de fait.
-     * Verbal inflections are supplied separately by the MWE compiler.</p>
+     * Only lexical segmentation and normalization are applied. Verbal
+     * inflections are supplied separately by the MWE compiler.
      */
     private final class MweEntryAnalyzer extends Analyzer
     {
         /**
          * Creates the MWE-entry compilation chain.
-         *
          * @param fieldName synthetic field name supplied by the loader
          * @return reusable token-stream components
          */
@@ -676,22 +555,17 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         }
     }
 
-    /**
-     * Analyzer restricted to TEI observation zones.
-     */
+    /** Analyzer restricted to TEI observation zones. */
     public class ObservationAnalyzer extends Analyzer
     {
-        /**
-         * Builds an observation analyzer.
-         */
+        /** Builds an observation analyzer. */
         public ObservationAnalyzer()
         {
-            super();
+            super(PER_FIELD_REUSE_STRATEGY);
         }
 
         /**
          * Creates the observation-zone analysis chain.
-         *
          * @param fieldName field name
          * @return reusable token-stream components
          */
@@ -700,11 +574,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         {
             final Tokenizer tokenizer = new MarkupTokenizer(brevidots, markupMode);
             TokenStream ts = tokenizer;
-            ts = new MarkupZoneFilter(
-                ts,
-                "@data-tei-type=\"observation\"",
-                MarkupZoneFilter.Mode.INCLUDE
-            );
+            ts = new MarkupZoneFilter(ts, "@data-tei-type=\"observation\"", MarkupZoneFilter.Mode.INCLUDE);
             ts = canonicChain(ts);
             return new TokenStreamComponents(tokenizer, ts);
         }

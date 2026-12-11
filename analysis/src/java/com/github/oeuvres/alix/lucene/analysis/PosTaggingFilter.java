@@ -47,7 +47,9 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 
+import org.apache.lucene.analysis.CharArraySet;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
@@ -59,64 +61,65 @@ import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ProbAttribute;
+import com.github.oeuvres.alix.util.LemmaLexicon;
 
 import opennlp.tools.util.Sequence;
 
 /**
  * Completes unassigned POS annotations in sentence-sized chunks.
- *
- * <p>Only {@link Upos#TOKEN} is eligible for statistical assignment. An
- * existing grammatical POS constrains decoding through {@link Upos#base()},
- * without replacing the original tag. Other technical tags are preserved;
- * XML and empty terms are omitted. Structural boundaries are submitted as
- * periods. Each submitted token remains one model token, including MWEs.</p>
- *
- * <p>Before decoding, deterministic upstream structural, numerical and
- * specialized categories are marked with {@link
- * com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags#RECOGNIZED}.
- * Ordinary POS predictions never establish lexical recognition.</p>
- *
- * <p>Sentence-initial lowercasing is confined to unassigned tokens and uses
- * the model's dictionary. Terms, lemmas, offsets and positions are unchanged.
- * A failed decode leaves the upstream annotations intact.</p>
+ * Existing grammatical tags constrain decoding without being overwritten.
+ * Sentence-initial capitalized common words are lowercased for model input
+ * only, except protected proper names. A unique lexical POS constrains
+ * decoding; ambiguous forms and protected names remain unconstrained.
+ * An opening guillemet or curly double quote also establishes a local
+ * lexical start for the following token. This does not change punctuation
+ * tags, sentence segmentation or token attributes.
+ * Unprotected capitalized grammatical words with a unique POS receive the
+ * same treatment inside a sentence. Acronyms, single letters, keywords and
+ * upstream annotations are not subjected to this lexical preparation.
+ * Terms, lemmas, offsets and positions are unchanged. A failed decode leaves
+ * the upstream annotations intact.
  */
 public class PosTaggingFilter extends TokenFilter
 {
     /** Maximum number of Lucene tokens buffered in one tagging chunk. */
     public static final int SENTMAX = 300;
 
-    /** Current token POS, including authoritative upstream annotations. */
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
-
-    /** Buffered token states for the current sentence or chunk. */
     private TokenStateQueue queue;
-
-    /** Queue index to corresponding tagger-token index, or {@code -1} when omitted. */
     private final int[] queueToTagIndex = new int[SENTMAX];
-
-    /** Whether the next lexical token is the first lexical token of a sentence. */
     private boolean sentenceStart = true;
-
-    /** Shared POS decoder. */
+    /** Opening quote awaiting its first lexical token, across chunk boundaries. */
+    private boolean quoteStart;
     private final PosTagger tagger;
+    private final LemmaLexicon lexicon;
+    private final CharArraySet propn;
 
     /**
-     * Creates a POS tagging filter.
-     *
+     * Creates a POS filter without lexical input preparation.
      * @param input upstream token stream
      * @param tagger shared POS decoder
-     * @throws NullPointerException if {@code tagger} is {@code null}
      */
-    public PosTaggingFilter(
-        final TokenStream input,
-        final PosTagger tagger
-    ) {
+    public PosTaggingFilter(final TokenStream input, final PosTagger tagger)
+    {
+        this(input, tagger, null, null);
+    }
+
+    /**
+     * Creates a POS filter with optional lexical input preparation.
+     * @param input upstream token stream
+     * @param tagger shared POS decoder
+     * @param lexicon common-word lemma lexicon, or null to disable preparation
+     * @param propn proper-name set, or null if unavailable
+     * @throws NullPointerException if tagger is null
+     */
+    public PosTaggingFilter(final TokenStream input, final PosTagger tagger,
+        final LemmaLexicon lexicon, final CharArraySet propn)
+    {
         super(input);
-        if (tagger == null) {
-            throw new NullPointerException("tagger");
-        }
-        this.tagger = tagger;
-        // Register attributes before the queue clones the attribute source.
+        this.tagger = Objects.requireNonNull(tagger, "tagger");
+        this.lexicon = lexicon;
+        this.propn = propn;
         addAttribute(CharTermAttribute.class);
         addAttribute(FlagsAttribute.class);
         addAttribute(LemmaAttribute.class);
@@ -125,39 +128,30 @@ public class PosTaggingFilter extends TokenFilter
     }
 
     /**
-     * Emits the next buffered and POS-tagged token, filling and tagging a new
-     * sentence or chunk when the queue is empty.
-     *
-     * @return {@code true} when a token is emitted; {@code false} at end of stream
+     * Emits the next buffered and POS-tagged token.
+     * @return true when a token is emitted, false at end of stream
      * @throws IOException if the upstream token stream cannot be read
      */
     @Override
     public final boolean incrementToken() throws IOException
     {
         ensureQueue();
-
         if (!queue.isEmpty()) {
             clearAttributes();
             queue.removeFirst(this);
             return true;
         }
-
         fillQueue();
-        if (queue.isEmpty()) {
-            return false;
-        }
-
+        if (queue.isEmpty()) return false;
         tagBufferedQueue();
-
         clearAttributes();
         queue.removeFirst(this);
         return true;
     }
 
     /**
-     * Resets this filter and its sentence-start state for a new input stream.
-     *
-     * @throws IOException if the upstream token stream cannot be reset
+     * Resets the filter for another input stream.
+     * @throws IOException if the upstream stream cannot be reset
      */
     @Override
     public void reset() throws IOException
@@ -166,40 +160,31 @@ public class PosTaggingFilter extends TokenFilter
         ensureQueue();
         queue.clear();
         sentenceStart = true;
+        quoteStart = false;
     }
 
     /** Creates the token-state queue on first use. */
     private void ensureQueue()
     {
-        if (queue == null) {
-            queue = new TokenStateQueue(SENTMAX, this);
-        }
+        if (queue == null) queue = new TokenStateQueue(SENTMAX, this);
     }
 
     /**
-     * Reads upstream tokens until a sentence boundary, {@link #SENTMAX}, or
-     * end of input is reached. The boundary token itself is included.
+     * Buffers tokens up to a boundary, the chunk limit, or end of input.
      * @throws IOException if the upstream token stream cannot be read
      */
     private void fillQueue() throws IOException
     {
         while (queue.size() < SENTMAX) {
             clearAttributes();
-            if (!input.incrementToken()) {
-                return;
-            }
-
+            if (!input.incrementToken()) return;
             queue.addLast(this);
-            if (isSentenceBoundary(posAtt.getPos())) {
-                return;
-            }
+            if (isSentenceBoundary(posAtt.getPos())) return;
         }
     }
 
     /**
-     * Tests whether a deterministic upstream category establishes recognition.
-     * This test must run before statistical POS assignment; ordinary lexical
-     * categories, including PROPN, are not evidence of recognition.
+     * Identifies POS categories establishing deterministic recognition.
      * @param tag upstream category
      * @return true for an authoritative structural or specialized category
      */
@@ -212,23 +197,60 @@ public class PosTaggingFilter extends TokenFilter
     }
 
     /**
-     * Tests whether an upstream structural POS code ends a sentence-sized
-     * tagging unit.
-     *
+     * Tests whether a tag ends a sentence-sized tagging unit.
      * @param pos upstream POS code
-     * @return {@code true} for section, paragraph, sentence, or structural boundaries
+     * @return true for a structural or sentence boundary
      */
     private static boolean isSentenceBoundary(final int pos)
     {
-        return pos == PUNCTsection.ordinal()
-            || pos == PUNCTpara.ordinal()
-            || pos == PUNCTsent.ordinal()
-            || pos == PUNCTstruct.ordinal();
+        return pos == PUNCTsection.ordinal() || pos == PUNCTpara.ordinal()
+            || pos == PUNCTsent.ordinal() || pos == PUNCTstruct.ordinal();
     }
 
     /**
-     * Decodes the buffered tokens with authoritative upstream POS constraints,
-     * then writes model predictions only to unassigned tokens.
+     * Identifies grammatical categories eligible for sentence-internal preparation.
+     * @param pos unique lexical base POS, possibly null
+     * @return true for the selected grammatical categories
+     */
+    private static boolean isGrammatical(final Upos pos)
+    {
+        return pos == Upos.ADP || pos == Upos.AUX || pos == Upos.CCONJ
+            || pos == Upos.DET || pos == Upos.INTJ || pos == Upos.PART
+            || pos == Upos.PRON || pos == Upos.SCONJ || pos == Upos.ADV;
+    }
+
+    /**
+     * Prepares one unassigned capitalized word without modifying its token state.
+     * Protected proper names retain their spelling and remain unconstrained.
+     * Other words with a unique lexical POS may constrain decoding.
+     * @param word model input word
+     * @param atSentenceStart true at a sentence or opening-quotation lexical start
+     * @param forcedTags parallel model constraints
+     * @param index model token index
+     * @return prepared model input word
+     */
+    private String prepareWord(final String word, final boolean atSentenceStart,
+        final String[] forcedTags, final int index)
+    {
+        if (lexicon == null || word.length() < 2
+                || !(Character.isUpperCase(word.charAt(0)) || Character.isTitleCase(word.charAt(0)))
+                || Character.isUpperCase(word.charAt(1))) return word;
+        if (propn != null && propn.contains(word)) return word;
+        final String lower = word.toLowerCase(Locale.ROOT);
+        final int posId = lexicon.uniquePos(lexicon.ord(lower));
+        if (posId == LemmaLexicon.ANY_POS) return word;
+        final Upos lexical = posId > 0 ? Upos.get(posId) : null;
+        final Upos base = lexical == null ? null : lexical.base();
+        if (base == PROPN) return word;
+        if (!atSentenceStart && !isGrammatical(base)) return word;
+        if (base != null && base != Upos.X && base != Upos.PUNCT
+                && base != Upos.SYM) forcedTags[index] = base.name();
+        return lower;
+    }
+
+    /**
+     * Decodes the buffered tokens with upstream and lexical constraints, then
+     * writes model predictions only to unassigned tokens.
      */
     private void tagBufferedQueue()
     {
@@ -238,7 +260,6 @@ public class PosTaggingFilter extends TokenFilter
         Arrays.fill(queueToTagIndex, 0, n, -1);
         int count = 0;
         boolean unresolved = false;
-
         for (int i = 0; i < n; i++) {
             final AttributeSource slot = queue.get(i);
             final Upos tag = Upos.get(slot.getAttribute(PosAttribute.class).getPos());
@@ -251,51 +272,51 @@ public class PosTaggingFilter extends TokenFilter
                 flags.setFlags(flags.getFlags() | RECOGNIZED);
             }
             final Upos base = tag.base();
-            if (base != null || tag == XML) {
-                slot.getAttribute(ProbAttribute.class).setProb(1.0);
-            }
+            if (base != null || tag == XML) slot.getAttribute(ProbAttribute.class).setProb(1.0);
             if (tag == XML) continue;
-
             if (isSentenceBoundary(tag.ordinal())) {
                 sentence[count] = ".";
                 forcedTags[count++] = PUNCT.name();
                 sentenceStart = true;
+                quoteStart = false;
                 continue;
             }
-
             final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
             if (term.length() == 0) continue;
-            // The model must see a lexical value, not the preserved XML serialization.
             final LemmaAttribute lemma = slot.getAttribute(LemmaAttribute.class);
-            String word = slot.getAttribute(KeywordAttribute.class).isKeyword() && lemma.length() != 0
-                ? lemma.value() : term.toString();
-            if (base != PUNCT) {
-                if (sentenceStart && tag == TOKEN && !tagger.hasTag(word, PROPN.name())) {
-                    final String lower = word.toLowerCase(Locale.ROOT);
-                    final String[] tags = tagger.tags(lower);
-                    if (tags != null && tags.length != 0) word = lower;
+            final boolean keyword = slot.getAttribute(KeywordAttribute.class).isKeyword();
+            String word = keyword && lemma.length() != 0 ? lemma.value() : term.toString();
+            forcedTags[count] = base == null ? null : base.name();
+            if (base == PUNCT) {
+                // The tokenizer owns punctuation classification and actual boundaries.
+                // Here only lexical preparation is affected, not the token stream.
+                if (term.length() == 1) {
+                    final char ch = term.charAt(0);
+                    if (ch == '«' || ch == '“') quoteStart = true;
+                    else if (ch == '»' || ch == '”') quoteStart = false;
+                }
+            }
+            else {
+                if (tag == TOKEN && !keyword) {
+                    word = prepareWord(word, sentenceStart || quoteStart, forcedTags, count);
                 }
                 sentenceStart = false;
+                quoteStart = false;
             }
             if (tag == TOKEN) {
                 queueToTagIndex[i] = count;
                 unresolved = true;
             }
-            sentence[count] = word;
-            forcedTags[count] = base == null ? null : base.name();
-            count++;
+            sentence[count++] = word;
         }
-
         if (!unresolved) return;
         final String[] words = count == n ? sentence : Arrays.copyOf(sentence, count);
         final String[] constraints = count == n ? forcedTags : Arrays.copyOf(forcedTags, count);
         final Sequence sequence = tagger.tag(words, constraints);
         if (sequence == null) return;
-
         final List<String> tags = sequence.getOutcomes();
         final double[] probabilities = sequence.getProbs();
         if (tags.size() != count || probabilities.length != count) return;
-        // Do not apply a partial or unconstrained result.
         for (int i = 0; i < count; i++) {
             if (constraints[i] != null && !constraints[i].equals(tags.get(i))) return;
         }
