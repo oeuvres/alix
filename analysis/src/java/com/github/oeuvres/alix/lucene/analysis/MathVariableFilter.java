@@ -75,6 +75,10 @@ public final class MathVariableFilter extends TokenFilter
     private final CharArraySet conjunctions;
     /** 0: inactive; 1: expect separator; 2: expect another label. */
     private int enumerationState;
+    /** Base letter of the most recent indexed operand, or zero. */
+    private char indexedBase;
+    /** Indexed operand base immediately before an operator, or zero. */
+    private char indexedAcrossOperator;
     /** Buffered tokens awaiting a decision. */
     private TokenStateQueue queue;
     /** Upstream end reached. */
@@ -166,7 +170,8 @@ public final class MathVariableFilter extends TokenFilter
         if (slot == null) return false;
         if (slot.getAttribute(PosAttribute.class).getPos() != Upos.TOKEN.ordinal()) return false;
         if (slot.getAttribute(KeywordAttribute.class).isKeyword()) return false;
-        return operandShape(slot.getAttribute(CharTermAttribute.class));
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        return operandShape(term) || shortAlias(term) || hyphenChain(term);
     }
 
     /** Forgets the operator context, at a barrier or reset. */
@@ -174,6 +179,7 @@ public final class MathVariableFilter extends TokenFilter
     {
         history[0] = history[1] = history[2] = OTHER;
         enumerationState = 0;
+        indexedBase = indexedAcrossOperator = 0;
     }
 
     /**
@@ -284,11 +290,11 @@ public final class MathVariableFilter extends TokenFilter
     /**
      * Tests a short all-uppercase label from the A–G experimental alphabet.
      * @param term original spelling
-     * @return true for two or three letters
+     * @return true for two to four letters
      */
     private static boolean enumerationShape(final CharSequence term)
     {
-        if (term.length() < 2 || term.length() > 3) return false;
+        if (term.length() < 2 || term.length() > 4) return false;
         for (int i = 0; i < term.length(); i++) {
             if (term.charAt(i) < 'A' || term.charAt(i) > 'G') return false;
         }
@@ -614,6 +620,8 @@ public final class MathVariableFilter extends TokenFilter
     private void remember(final AttributeSource slot)
     {
         if (barrier(slot)) clearHistory();
+        indexedAcrossOperator = mathSeparator(slot) ? indexedBase : 0;
+        indexedBase = indexedOperandBase(slot);
         if (enumerationState == 1) {
             enumerationState = enumerationSeparator(slot) ? 2 : 0;
         }
@@ -690,6 +698,74 @@ public final class MathVariableFilter extends TokenFilter
     }
 
     /**
+     * Tests a capital followed by a lowercase ASCII letter, potentially an OCR
+     * rendering of an index. Shape alone is never sufficient evidence.
+     * @param term original spelling
+     * @return true for a two-letter candidate
+     */
+    private static boolean shortAlias(final CharSequence term)
+    {
+        return term.length() == 2 && term.charAt(0) >= 'A' && term.charAt(0) <= 'Z'
+            && term.charAt(1) >= 'a' && term.charAt(1) <= 'z';
+    }
+
+    /**
+     * Returns a single Latin uppercase base with an explicit digit or subscript.
+     * @param slot token, possibly null
+     * @return base letter, or zero for an unsupported shape
+     */
+    static char indexedOperandBase(final AttributeSource slot)
+    {
+        if (slot == null) return 0;
+        final int pos = slot.getAttribute(PosAttribute.class).getPos();
+        if (pos != Upos.TOKEN.ordinal() && pos != Upos.SYMmath.ordinal()) return 0;
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        if (term.length() < 2 || term.charAt(0) < 'A' || term.charAt(0) > 'Z') return 0;
+        for (int i = 1; i < term.length(); i++) {
+            final char c = term.charAt(i);
+            if (!Char.isSubscript(c) && !(c >= '0' && c <= '9')) return 0;
+        }
+        return term.charAt(0);
+    }
+
+    /**
+     * Tests an explicit operator or dash, the latter only used with indexed operands.
+     * @param slot token, possibly null
+     * @return true for a possible mathematical separator
+     */
+    private static boolean mathSeparator(final AttributeSource slot)
+    {
+        if (slot == null) return false;
+        if (operator(slot)) return true;
+        if (slot.getAttribute(PosAttribute.class).getPos() != Upos.PUNCTclause.ordinal()) return false;
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        return term.length() == 1 && "-‐‑–—−".indexOf(term.charAt(0)) >= 0;
+    }
+
+    /**
+     * Tests three or more hyphen-separated single uppercase Latin letters.
+     * All-Roman chains are reserved for NumberFilter.
+     * @param term original spelling
+     * @return true for a compact non-Roman chain
+     */
+    private static boolean hyphenChain(final CharSequence term)
+    {
+        if (term.length() < 5 || (term.length() & 1) == 0) return false;
+        boolean nonRoman = false;
+        for (int i = 0; i < term.length(); i++) {
+            final char c = term.charAt(i);
+            if ((i & 1) != 0) {
+                if ("-‐‑".indexOf(c) < 0) return false;
+            }
+            else {
+                if (c < 'A' || c > 'Z') return false;
+                if (!Char.isRoman(c)) nonRoman = true;
+            }
+        }
+        return nonRoman;
+    }
+
+    /**
      * Decides whether the first buffered candidate is a variable.
      * @param token first buffered candidate
      * @return true if the token must be marked
@@ -700,6 +776,12 @@ public final class MathVariableFilter extends TokenFilter
         final CharTermAttribute spelling = token.getAttribute(CharTermAttribute.class);
         if (spelling.length() > 1 && uppercaseLabel(spelling, spelling.length())
                 && isProtected(spelling, spelling.length())) return false;
+        if (shortAlias(spelling)) {
+            if (isProtected(spelling, spelling.length())) return false;
+            return indexedAcrossOperator == spelling.charAt(0)
+                || (mathSeparator(at(1)) && indexedOperandBase(at(2)) == spelling.charAt(0));
+        }
+        if (hyphenChain(spelling)) return !isProtected(spelling, spelling.length());
         if (enumerationState == 2 && enumerationLabel(token)) return true;
         if (enumeration(token)) {
             enumerationState = 2;

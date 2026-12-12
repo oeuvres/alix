@@ -396,12 +396,12 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         stream = new MathVariableFilter(stream, new CharArraySet[] {MATH_PROTECT, ucwords}, MATH_CONJUNCTIONS);
         stream = new FrenchCliticSplitFilter(stream);
         stream = new ReplaceFilter(stream, normalizer);
-        stream = new NumberFilter(stream, numbers);
+        stream = new NumberFilter(stream, numbers, ucwords);
         stream = new AgeFilter(stream);
         stream = new ReferenceFilter(stream, references);
         stream = new QuantityFilter(stream, quantities);
         stream = new MweFilter(stream, expressions);
-        stream = new PosTaggingFilter(stream, posTagger, lemmaLexicon, propn, ucwords, gramwords);
+        stream = new PosTaggingFilter(stream, posTagger, lemmaLexicon, propn, ucwords, gramwords, brevidots);
         stream = new LemmaFilter(stream, lemmaLexicon, propn, ucwords);
         if (reductions.size() != 0) {
             stream = new ReplaceFilter(stream, reductions, ReplaceFilter.Mode.LEMMA);

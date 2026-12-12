@@ -203,7 +203,8 @@ public final class MarkupBoundaryFilter extends TokenFilter
 
     /**
      * Tests the visible surface of the token following candidate punctuation.
-     * Existing boundaries, other punctuation and symbols are not lexical tokens.
+     * Existing boundaries, other punctuation, symbols and explicitly indexed
+     * mathematical operands are not lexical tokens.
      * @return true if the current lexical token starts with an uppercase or titlecase letter
      */
     private boolean isCapitalizedLexical()
@@ -211,7 +212,8 @@ public final class MarkupBoundaryFilter extends TokenFilter
         if (termAtt.length() == 0) return false;
         final Upos pos = Upos.get(posAtt.getPos());
         return pos != null && pos != XML && pos.base() != PUNCT && pos.base() != SYM
-            && Char.isUpperOrTitleCase(termAtt.charAt(0));
+            && Char.isUpperOrTitleCase(termAtt.charAt(0))
+            && MathVariableFilter.indexedOperandBase(this) == 0;
     }
 
     /**

@@ -143,6 +143,11 @@ public final class NumberFilter extends CompoundFilterBase
     private static final int LOOKAHEAD = 32;
     private static final BigInteger ZERO = BigInteger.ZERO;
     private final Lexicon lexicon;
+    /** Optional protected acronyms, not interpreted as experimental stages. */
+    private final CharArraySet ucwords;
+    /** Last accepted stage, retained across at most one list separator. */
+    private String previousStage;
+    private boolean stageSeparated;
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
     private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
@@ -157,8 +162,32 @@ public final class NumberFilter extends CompoundFilterBase
      */
     public NumberFilter(final TokenStream input, final Lexicon lexicon)
     {
+        this(input, lexicon, null);
+    }
+
+    /**
+     * Creates a number filter with optional protected acronyms.
+     * @param input upstream stream
+     * @param lexicon shared numerical dictionary
+     * @param ucwords protected uppercase forms
+     */
+    public NumberFilter(final TokenStream input, final Lexicon lexicon, final CharArraySet ucwords)
+    {
         super(input, LOOKAHEAD);
         this.lexicon = Objects.requireNonNull(lexicon, "lexicon");
+        this.ucwords = ucwords;
+    }
+
+    /**
+     * Resets both numerical lookahead and stage context.
+     * @throws IOException if the input cannot reset
+     */
+    @Override
+    public void reset() throws IOException
+    {
+        super.reset();
+        previousStage = null;
+        stageSeparated = false;
     }
 
     /**
@@ -201,7 +230,8 @@ public final class NumberFilter extends CompoundFilterBase
     @Override
     protected boolean canJoin(final AttributeSource token)
     {
-        return super.canJoin(token) && !blocksNumber(token.getAttribute(PosAttribute.class).getPos());
+        return super.canJoin(token) && (!blocksNumber(token.getAttribute(PosAttribute.class).getPos())
+            || stageSeparator(token));
     }
 
     /**
@@ -212,8 +242,23 @@ public final class NumberFilter extends CompoundFilterBase
     @Override
     protected boolean compound() throws IOException
     {
+        final AttributeSource head = at(0);
+        if (head.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 1) {
+            previousStage = null;
+            stageSeparated = false;
+        }
+        final String stage = stageAt(0);
+        if (stage != null && (stage.length() > 2 || relatedStages(previousStage, stage)
+                || relatedStages(stage, stageAt(1))
+                || (stageSeparator(at(1)) && relatedStages(stage, stageAt(2))))) {
+            merge(1, false);
+            emitStage(stage);
+            return true;
+        }
         final Match match = parseNumber();
         if (match == null) return false;
+        previousStage = null;
+        stageSeparated = false;
         merge(match.end, true);
         final Upos pos = isOrdinal(match.value) ? ADJord
             : match.figure ? NUMcard : NUMword;
@@ -232,18 +277,23 @@ public final class NumberFilter extends CompoundFilterBase
     @Override
     protected void unmatched(final boolean attempted)
     {
+        if (stageSeparator(this) && !keywordAtt.isKeyword() && previousStage != null && !stageSeparated) {
+            stageSeparated = true;
+            return;
+        }
+        previousStage = null;
+        stageSeparated = false;
         if (keywordAtt.isKeyword() || blocksNumber(posAtt.getPos())) return;
         // A whole-token notation does not require compound eligibility or lookahead.
         if (posAtt.getPos() == TOKEN.ordinal() && termAtt.length() > 1
                 && Char.isRoman(termAtt.charAt(0))) {
             final String raw = termAtt.toString();
-            final String stage = romanStage(raw);
-            final String range = stage == null ? romanSequence(raw) : null;
-            final String dotted = stage == null && range == null ? dottedRoman(raw) : null;
-            if (stage != null || range != null || dotted != null) {
-                posAtt.setPos((stage != null ? SYM : NUMcard).ordinal());
+            final String range = romanSequence(raw);
+            final String dotted = range == null ? dottedRoman(raw) : null;
+            if (range != null || dotted != null) {
+                posAtt.setPos(NUMcard.ordinal());
                 lemmaAtt.setEmpty();
-                lemmaAtt.append(stage != null ? stage : range != null ? range : dotted);
+                lemmaAtt.append(range != null ? range : dotted);
                 // Neither a stage nor a range is a scalar for Age/QuantityFilter.
                 keywordAtt.setKeyword(true);
                 return;
@@ -317,7 +367,7 @@ public final class NumberFilter extends CompoundFilterBase
      * @param lemma upstream lemma value
      * @return canonical numeric category, or null for a noncandidate
      */
-    private static Upos numericCandidate(final CharSequence lemma)
+    static Upos numericCandidate(final CharSequence lemma)
     {
         final int length = lemma.length();
         if (length == 0) return null;
@@ -672,15 +722,15 @@ public final class NumberFilter extends CompoundFilterBase
     /**
      * Recognizes an uppercase canonical Roman numeral followed by an
      * experimental subdivision letter A–D (case-insensitive suffix).
-     * A standalone valid numeral takes precedence, and single-letter
-     * prefixes are left ambiguous (for example IA or VA).
+     * A standalone valid numeral takes precedence. Single-letter prefixes
+     * are returned as candidates and require neighbouring stage evidence.
      * @param raw original spelling
      * @return uppercase label or null
      */
     private String romanStage(final String raw)
     {
         final int end = raw.length() - 1;
-        if (end < 2 || end > 15) return null;
+        if (end < 1 || end > 15) return null;
         final char suffix = Character.toUpperCase(raw.charAt(end));
         if (suffix < 'A' || suffix > 'D') return null;
         for (int i = 0; i < end; i++) {
@@ -688,9 +738,68 @@ public final class NumberFilter extends CompoundFilterBase
         }
         final String prefix = raw.substring(0, end);
         final String value = normalizeRoman(prefix);
-        if (value == null || value.startsWith("?")) return null;
+        if (value == null) return null;
         final String label = prefix + suffix;
         return normalizeRoman(label) == null ? label : null;
+    }
+
+    /**
+     * Returns an unprotected stage candidate at a buffered position.
+     * @param index token index relative to the head
+     * @return normalized stage candidate, or null
+     * @throws IOException if lookahead fails
+     */
+    private String stageAt(final int index) throws IOException
+    {
+        final AttributeSource slot = at(index);
+        if (slot == null || slot.getAttribute(KeywordAttribute.class).isKeyword()
+                || slot.getAttribute(PosAttribute.class).getPos() != TOKEN.ordinal()
+                || slot.getAttribute(PositionLengthAttribute.class).getPositionLength() != 1
+                || slot.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() == 0) return null;
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        if (term.length() < 2 || term.length() > 16 || !Char.isRoman(term.charAt(0))
+                || (ucwords != null && ucwords.contains(term))) return null;
+        return romanStage(term.toString());
+    }
+
+    /**
+     * Tests a local enumeration of different subdivisions of the same Roman stage.
+     * @param left first candidate
+     * @param right second candidate
+     * @return true for sibling labels, for example IA and IB
+     */
+    private static boolean relatedStages(final String left, final String right)
+    {
+        if (left == null || right == null || left.length() != right.length() || left.equals(right)) return false;
+        return left.regionMatches(0, right, 0, left.length() - 1);
+    }
+
+    /**
+     * Tests a comma or semicolon separating stage labels.
+     * @param slot live or buffered token
+     * @return true for an eligible punctuation separator
+     */
+    private static boolean stageSeparator(final AttributeSource slot)
+    {
+        if (slot == null || slot.getAttribute(PosAttribute.class).getPos() != PUNCTclause.ordinal()
+                || slot.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 1
+                || slot.getAttribute(PositionLengthAttribute.class).getPositionLength() != 1) return false;
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        return term.length() == 1 && (term.charAt(0) == ',' || term.charAt(0) == ';');
+    }
+
+    /**
+     * Annotates an accepted stage without collapsing adjacent positions.
+     * @param stage normalized experimental label
+     */
+    private void emitStage(final String stage)
+    {
+        posAtt.setPos(SYM.ordinal());
+        lemmaAtt.setEmpty();
+        lemmaAtt.append(stage);
+        keywordAtt.setKeyword(true);
+        previousStage = stage;
+        stageSeparated = false;
     }
 
     /**

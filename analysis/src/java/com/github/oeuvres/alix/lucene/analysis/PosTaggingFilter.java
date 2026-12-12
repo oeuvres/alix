@@ -72,8 +72,9 @@ import opennlp.tools.util.Sequence;
  * of sentence position. Exact-case lexical evidence and protected names
  * take precedence over lowercase evidence. Attested grammatical readings constrain decoding, including ambiguous readings. Open-class lowercase matches are evidence for model
  * input preparation, not proof against an unknown proper-name reading.
- * All-uppercase spellings are prepared only if a grammatical reading exists
- * and there is no explicit uppercase protection.
+ * Unprotected uppercase lexical forms use the same model input preparation
+ * as title-case lexical forms. Known lexical abbreviations exclude PROPN
+ * when no stronger lexical or name evidence applies.
  * Keywords and upstream annotations are not subjected to this preparation.
  * Sentence boundaries are supplied by upstream events.
  * Terms, lemmas, offsets and positions are unchanged. A failed decode leaves
@@ -88,6 +89,11 @@ public class PosTaggingFilter extends TokenFilter
     private static final Upos[] STANDARD_POS = Arrays.stream(Upos.values())
         .filter(tag -> tag.base() == tag).toArray(Upos[]::new);
 
+    /** Model labels admissible for a listed lexical abbreviation without a name reading. */
+    private static final String[] ABBREVIATION_POS = Arrays.stream(STANDARD_POS)
+        .filter(tag -> tag != PROPN && tag != PUNCT && tag != Upos.SYM)
+        .map(Upos::name).toArray(String[]::new);
+
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private TokenStateQueue queue;
     private final int[] queueToTagIndex = new int[SENTMAX];
@@ -96,6 +102,7 @@ public class PosTaggingFilter extends TokenFilter
     private final CharArraySet propn;
     private final CharArraySet ucwords;
     private final CharArraySet gramwords;
+    private final CharArraySet brevidots;
 
     /**
      * Creates a POS filter without lexical input preparation.
@@ -149,12 +156,30 @@ public class PosTaggingFilter extends TokenFilter
         final LemmaLexicon lexicon, final CharArraySet propn, final CharArraySet ucwords,
         final CharArraySet gramwords)
     {
+        this(input, tagger, lexicon, propn, ucwords, gramwords, null);
+    }
+
+    /**
+     * Creates a POS filter with lexical resources and known dotted abbreviations.
+     * @param input upstream token stream
+     * @param tagger shared decoder
+     * @param lexicon common-word lemma lexicon
+     * @param propn protected proper names
+     * @param ucwords protected uppercase forms
+     * @param gramwords grammatical-word set
+     * @param brevidots lexical abbreviations with their final dot
+     */
+    public PosTaggingFilter(final TokenStream input, final PosTagger tagger,
+        final LemmaLexicon lexicon, final CharArraySet propn, final CharArraySet ucwords,
+        final CharArraySet gramwords, final CharArraySet brevidots)
+    {
         super(input);
         this.tagger = Objects.requireNonNull(tagger, "tagger");
         this.lexicon = lexicon;
         this.propn = propn;
         this.ucwords = ucwords;
         this.gramwords = gramwords;
+        this.brevidots = brevidots;
         addAttribute(CharTermAttribute.class);
         addAttribute(FlagsAttribute.class);
         addAttribute(LemmaAttribute.class);
@@ -395,8 +420,30 @@ public class PosTaggingFilter extends TokenFilter
         final Upos base = lexical == null ? null : lexical.base();
         if (base != null && !isCommon(base)) return word;
         if (base == null && !hasCommon(formId)) return word;
-        if (word.codePoints().noneMatch(Character::isLowerCase)) return word;
         return lower;
+    }
+
+    /**
+     * Supplies a non-name constraint for a listed simple lexical abbreviation.
+     * Initials, initial chains, protected names and acronyms are not constrained.
+     * The decoder still chooses the grammatical category.
+     * @param word original surface spelling
+     * @return admissible labels, or null when evidence is insufficient
+     */
+    private String[] abbreviationTags(final String word)
+    {
+        if (brevidots == null || word.length() < 3 || !word.endsWith(".")
+                || !brevidots.contains(word)) return null;
+        if ((propn != null && propn.contains(word))
+                || (ucwords != null && ucwords.contains(word))) return null;
+        if (lexicon != null && lexicon.lemmaId(lexicon.ord(word), PROPN.ordinal()) >= 0) return null;
+        boolean lowercase = false;
+        for (int i = 0; i < word.length() - 1; i++) {
+            if (!Character.isLetter(word.charAt(i))) return null;
+            lowercase |= Character.isLowerCase(word.charAt(i));
+        }
+        // An entirely uppercase spelling can be a meaningful acronym.
+        return lowercase ? ABBREVIATION_POS : null;
     }
 
     /**
@@ -436,8 +483,12 @@ public class PosTaggingFilter extends TokenFilter
             final boolean keyword = slot.getAttribute(KeywordAttribute.class).isKeyword();
             String word = keyword && lemma.length() != 0 ? lemma.value() : term.toString();
             allowedTags[count] = base == null ? null : new String[] {base.name()};
-            if (tag == TOKEN && !keyword && lemma.length() == 0) {
+            if (tag == TOKEN && !keyword && (lemma.length() == 0
+                    || NumberFilter.numericCandidate(lemma) != null)) {
                 word = prepareWord(word, allowedTags, count, i);
+                if (allowedTags[count] == null) {
+                    allowedTags[count] = abbreviationTags(term.toString());
+                }
             }
             if (tag == TOKEN) {
                 queueToTagIndex[i] = count;

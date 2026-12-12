@@ -144,12 +144,14 @@ public final class FrenchLexicons
 
     /**
      * Builds the default tokens list that are not words, even function words.
+     * Keep it sensitive, some tokens could be noise in lower case, like an English
+     * word "child", but could be a person name when capitalized "Child".
      *
-     * @return case-insensitive noise tokens set
+     * @return case-sensitive noise tokens set
      */
     public CharArraySet buildNoisetokens()
     {
-        return lexicons.buildSet(3000, true, "noisetokens.csv");
+        return lexicons.buildSet(3000, false);
     }
 
     /**
