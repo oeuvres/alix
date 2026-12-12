@@ -31,6 +31,10 @@ import com.github.oeuvres.alix.util.Char;
  *       one letter ({@code t1}), a combining mark that does not compose into an ordinary
  *       letter ({@code p̅}), Latin and Greek letters in one token ({@code Pαβ}), a single
  *       Greek letter, lowercase letters joined by dots ({@code p.q}).</li>
+ *   <li>Experimental sequences: capital-initial strings of at least four ASCII letters A–G,
+ *       with at least three distinct consonants (B, C, D, F, G), as in {@code Abcde} or
+ *       {@code Dcbadcbadc}. The restricted alphabet and diversity exclude vowel-rich
+ *       names such as {@code Becca} and {@code Caffe}.</li>
  *   <li>Bare letter: one ASCII Latin letter, except Roman numeral letters (IVXLCDM), which
  *       NumberFilter proposes as ambiguous numerals for the tagger to decide.</li>
  * </ul>
@@ -39,7 +43,8 @@ import com.github.oeuvres.alix.util.Char;
  * must give capitalized forms explicitly ({@code Y}, {@code L'}). It does not apply after a
  * number either, where a letter may be a unit ({@code 5 m}). Strings of capitals ({@code AB}, {@code INRC}), Greek sequences, letters with
  * other suffixes ({@code xⁿ}) and dotted letters ({@code B.}) are variables only next to an
- * operator. Uppercase letters joined by dots ({@code R.F}) are acronyms, not products.</p>
+ * operator, except for the restricted experimental sequences. Uppercase letters joined
+ * by dots ({@code R.F}) are acronyms, not products.</p>
  *
  * <p>Variables receive SYMmath and KeywordAttribute; spelling, offsets and positions are
  * unchanged. Detached script characters are tagged SYM. Run after markup boundary recognition
@@ -201,6 +206,26 @@ public final class MathVariableFilter extends TokenFilter
     {
         final int len = term.length();
         return (len > 1 && term.charAt(len - 1) == '.') ? len - 1 : len;
+    }
+
+    /**
+     * Tests a restricted experimental sequence of letters A–G. Requires an
+     * initial capital, at least four letters and three distinct consonants.
+     * A dot or any other character disqualifies the complete token.
+     * @param term complete surface token
+     * @return true for a candidate experimental sequence
+     */
+    private static boolean experimentalSequence(final CharSequence term)
+    {
+        final int len = term.length();
+        if (len < 4 || term.charAt(0) < 'A' || term.charAt(0) > 'G') return false;
+        int consonants = 0;
+        for (int i = 0; i < len; i++) {
+            final int c = term.charAt(i) | 0x20;
+            if (c < 'a' || c > 'g') return false;
+            if (c != 'a' && c != 'e') consonants |= 1 << (c - 'a');
+        }
+        return Integer.bitCount(consonants) >= 3;
     }
 
     /**
@@ -402,9 +427,8 @@ public final class MathVariableFilter extends TokenFilter
         if (end < 2 || !latin(term.charAt(0))) return false;
         boolean hasGreek = false;
         for (int i = 1; i < end; i++) {
-            final char c = term.charAt(i);
-            if (greek(c)) hasGreek = true;
-            else if (!latin(c)) return false;
+            if (greek(term.charAt(i))) hasGreek = true;
+            else if (!latin(term.charAt(i))) return false;
         }
         return hasGreek;
     }
@@ -420,7 +444,8 @@ public final class MathVariableFilter extends TokenFilter
         if (len == 0) return false;
         return letterDigits(term) || dottedProduct(term)
             || (singleLetter(term, len) && (greek(term.charAt(0)) || hasStrongSuffix(term, 1, len, false)))
-            || indexedGroups(term, len) || mixedLabel(term, len) || markedLetters(term, len);
+            || indexedGroups(term, len) || mixedLabel(term, len) || markedLetters(term, len)
+            || experimentalSequence(term);
     }
 
     /**
@@ -446,7 +471,7 @@ public final class MathVariableFilter extends TokenFilter
         if (end == 0) return false;
         return singleLetter(term, end) || markedLetters(term, end) || uppercaseLabel(term, end)
             || greekSequence(term, end) || indexedGroups(term, end) || mixedLabel(term, end)
-            || letterDigits(term) || dottedProduct(term);
+            || letterDigits(term) || dottedProduct(term) || experimentalSequence(term);
     }
 
     /**

@@ -72,8 +72,9 @@ import opennlp.tools.util.Sequence;
  * only, except protected proper names. A unique lexical POS constrains
  * decoding; ambiguous forms and protected names remain unconstrained.
  * Sentence starts are supplied by upstream sentence-boundary events.
- * Unprotected capitalized grammatical words with a unique POS receive the
- * same treatment inside a sentence. Acronyms, single letters, keywords and
+ * Unprotected capitalized grammatical words with a unique POS, and words
+ * explicitly authorized by a reviewed common-case lexicon, receive the same
+ * treatment inside a sentence. Acronyms, single letters, keywords and
  * upstream annotations are not subjected to this lexical preparation.
  * Terms, lemmas, offsets and positions are unchanged. A failed decode leaves
  * the upstream annotations intact.
@@ -90,6 +91,7 @@ public class PosTaggingFilter extends TokenFilter
     private final PosTagger tagger;
     private final LemmaLexicon lexicon;
     private final CharArraySet propn;
+    private final CharArraySet commonCase;
 
     /**
      * Creates a POS filter without lexical input preparation.
@@ -112,10 +114,27 @@ public class PosTaggingFilter extends TokenFilter
     public PosTaggingFilter(final TokenStream input, final PosTagger tagger,
         final LemmaLexicon lexicon, final CharArraySet propn)
     {
+        this(input, tagger, lexicon, propn, null);
+    }
+
+    /**
+     * Creates a POS filter with optional reviewed common-word capitalization rules.
+     * @param input upstream token stream
+     * @param tagger shared POS decoder
+     * @param lexicon common-word lemma lexicon, or null to disable preparation
+     * @param propn proper-name set, or null if unavailable
+     * @param commonCase capitalized common forms eligible for sentence-internal
+     *        preparation, or null for the original policy
+     * @throws NullPointerException if tagger is null
+     */
+    public PosTaggingFilter(final TokenStream input, final PosTagger tagger,
+        final LemmaLexicon lexicon, final CharArraySet propn, final CharArraySet commonCase)
+    {
         super(input);
         this.tagger = Objects.requireNonNull(tagger, "tagger");
         this.lexicon = lexicon;
         this.propn = propn;
+        this.commonCase = commonCase;
         addAttribute(CharTermAttribute.class);
         addAttribute(FlagsAttribute.class);
         addAttribute(LemmaAttribute.class);
@@ -217,7 +236,9 @@ public class PosTaggingFilter extends TokenFilter
     /**
      * Prepares one unassigned capitalized word without modifying its token state.
      * Protected proper names retain their spelling and remain unconstrained.
-     * Other words with a unique lexical POS may constrain decoding.
+     * Reviewed common-case forms may be prepared inside sentences, provided
+     * lowercase POS evidence exists. Other words with a unique lexical POS
+     * may constrain decoding under the existing policy.
      * @param word model input word
      * @param atSentenceStart true at a sentence start
      * @param forcedTags parallel model constraints
@@ -237,7 +258,10 @@ public class PosTaggingFilter extends TokenFilter
         final Upos lexical = posId > 0 ? Upos.get(posId) : null;
         final Upos base = lexical == null ? null : lexical.base();
         if (base == PROPN) return word;
-        if (!atSentenceStart && !isGrammatical(base)) return word;
+        final boolean reviewed = commonCase != null && commonCase.contains(word);
+        if (!atSentenceStart && !isGrammatical(base) && !reviewed) return word;
+        // Explicit case-sensitive name mappings also take precedence over new rules.
+        if (reviewed && lexicon.lemmaId(lexicon.ord(word), PROPN.ordinal()) >= 0) return word;
         if (base != null && base != Upos.X && base != Upos.PUNCT
                 && base != Upos.SYM) forcedTags[index] = base.name();
         return lower;

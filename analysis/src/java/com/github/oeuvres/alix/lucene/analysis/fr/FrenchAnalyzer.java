@@ -95,7 +95,10 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     private static final String SUFFIX_PATH = "/com/github/oeuvres/alix/fr/suffixes-fr.csv";
     /** Minimum number of distinct inflected spellings supporting an accepted suffix. */
     private static final int SUFFIX_MIN_FORMS = 5;
+    /** Reviewed capitalized common forms authorized for sentence-internal preparation. */
+    private static final String COMMON_CASE_PATH = "/com/github/oeuvres/alix/fr/common-case-fr.csv";
     private final CharacterRunAutomaton suffixAutomaton;
+    private final CharArraySet commonCase;
     private final Report report;
     private final PosTagger posTagger;
     private final MarkupMode markupMode;
@@ -178,6 +181,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         this.report = Objects.requireNonNull(report, "report");
         this.markupMode = (markupMode == null) ? MarkupMode.XML : markupMode;
         suffixAutomaton = loadSuffixAutomaton();
+        commonCase = loadCommonCase();
         final FrenchLexicons lexicons = new FrenchLexicons(this.report);
         numbers = lexicons.buildNumberLexicon();
         references = lexicons.buildReferences();
@@ -399,13 +403,28 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         stream = new QuantityFilter(stream, quantities);
         stream = new UppercaseFilter(stream, ucwords, 4);
         stream = new MweFilter(stream, expressions);
-        stream = new PosTaggingFilter(stream, posTagger, lemmaLexicon, propn);
+        stream = new PosTaggingFilter(stream, posTagger, lemmaLexicon, propn, commonCase);
         stream = new LemmaFilter(stream, lemmaLexicon, propn);
         if (reductions.size() != 0) {
             stream = new ReplaceFilter(stream, reductions, ReplaceFilter.Mode.LEMMA);
         }
         stream = new NonwordFilter(stream, suffixAutomaton);
         return stream;
+    }
+
+    /**
+     * Loads reviewed capitalized common-word forms. Case is significant;
+     * entries only authorize POS preparation, not lexical replacement.
+     * @return shared read-only set of reviewed forms
+     * @throws IOException if the resource cannot be read
+     */
+    private CharArraySet loadCommonCase() throws IOException
+    {
+        final CharArraySet forms = new CharArraySet(1024, false);
+        try (CSVReader csv = new CSVReader(FrenchAnalyzer.class, COMMON_CASE_PATH)) {
+            LexiconHelper.loadSet(forms, csv, 0, SKIP, report);
+        }
+        return CharArraySet.unmodifiableSet(forms);
     }
 
     /**

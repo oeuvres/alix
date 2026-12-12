@@ -53,11 +53,11 @@ import com.github.oeuvres.alix.util.Char;
 /**
  * Marks unrecognized tokens failing lexical acceptability tests.
  *
- * <p>Recognized tokens are exempt. Other tokens may contain BMP Latin
- * letters and internal hyphens between Latin letters. The lowercase prefix
- * test also retains its existing allowance for spaces. Capitalized tokens are exempt from the minimum length and suffix
- * tests, but not from the alphabet test. Lowercase candidates must have at
- * least four letters and end with a configured suffix.</p>
+ * <p>Recognized tokens are exempt. Unrecognized capitalized spellings must
+ * consist of Unicode letters (excluding script letters), combining marks,
+ * and lexical separators. They are exempt from the French suffix and length
+ * constraints. Lowercase candidates retain the existing Latin suffix and
+ * prefix tests. No spelling is repaired or split.</p>
  *
  * <p>The filter reads a shared reversed-suffix automaton directly from the
  * token buffer, then checks the remaining prefix with {@link Char#isLatin(char)}.
@@ -152,8 +152,10 @@ public final class NonwordFilter extends TokenFilter
     private boolean accept(final char[] buffer, final int length)
     {
         if (length == 0) return false;
-        char c1=buffer[0];
-        if (Char.isLatin(c1) && Char.isUpperOrTitleCase(buffer[0])) return true;
+        final int first = Character.codePointAt(buffer, 0, length);
+        if (Character.isUpperCase(first) || Character.isTitleCase(first)) {
+            return acceptCapitalized(buffer, length);
+        }
         if (length < MIN_LENGTH) return false;
         int state = 0;
         for (int i = length - 1; i >= 0; i--) {
@@ -167,6 +169,56 @@ public final class NonwordFilter extends TokenFilter
             }
         }
         return false;
+    }
+
+    /**
+     * Validates an unrecognized capitalized spelling without language-specific
+     * graphotactics. Retains dotted initials and abbreviations and internal
+     * apostrophes, spaces and hyphens, but rejects numbers, script letters,
+     * detached marks and incomplete separators.
+     * @param buffer token character buffer
+     * @param length logical token length
+     * @return true for an admissible capitalized spelling
+     */
+    private static boolean acceptCapitalized(final char[] buffer, final int length)
+    {
+        boolean letter = false;
+        for (int i = 0; i < length;) {
+            final int c = Character.codePointAt(buffer, i, length);
+            i += Character.charCount(c);
+            if (isNameLetter(c)) {
+                letter = true;
+                continue;
+            }
+            final int type = Character.getType(c);
+            if (type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+                    || type == Character.ENCLOSING_MARK) {
+                if (!letter) return false;
+                continue;
+            }
+            if (!letter) return false;
+            if (c == '.') {
+                if (i == length) return true;
+                // A hyphen or space may separate dotted initials: J.-J., J. P.
+                if (buffer[i] == '-' || buffer[i] == ' ') i++;
+            }
+            else if (c != '-' && c != '\u2010' && c != '\u2011' && c != '\''
+                    && c != '\u2019' && c != ' ') return false;
+            if (i == length || !isNameLetter(Character.codePointAt(buffer, i, length))) return false;
+            letter = false;
+        }
+        return letter;
+    }
+
+    /**
+     * Tests a Unicode lexical letter, excluding typographical script letters.
+     * @param c Unicode code point
+     * @return true for an ordinary letter or a lexical apostrophe letter
+     */
+    private static boolean isNameLetter(final int c)
+    {
+        return Character.isLetter(c) && (c > Character.MAX_VALUE
+            || (!Char.isSubscript((char)c) && !Char.isSuperscript((char)c)));
     }
 
     /**
