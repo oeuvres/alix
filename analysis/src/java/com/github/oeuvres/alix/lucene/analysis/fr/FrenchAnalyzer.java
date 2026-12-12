@@ -64,7 +64,6 @@ import com.github.oeuvres.alix.lucene.analysis.PosTaggingFilter;
 import com.github.oeuvres.alix.lucene.analysis.QuantityFilter;
 import com.github.oeuvres.alix.lucene.analysis.ReferenceFilter;
 import com.github.oeuvres.alix.lucene.analysis.ReplaceFilter;
-import com.github.oeuvres.alix.lucene.analysis.UppercaseFilter;
 import com.github.oeuvres.alix.lucene.analysis.MarkupTokenizer;
 import com.github.oeuvres.alix.lucene.analysis.MarkupTokenizer.MarkupMode;
 import com.github.oeuvres.alix.lucene.analysis.util.LexiconHelper;
@@ -136,6 +135,10 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     private static final CharArraySet MATH_PROTECT = CharArraySet.unmodifiableSet(new CharArraySet(List.of(
         "a", "y", "c'", "d'", "j'", "l'", "m'", "n'", "s'", "t'",
         "C'", "D'", "J'", "L'", "M'", "N'", "S'", "T'"), false));
+
+    /** Conjunctions allowed between experimental labels. */
+    private static final CharArraySet MATH_CONJUNCTIONS = CharArraySet.unmodifiableSet(
+        new CharArraySet(List.of("et", "ou"), true));
 
     /**
      * Builds a French analyzer with the default lexical resources.
@@ -390,7 +393,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
     private TokenStream canonicChain(TokenStream stream)
     {
         stream = new MarkupBoundaryFilter(stream);
-        stream = new MathVariableFilter(stream, MATH_PROTECT, ucwords);
+        stream = new MathVariableFilter(stream, new CharArraySet[] {MATH_PROTECT, ucwords}, MATH_CONJUNCTIONS);
         stream = new FrenchCliticSplitFilter(stream);
         stream = new ReplaceFilter(stream, normalizer);
         stream = new NumberFilter(stream, numbers);
@@ -398,7 +401,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         stream = new ReferenceFilter(stream, references);
         stream = new QuantityFilter(stream, quantities);
         stream = new MweFilter(stream, expressions);
-        stream = new PosTaggingFilter(stream, posTagger, lemmaLexicon, propn, ucwords);
+        stream = new PosTaggingFilter(stream, posTagger, lemmaLexicon, propn, ucwords, gramwords);
         stream = new LemmaFilter(stream, lemmaLexicon, propn, ucwords);
         if (reductions.size() != 0) {
             stream = new ReplaceFilter(stream, reductions, ReplaceFilter.Mode.LEMMA);

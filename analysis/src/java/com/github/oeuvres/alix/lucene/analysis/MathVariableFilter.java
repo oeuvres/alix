@@ -45,7 +45,9 @@ import com.github.oeuvres.alix.util.Char;
  * are distinct. It does not apply after a
  * number either, where a letter may be a unit ({@code 5 m}). Strings of capitals ({@code AB}, {@code INRC}), Greek sequences, letters with
  * other suffixes ({@code xⁿ}) and dotted letters ({@code B.}) are variables only next to an
- * operator, except for the restricted experimental sequences. Uppercase letters joined
+ * operator, except for restricted experimental sequences and confirmed enumerations.
+ * Explicitly protected multi-letter uppercase forms remain protected even with operators.
+ * Uppercase letters joined
  * by dots ({@code R.F}) are acronyms, not products.</p>
  *
  * <p>Variables receive SYMmath and KeywordAttribute; spelling, offsets and positions are
@@ -55,8 +57,8 @@ import com.github.oeuvres.alix.util.Char;
  */
 public final class MathVariableFilter extends TokenFilter
 {
-    /** Inspected window: the decided token, an operator and its other operand. */
-    private static final int LOOKAHEAD = 3;
+    /** Inspected window: up to three labels and two separators. */
+    private static final int LOOKAHEAD = 5;
     /** History value for a literal number. */
     private static final byte NUMBER = 1;
     /** History value for an explicit operator. */
@@ -70,6 +72,9 @@ public final class MathVariableFilter extends TokenFilter
     private final byte[] history = new byte[3];
     /** Language-specific forms never marked from their shape alone. */
     private final CharArraySet[] protect;
+    private final CharArraySet conjunctions;
+    /** 0: inactive; 1: expect separator; 2: expect another label. */
+    private int enumerationState;
     /** Buffered tokens awaiting a decision. */
     private TokenStateQueue queue;
     /** Upstream end reached. */
@@ -83,8 +88,21 @@ public final class MathVariableFilter extends TokenFilter
      */
     public MathVariableFilter(final TokenStream input, final CharArraySet... protect)
     {
+        this(input, protect, null);
+    }
+
+    /**
+     * Creates a recognizer with localized enumeration conjunctions.
+     * @param input upstream stream
+     * @param protect forms protected from shape-based recognition
+     * @param conjunctions conjunctions separating experimental labels
+     */
+    public MathVariableFilter(final TokenStream input, final CharArraySet[] protect,
+        final CharArraySet conjunctions)
+    {
         super(input);
         this.protect = protect;
+        this.conjunctions = conjunctions;
         addAttribute(CharTermAttribute.class);
         addAttribute(PosAttribute.class);
         addAttribute(KeywordAttribute.class);
@@ -155,6 +173,7 @@ public final class MathVariableFilter extends TokenFilter
     private void clearHistory()
     {
         history[0] = history[1] = history[2] = OTHER;
+        enumerationState = 0;
     }
 
     /**
@@ -208,6 +227,72 @@ public final class MathVariableFilter extends TokenFilter
     {
         final int len = term.length();
         return (len > 1 && term.charAt(len - 1) == '.') ? len - 1 : len;
+    }
+
+    /**
+     * Recognizes three or more short labels over the experimental alphabet A–G.
+     * At least the first separator must be a comma or semicolon, preventing
+     * isolated acronyms from becoming mathematical symbols.
+     * @param token buffered first token
+     * @return true for a confirmed enumeration head
+     * @throws IOException if lookahead fails
+     */
+    private boolean enumeration(final AttributeSource token) throws IOException
+    {
+        return enumerationLabel(token) && enumerationPunct(at(1))
+            && enumerationLabel(at(2)) && enumerationSeparator(at(3))
+            && enumerationLabel(at(4));
+    }
+
+    /**
+     * Checks an unannotated, unprotected experimental label.
+     * @param slot buffered token, possibly null
+     * @return true for an eligible label
+     */
+    private boolean enumerationLabel(final AttributeSource slot)
+    {
+        if (slot == null || slot.getAttribute(KeywordAttribute.class).isKeyword()
+                || slot.getAttribute(PosAttribute.class).getPos() != Upos.TOKEN.ordinal()) return false;
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        return enumerationShape(term) && !isProtected(term, term.length());
+    }
+
+    /**
+     * Checks a comma or semicolon emitted as clause punctuation.
+     * @param slot buffered token, possibly null
+     * @return true for a punctuation separator
+     */
+    private static boolean enumerationPunct(final AttributeSource slot)
+    {
+        if (slot == null || slot.getAttribute(PosAttribute.class).getPos() != Upos.PUNCTclause.ordinal()) return false;
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        return term.length() == 1 && (term.charAt(0) == ',' || term.charAt(0) == ';');
+    }
+
+    /**
+     * Checks a list separator without consuming it.
+     * @param slot buffered token, possibly null
+     * @return true for punctuation or a configured conjunction
+     */
+    private boolean enumerationSeparator(final AttributeSource slot)
+    {
+        return enumerationPunct(slot) || (slot != null && conjunctions != null
+            && !slot.getAttribute(KeywordAttribute.class).isKeyword()
+            && conjunctions.contains(slot.getAttribute(CharTermAttribute.class)));
+    }
+
+    /**
+     * Tests a short all-uppercase label from the A–G experimental alphabet.
+     * @param term original spelling
+     * @return true for two or three letters
+     */
+    private static boolean enumerationShape(final CharSequence term)
+    {
+        if (term.length() < 2 || term.length() > 3) return false;
+        for (int i = 0; i < term.length(); i++) {
+            if (term.charAt(i) < 'A' || term.charAt(i) > 'G') return false;
+        }
+        return true;
     }
 
     /**
@@ -529,6 +614,13 @@ public final class MathVariableFilter extends TokenFilter
     private void remember(final AttributeSource slot)
     {
         if (barrier(slot)) clearHistory();
+        if (enumerationState == 1) {
+            enumerationState = enumerationSeparator(slot) ? 2 : 0;
+        }
+        else if (enumerationState == 2) {
+            enumerationState = slot.getAttribute(PosAttribute.class).getPos() == Upos.SYMmath.ordinal()
+                && enumerationShape(slot.getAttribute(CharTermAttribute.class)) ? 1 : 0;
+        }
         final byte kind;
         if (slot.getAttribute(KeywordAttribute.class).isKeyword()
                 && slot.getAttribute(PosAttribute.class).getPos() == Upos.SYMmath.ordinal()) kind = VARIABLE;
@@ -605,6 +697,14 @@ public final class MathVariableFilter extends TokenFilter
      */
     private boolean variable(final AttributeSource token) throws IOException
     {
+        final CharTermAttribute spelling = token.getAttribute(CharTermAttribute.class);
+        if (spelling.length() > 1 && uppercaseLabel(spelling, spelling.length())
+                && isProtected(spelling, spelling.length())) return false;
+        if (enumerationState == 2 && enumerationLabel(token)) return true;
+        if (enumeration(token)) {
+            enumerationState = 2;
+            return true;
+        }
         if (history[0] == OPERATOR && (history[1] == NUMBER || history[1] == VARIABLE)) return true;
         if (operator(at(1))) {
             final AttributeSource right = at(2);

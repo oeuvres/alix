@@ -37,7 +37,6 @@ import java.util.Objects;
 
 import opennlp.tools.ml.BeamSearch;
 import opennlp.tools.ml.model.SequenceClassificationModel;
-import opennlp.tools.postag.DefaultPOSSequenceValidator;
 import opennlp.tools.postag.POSContextGenerator;
 import opennlp.tools.postag.POSModel;
 import opennlp.tools.postag.POSTaggerFactory;
@@ -86,11 +85,6 @@ public final class PosTagger
             "POS model has no sequence model");
         this.contextGenerator = factory.getPOSContextGenerator(beamSize);
         this.tagDic = tagDic == null ? factory.getTagDictionary() : tagDic;
-        /*
-        this.sequenceValidator = tagDic == null
-            ? factory.getSequenceValidator()
-            : new DefaultPOSSequenceValidator(tagDic);
-        */
         this.sequenceValidator = (i, input, previous, outcome) -> true;
     }
 
@@ -112,7 +106,7 @@ public final class PosTagger
     }
 
     /**
-     * Decodes the best POS sequence subject to the lexical dictionary.
+     * Decodes the best POS sequence without lexical constraints.
      * @param sentence token sequence
      * @return best sequence, or null if no valid sequence exists
      */
@@ -123,7 +117,7 @@ public final class PosTagger
 
     /**
      * Decodes the best POS sequence with optional authoritative model labels.
-     * Forced labels take precedence over dictionary restrictions. No constraint
+     * Forced labels take precedence over unrestricted decoding. No constraint
      * is relaxed when decoding fails.
      * @param sentence token sequence
      * @param forcedTags parallel model labels; null entries are unconstrained,
@@ -144,6 +138,30 @@ public final class PosTagger
             forcedTags[i] == null
                 ? sequenceValidator.validSequence(i, input, previous, outcome)
                 : forcedTags[i].equals(outcome);
+        return model.bestSequence(sentence, null, contextGenerator, validator);
+    }
+
+    /**
+     * Decodes with a set of admissible labels for each token. Null entries
+     * leave decoding unrestricted; singleton entries preserve forced tags.
+     * @param sentence model input
+     * @param allowedTags parallel arrays of permitted labels
+     * @return best sequence, or null if no admissible sequence exists
+     * @throws IllegalArgumentException if array lengths differ
+     */
+    public Sequence tagAllowed(final String[] sentence, final String[][] allowedTags)
+    {
+        Objects.requireNonNull(sentence, "sentence");
+        if (allowedTags == null) return tag(sentence);
+        if (allowedTags.length != sentence.length) {
+            throw new IllegalArgumentException("One constraint per sentence token is required");
+        }
+        final SequenceValidator<String> validator = (i, input, previous, outcome) -> {
+            final String[] allowed = allowedTags[i];
+            if (allowed == null) return true;
+            for (final String label : allowed) if (label.equals(outcome)) return true;
+            return false;
+        };
         return model.bestSequence(sentence, null, contextGenerator, validator);
     }
 

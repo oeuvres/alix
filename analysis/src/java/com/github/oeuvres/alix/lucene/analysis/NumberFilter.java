@@ -239,10 +239,11 @@ public final class NumberFilter extends CompoundFilterBase
             final String raw = termAtt.toString();
             final String stage = romanStage(raw);
             final String range = stage == null ? romanSequence(raw) : null;
-            if (stage != null || range != null) {
+            final String dotted = stage == null && range == null ? dottedRoman(raw) : null;
+            if (stage != null || range != null || dotted != null) {
                 posAtt.setPos((stage != null ? SYM : NUMcard).ordinal());
                 lemmaAtt.setEmpty();
-                lemmaAtt.append(stage != null ? stage : range);
+                lemmaAtt.append(stage != null ? stage : range != null ? range : dotted);
                 // Neither a stage nor a range is a scalar for Age/QuantityFilter.
                 keywordAtt.setKeyword(true);
                 return;
@@ -652,6 +653,23 @@ public final class NumberFilter extends CompoundFilterBase
     }
 
     /**
+     * Resolves a canonical multi-letter Roman numeral with an attached dot.
+     * A single-letter initial remains ambiguous.
+     * @param raw original spelling
+     * @return decimal value, or null
+     */
+    private String dottedRoman(final String raw)
+    {
+        if (raw.length() < 3 || !raw.endsWith(".")) return null;
+        final String stem = raw.substring(0, raw.length() - 1);
+        for (int i = 0; i < stem.length(); i++) {
+            if ("IVXLCDM".indexOf(stem.charAt(i)) < 0) return null;
+        }
+        final String value = normalizeRoman(stem);
+        return value == null || value.startsWith("?") ? null : value;
+    }
+
+    /**
      * Recognizes an uppercase canonical Roman numeral followed by an
      * experimental subdivision letter A–D (case-insensitive suffix).
      * A standalone valid numeral takes precedence, and single-letter
@@ -677,9 +695,9 @@ public final class NumberFilter extends CompoundFilterBase
 
     /**
      * Recognizes a single-token hyphenated sequence of valid Roman numerals.
-     * Each component must start with an uppercase Roman letter. At least one
-     * component must contain two or more letters, avoiding expressions such
-     * as C-D. Component order is retained, not interpreted as an interval.
+     * Each component must start with an uppercase Roman letter and be a valid
+     * canonical numeral, including single-letter endpoints. Component order
+     * is retained, not interpreted as an interval.
      * @param raw original spelling
      * @return hyphen-separated decimal values or null
      */
@@ -688,7 +706,6 @@ public final class NumberFilter extends CompoundFilterBase
         if (raw.indexOf('-') < 0 && raw.indexOf('\u2010') < 0 && raw.indexOf('\u2011') < 0) return null;
         final String[] parts = raw.split("[-\u2010\u2011]", -1);
         final StringBuilder value = new StringBuilder();
-        boolean multi = false;
         for (final String part : parts) {
             if (part.isEmpty() || "IVXLCDM".indexOf(part.charAt(0)) < 0) return null;
             final String roman = part.toUpperCase(Locale.ROOT);
@@ -699,9 +716,8 @@ public final class NumberFilter extends CompoundFilterBase
             if (number == null) return null;
             if (value.length() != 0) value.append('-');
             value.append(number.startsWith("?") ? number.substring(1) : number);
-            multi |= roman.length() > 1;
         }
-        return multi ? value.toString() : null;
+        return value.toString();
     }
 
     /**
