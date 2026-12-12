@@ -13,7 +13,6 @@ a,VERB,avoir,1669.39,a
 à-plat-ventrismes,NOUN,à-plat-ventrisme,,à-.plat°-.ven.trisme°s°
 à-propos,NOUN,à-propos,0.88,à-.pro.pos°
 à-valoir,NOUN,à-valoir,0.27,à-.va.loir
-ab,ADV,ab,,ab
 abaca,NOUN,abaca,0.00,a.ba.ca
 abacas,NOUN,abaca,,a.ba.cas°
 abacule,NOUN,abacule,,a.ba.cule°
@@ -500,7 +499,6 @@ abbevilliennes,NOUN,abbevillien,,a.bbe.vi.llienne°s°
 abbevilliennes,ADJ,abbevillien,,a.bbe.vi.llienne°s°
 abbevilliens,NOUN,abbevillien,,a.bbe.vi.lliens°
 abbevilliens,ADJ,abbevillien,,a.bbe.vi.lliens°
-abc,NOUN,abc,0.00,
 abcéda,VERB,abcéder,,ab.cé.da
 abcédai,VERB,abcéder,,ab.cé.dai
 abcédaient,VERB,abcéder,,ab.cé.daie°n°t°
@@ -3619,7 +3617,6 @@ abyssopélagique,ADJ,abyssopélagique,,a.by.sso.pé.la.gique°
 abyssopélagiques,ADJ,abyssopélagique,,a.by.sso.pé.la.gique°s°
 abzyme,NOUN,abzyme,,ab.zyme°
 abzymes,NOUN,abzyme,,ab.zyme°s°
-ac,INTJ,ac,,
 acabit,NOUN,acabit,1.55,a.ca.bit°
 acabits,NOUN,acabit,0.07,a.ca.bit°s°
 acacia,NOUN,acacia,3.24,a.ca.cia
@@ -7593,7 +7590,6 @@ acyle,NOUN,acyle,,a.cyle°
 acyles,NOUN,acyle,,a.cyle°s°
 acyltransférase,NOUN,acyltransférase,,a.cyl.trans.fé.rase°
 acyltransférases,NOUN,acyltransférase,,a.cyl.trans.fé.rase°s°
-ad,ADV,ad,,ad
 adage,NOUN,adage,0.54,a.dage
 adages,NOUN,adage,0.20,a.dages°
 adagietto,NOUN,adagietto,,a.da(g).gie.tto
@@ -39676,7 +39672,6 @@ azyme,NOUN,azyme,,a.zyme°
 azyme,ADJ,azyme,0.41,a.zyme°
 azymes,NOUN,azyme,,a.zyme°s°
 azymes,ADJ,azyme,,a.zyme°s°
-ba,NOUN,ba,,ba
 baasisme,NOUN,baasisme,,ba.a.sisme°
 baasismes,NOUN,baasisme,,ba.a.sisme°s°
 baasiste,NOUN,baasiste,,baa.siste°
@@ -266127,7 +266122,6 @@ ictères,NOUN,ictère,,ic.tère°s°
 ictérique,ADJ,ictérique,0.00,ic.té.rique°
 ictériques,ADJ,ictérique,,ic.té.rique°s°
 ictus,NOUN,ictus,0.07,ic.tus
-id,ADV,id,,
 ide,NOUN,ide,0.07,ide°
 idéal,NOUN,idéal,11.28,i.dé.al
 idéal,ADJ,idéal,7.97,i.dé.al
@@ -269732,8 +269726,6 @@ imputrescibilité,NOUN,imputrescibilité,,im.pu.tre.sci.bi.li.té
 imputrescibilités,NOUN,imputrescibilité,,im.pu.tre.sci.bi.li.tés°
 imputrescible,ADJ,imputrescible,0.41,im.pu.tre.scible°
 imputrescibles,ADJ,imputrescible,0.07,im.pu.tre.scible°s°
-in,NOUN,in,,in
-in,ADV,in,,in
 in-dix-huit,NOUN,in-dix-huit,,in-.di.x-h°uit
 in-dix-huit,ADJ,in-dix-huit,,in-.di.x-h°uit
 in-douze,NOUN,in-douze,,in-.douze°
@@ -323840,7 +323832,6 @@ n’empêche,ADV,n’empêche,,
 n’est-ce,ADV,n’est-ce,,
 n°,NUM,n°,,
 na,INTJ,na,0.81,na
-na,NOUN,na,0.00,na
 naan,NOUN,naan,,naan
 naans,NOUN,naan,,naans°
 nabab,NOUN,nabab,0.54,na.bab
@@ -334603,7 +334594,6 @@ oospore,NOUN,oospore,,o.os.pore°
 oospores,NOUN,oospore,,o.os.pore°s°
 oothèque,NOUN,oothèque,,o.o.thèque°
 oothèques,NOUN,oothèque,,o.o.thèque°s°
-op,NOUN,op,,op
 opacifia,VERB,opacifier,,o.pa.ci.fia
 opacifiai,VERB,opacifier,,o.pa.ci.fiai
 opacifiaient,VERB,opacifier,,o.pa.ci.fiaie°n°t°
@@ -339048,7 +339038,6 @@ oyez,VERB,ouïr,0.20,(oy).oyez
 oyiez,VERB,ouïr,,oy.iez
 oyions,VERB,ouïr,,oy.ions°
 oyons,VERB,ouïr,0.07,(oy).oyons°
-oz,NOUN,oz,,oz
 ozène,NOUN,ozène,,o.zène°
 ozènes,NOUN,ozène,,o.zène°s°
 ozocérite,NOUN,ozocérite,,o.zo.cé.rite°
@@ -362268,7 +362257,6 @@ pneumostome,NOUN,pneumostome,,pneu.mos.tome°
 pneumostomes,NOUN,pneumostome,,pneu.mos.tome°s°
 pneumothorax,NOUN,pneumothorax,0.27,pneu.mo.tho.rax²
 pneus,NOUN,pneu,12.09,pneus°
-po,NOUN,po,,po
 pocha,VERB,pocher,,po.cha
 pochade,NOUN,pochade,0.20,po.chade°
 pochades,NOUN,pochade,0.20,po.chade°s°
@@ -380103,10 +380091,6 @@ qataris,ADJ,qatari,,qa.ta.ris°
 qats,NOUN,qat,,qats°
 qbit,NOUN,qbit,,qbit
 qbits,NOUN,qbit,,qbits°
-qi,NOUN,qi,,qi
-qu,SCONJ,que,1.55,qu
-qu,PRONrel,que,0.14,qu
-qu,PRONint,que,0.07,qu
 qu’,SCONJ,que,0.00,
 qu’,PRONrel,que,0.00,
 qu’,PRONint,que,0.00,
@@ -382044,7 +382028,6 @@ quottiez,VERB,quotter,,quo.ttiez
 quottions,VERB,quotter,,quo.ttions°
 quottons,VERB,quotter,,quo.ttons°
 qwerty,NOUN,qwerty,,qwer.ty
-ra,NOUN,ra,3.45,ra
 rab,NOUN,rab,1.69,rab
 rabâcha,VERB,rabâcher,0.14,ra.bâ.cha
 rabâchage,NOUN,rabâchage,0.20,ra.bâ.chage
@@ -432859,7 +432842,6 @@ royautés,NOUN,royauté,0.14,r(oy).oyau.tés°
 royaux,NOUN,royal,,r(oy).oyaux°
 royaux,ADJ,royal,1.49,r(oy).oyaux°
 rromani,NOUN,rromani,,rro.ma.ni
-ru,NOUN,ru,0.61,ru
 rua,VERB,ruer,3.11,rua
 ruade,NOUN,ruade,0.95,ruade°
 ruades,NOUN,ruade,1.15,ruade°s°
@@ -438922,7 +438904,6 @@ saynète,NOUN,saynète,0.47,say.nète°
 saynètes,NOUN,saynète,0.27,say.nète°s°
 sayon,NOUN,sayon,0.14,s(ay).ayon
 sayons,NOUN,sayon,,sa.yons°
-sb,NOUN,sb,,
 sbire,NOUN,sbire,0.07,sbire°
 sbires,NOUN,sbire,1.55,sbire°s°
 scabieuse,NOUN,scabieux,,sca.bieuse°
@@ -454873,7 +454854,6 @@ squirrhes,NOUN,squirrhe,,squirrh°e°s°
 squirrheuse,ADJ,squirrheux,,squi.rrh°euse°
 squirrheuses,ADJ,squirrheux,,squi.rrh°euse°s°
 squirrheux,ADJ,squirrheux,,squi.rrh°eux°
-sr,NOUN,sr,,
 sri-lankais,NOUN,sri-lankais,,sri-.lan.kais°
 sri-lankais,ADJ,sri-lankais,,sri-.lan.kais°
 sri-lankaise,NOUN,sri-lankais,,sri-.lan.kaise°
@@ -475637,7 +475617,6 @@ texturisions,VERB,texturiser,,tex².tu.ri.sions°
 texturisons,VERB,texturiser,,tex².tu.ri.sons°
 texturons,VERB,texturer,,tex².tu.rons°
 tézigue,PRONprs,tézigue,0.34,té.zigue°
-th,NOUN,th,,
 thaï,ADJ,thaï,0.20,thaï
 thaï,NOUN,thaï,0.00,thaï
 thaïe,NOUN,thaï,,thaïe°
@@ -481320,7 +481299,6 @@ toxoplasmose,NOUN,toxoplasmose,0.20,to(x).xo.plas.mose°
 toxoplasmoses,NOUN,toxoplasmose,,to(x).xo.plas.mose°s°
 toyotisme,NOUN,toyotisme,,to.yo.tisme°
 toyotismes,NOUN,toyotisme,,to.yo.tisme°s°
-tr,NOUN,tr,,
 trabe,NOUN,trabe,,trabe°
 trabéculum,NOUN,trabéculum,,tra.bé.cu.lum
 trabéculums,NOUN,trabéculum,,tra.bé.cu.lums°
@@ -490897,7 +490875,6 @@ uchronie,NOUN,uchronie,,u.chro.nie°
 uchronies,NOUN,uchronie,,u.chro.nie°s°
 uchronique,ADJ,uchronique,,u.chro.nique°
 uchroniques,ADJ,uchronique,,u.chro.nique°s°
-ud,NOUN,ud,,ud
 ufologie,NOUN,ufologie,0.00,u.fo.lo.gie°
 ufologies,NOUN,ufologie,,u.fo.lo.gie°s°
 ufologique,ADJ,ufologique,,u.fo.lo.gique°
@@ -497726,7 +497703,6 @@ vexillologue,NOUN,vexillologue,,ve(x).xi.llo.logue°
 vexillologues,NOUN,vexillologue,,ve(x).xi.llo.logue°s°
 vexions,VERB,vexer,,ve(x).xions°
 vexons,VERB,vexer,0.00,ve(x).xons°
-vg,NOUN,vg,,
 via,ADP,via,5.41,via
 viabilisa,VERB,viabiliser,,via.bi.li.sa
 viabilisai,VERB,viabiliser,,via.bi.li.sai
@@ -502362,8 +502338,6 @@ vs,ADP,vs,0.00,
 vu,VERBpartpast,voir,393.45,vu
 vu,ADJ,vu,22.43,vu
 vu,NOUN,vu,1.49,vu
-vu,ADP,vu,0.00,vu
-vu,AUX,voir,0.00,vu
 vue,NOUN,vue,136.01,vue°
 vue,VERBpartpast,voir,56.35,vue°
 vue,ADJ,vu,7.57,vue°
@@ -503015,7 +502989,6 @@ woofer,NOUN,woofer,0.00,woo.fer
 woofers,NOUN,woofer,0.00,woo.fers°
 wormien,ADJ,wormien,,wor.mien
 wormiens,ADJ,wormien,,wor.miens°
-wu,NOUN,wu,,wu
 wuhanais,NOUN,wuhanais,,wu.h°a.nais°
 wuhanais,ADJ,wuhanais,,wu.h°a.nais°
 wuhanaise,NOUN,wuhanais,,wu.h°a.naise°
@@ -503141,7 +503114,6 @@ xhosa,NOUN,xhosa,,xh°o.sa
 xhosa,ADJ,xhosa,,xh°o.sa
 xhosas,NOUN,xhosa,,x²h°o.sas°
 xhosas,ADJ,xhosa,,x²h°o.sas°
-xi,NOUN,xi,,x²i
 xiang,NOUN,xiang,0.00,x²iang
 xiangs,NOUN,xiang,,x²iangs°
 xiloïdine,NOUN,xiloïdine,,x²i.lo.ï.dine°

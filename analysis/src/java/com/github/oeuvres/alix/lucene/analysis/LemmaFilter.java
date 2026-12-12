@@ -58,14 +58,15 @@ import com.github.oeuvres.alix.util.LemmaLexicon;
  * Looks up lexical lemmas after POS tagging and establishes lexical recognition.
  * Existing annotations, numerical candidate resolution, sparse lemmas and
  * recognition flags are preserved. Capitalized common words are normalized
- * after successful lexical lookup, with exceptions for acronyms and known
- * sentence-internal proper names. Statistical PROPN predictions are not
+ * after successful lexical lookup, respecting exact-case entries, protected
+ * acronyms and proper names. Statistical PROPN predictions are not
  * corrected here: lexical POS preparation belongs to the tagging stage.
  */
 public final class LemmaFilter extends TokenFilter
 {
     private final LemmaLexicon lexicon;
     private final CharArraySet propn;
+    private final CharArraySet ucwords;
     private final TermProbe probe = new TermProbe();
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
     private final FlagsAttribute flagsAtt = addAttribute(FlagsAttribute.class);
@@ -96,9 +97,24 @@ public final class LemmaFilter extends TokenFilter
     public LemmaFilter(final TokenStream input, final LemmaLexicon lexicon,
         final CharArraySet propn)
     {
+        this(input, lexicon, propn, null);
+    }
+
+    /**
+     * Creates a lemmatizer with shared name and uppercase protections.
+     * @param input input token stream
+     * @param lexicon lemma lexicon
+     * @param propn optional proper-name set
+     * @param ucwords optional protected-uppercase set
+     * @throws NullPointerException if input or lexicon is null
+     */
+    public LemmaFilter(final TokenStream input, final LemmaLexicon lexicon,
+        final CharArraySet propn, final CharArraySet ucwords)
+    {
         super(Objects.requireNonNull(input, "input"));
         this.lexicon = Objects.requireNonNull(lexicon, "lexicon");
         this.propn = propn;
+        this.ucwords = ucwords;
     }
 
     /**
@@ -182,12 +198,15 @@ public final class LemmaFilter extends TokenFilter
     private int lexicalOrd(final Upos pos, final boolean atSentenceStart)
     {
         if (pos.base() == Upos.PROPN) return -1;
-        if (!Char.isUpperOrTitleCase(termAtt.charAt(0))) return lexicon.ord(termAtt);
-        if (termAtt.length() > 1 && Char.isUpperCase(termAtt.charAt(1))) return -1;
+        final int exact = lexicon.ord(termAtt);
+        if (!Char.isUpperOrTitleCase(termAtt.charAt(0))) return exact;
+        if (lookup(exact, pos, true) >= 0) return exact;
+        if (ucwords != null && ucwords.contains(termAtt)) return -1;
         if (!atSentenceStart && propn != null && propn.contains(termAtt)) return -1;
         probe.copyFrom(termAtt).toLowerCase();
         final int ord = lexicon.ord(probe);
-        if (ord >= 0) termAtt.setEmpty().append(probe);
+        if (lookup(ord, pos, true) < 0) return -1;
+        termAtt.setEmpty().append(probe);
         return ord;
     }
 

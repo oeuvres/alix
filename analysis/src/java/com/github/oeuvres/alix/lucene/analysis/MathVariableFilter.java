@@ -30,7 +30,8 @@ import com.github.oeuvres.alix.util.Char;
  *   <li>Notation shape: an index, exponent digit or prime ({@code A₁ x² A′ A'}), digits after
  *       one letter ({@code t1}), a combining mark that does not compose into an ordinary
  *       letter ({@code p̅}), Latin and Greek letters in one token ({@code Pαβ}), a single
- *       Greek letter, lowercase letters joined by dots ({@code p.q}).</li>
+ *       Greek letter, lowercase letters joined by dots ({@code p.q}), and compact
+ *       primed pairs ({@code A'B}, {@code A'j}) unless the prefix is a protected clitic.</li>
  *   <li>Experimental sequences: capital-initial strings of at least four ASCII letters A–G,
  *       with at least three distinct consonants (B, C, D, F, G), as in {@code Abcde} or
  *       {@code Dcbadcbadc}. The restricted alphabet and diversity exclude vowel-rich
@@ -40,7 +41,8 @@ import com.github.oeuvres.alix.util.Char;
  * </ul>
  *
  * <p>Shape evidence does not apply to protected forms, matched case-sensitively, so a list
- * must give capitalized forms explicitly ({@code Y}, {@code L'}). It does not apply after a
+ * must give capitalized forms explicitly ({@code L'}); lowercase y and uppercase Y
+ * are distinct. It does not apply after a
  * number either, where a letter may be a unit ({@code 5 m}). Strings of capitals ({@code AB}, {@code INRC}), Greek sequences, letters with
  * other suffixes ({@code xⁿ}) and dotted letters ({@code B.}) are variables only next to an
  * operator, except for the restricted experimental sequences. Uppercase letters joined
@@ -329,14 +331,14 @@ public final class MathVariableFilter extends TokenFilter
 
     /**
      * Tests a protected form.
-     * @param slot candidate token
+     * @param term candidate surface
+     * @param length length of the tested surface or clitic prefix
      * @return true if shape evidence must be ignored
      */
-    private boolean isProtected(final AttributeSource slot)
+    private boolean isProtected(final CharTermAttribute term, final int length)
     {
-        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
         for (final CharArraySet set : protect) {
-            if (set != null && set.contains(term.buffer(), 0, term.length())) return true;
+            if (set != null && set.contains(term.buffer(), 0, length)) return true;
         }
         return false;
     }
@@ -445,7 +447,7 @@ public final class MathVariableFilter extends TokenFilter
         return letterDigits(term) || dottedProduct(term)
             || (singleLetter(term, len) && (greek(term.charAt(0)) || hasStrongSuffix(term, 1, len, false)))
             || indexedGroups(term, len) || mixedLabel(term, len) || markedLetters(term, len)
-            || experimentalSequence(term);
+            || experimentalSequence(term) || primedPair(term);
     }
 
     /**
@@ -471,7 +473,8 @@ public final class MathVariableFilter extends TokenFilter
         if (end == 0) return false;
         return singleLetter(term, end) || markedLetters(term, end) || uppercaseLabel(term, end)
             || greekSequence(term, end) || indexedGroups(term, end) || mixedLabel(term, end)
-            || letterDigits(term) || dottedProduct(term) || experimentalSequence(term);
+            || letterDigits(term) || dottedProduct(term) || experimentalSequence(term)
+            || primedPair(term) || uppercaseDotted(term, end);
     }
 
     /**
@@ -485,6 +488,38 @@ public final class MathVariableFilter extends TokenFilter
         if (slot == null || slot.getAttribute(PosAttribute.class).getPos() != Upos.SYMmath.ordinal()) return false;
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
         return term.length() == 1 && Char.isMath(term.charAt(0));
+    }
+
+    /**
+     * Tests a compact product of two single-letter variables separated by
+     * a prime, such as A'B or A'j. Full elided words and personal names
+     * with longer components are not matched.
+     * @param term surface token
+     * @return true for a compact primed pair
+     */
+    private static boolean primedPair(final CharSequence term)
+    {
+        if (term.length() != 3 || term.charAt(0) < 'A' || term.charAt(0) > 'Z') return false;
+        final char prime = term.charAt(1);
+        return (prime == '\'' || Char.isPrime(prime))
+            && (latin(term.charAt(2)) || greek(term.charAt(2)));
+    }
+
+    /**
+     * Tests a compact dotted pair or sequence of single uppercase letters.
+     * This is only operand evidence, because it may also represent initials.
+     * @param term surface token
+     * @param end exclusive end, without a final dot
+     * @return true for a dotted sequence of uppercase single letters
+     */
+    private static boolean uppercaseDotted(final CharSequence term, final int end)
+    {
+        if (end < 3 || (end & 1) == 0) return false;
+        for (int i = 0; i < end; i++) {
+            final char c = term.charAt(i);
+            if ((i & 1) == 0 ? c < 'A' || c > 'Z' : c != '.') return false;
+        }
+        return true;
     }
 
     /**
@@ -576,8 +611,9 @@ public final class MathVariableFilter extends TokenFilter
             if (number(right) || candidate(right)) return true;
         }
         if (history[0] == NUMBER && history[1] == OPERATOR && history[2] == VARIABLE) return true;
-        if (history[0] == NUMBER || isProtected(token)) return false;
         final CharTermAttribute term = token.getAttribute(CharTermAttribute.class);
+        if (history[0] == NUMBER || isProtected(term, term.length())) return false;
+        if (primedPair(term) && term.charAt(1) == '\'' && isProtected(term, 2)) return false;
         return bareLetter(term) || notation(term);
     }
 }

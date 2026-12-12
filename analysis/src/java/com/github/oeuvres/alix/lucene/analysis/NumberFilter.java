@@ -40,12 +40,14 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.text.Normalizer;
+import java.util.Locale;
 import java.util.Objects;
 
 import org.apache.lucene.analysis.CharArrayMap;
 import org.apache.lucene.analysis.CharArraySet;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
 import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.apache.lucene.analysis.tokenattributes.PositionLengthAttribute;
@@ -65,7 +67,9 @@ import com.github.oeuvres.alix.util.Char;
  * and receive ADJord. Digit-initial literals can also be recognized without
  * a numerical POS annotation from the tokenizer. Numerical
  * values remain available to subsequent compound filters; this class does
- * not infer calendar years or project semantic markers.
+ * not infer calendar years or project semantic markers. Hyphenated Roman
+ * numeral sequences are cardinals; experimental subdivisions with
+ * A–D suffixes retain their complete label and receive SYM.
  *
  * <p>Lexical expressions are resolved by longest match against a shared lookup
  * table. Each scale multiplies the preceding block; successive scales must
@@ -141,6 +145,7 @@ public final class NumberFilter extends CompoundFilterBase
     private final Lexicon lexicon;
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private final LemmaAttribute lemmaAtt = addAttribute(LemmaAttribute.class);
+    private final KeywordAttribute keywordAtt = addAttribute(KeywordAttribute.class);
 
     /** Accepted numerical value, exclusive end index and presence of figure notation. */
     private record Match(String value, int end, boolean figure) {}
@@ -227,7 +232,23 @@ public final class NumberFilter extends CompoundFilterBase
     @Override
     protected void unmatched(final boolean attempted)
     {
-        if (attempted && !blocksNumber(posAtt.getPos())) annotateAmbiguous();
+        if (keywordAtt.isKeyword() || blocksNumber(posAtt.getPos())) return;
+        // A whole-token notation does not require compound eligibility or lookahead.
+        if (posAtt.getPos() == TOKEN.ordinal() && termAtt.length() > 1
+                && Char.isRoman(termAtt.charAt(0))) {
+            final String raw = termAtt.toString();
+            final String stage = romanStage(raw);
+            final String range = stage == null ? romanSequence(raw) : null;
+            if (stage != null || range != null) {
+                posAtt.setPos((stage != null ? SYM : NUMcard).ordinal());
+                lemmaAtt.setEmpty();
+                lemmaAtt.append(stage != null ? stage : range);
+                // Neither a stage nor a range is a scalar for Age/QuantityFilter.
+                keywordAtt.setKeyword(true);
+                return;
+            }
+        }
+        if (attempted) annotateAmbiguous();
     }
 
     /**
@@ -628,6 +649,59 @@ public final class NumberFilter extends CompoundFilterBase
             }
             return number.stripTrailingZeros().toPlainString();
         } catch (NumberFormatException | ArithmeticException invalid) { return null; }
+    }
+
+    /**
+     * Recognizes an uppercase canonical Roman numeral followed by an
+     * experimental subdivision letter A–D (case-insensitive suffix).
+     * A standalone valid numeral takes precedence, and single-letter
+     * prefixes are left ambiguous (for example IA or VA).
+     * @param raw original spelling
+     * @return uppercase label or null
+     */
+    private String romanStage(final String raw)
+    {
+        final int end = raw.length() - 1;
+        if (end < 2 || end > 15) return null;
+        final char suffix = Character.toUpperCase(raw.charAt(end));
+        if (suffix < 'A' || suffix > 'D') return null;
+        for (int i = 0; i < end; i++) {
+            if ("IVXLCDM".indexOf(raw.charAt(i)) < 0) return null;
+        }
+        final String prefix = raw.substring(0, end);
+        final String value = normalizeRoman(prefix);
+        if (value == null || value.startsWith("?")) return null;
+        final String label = prefix + suffix;
+        return normalizeRoman(label) == null ? label : null;
+    }
+
+    /**
+     * Recognizes a single-token hyphenated sequence of valid Roman numerals.
+     * Each component must start with an uppercase Roman letter. At least one
+     * component must contain two or more letters, avoiding expressions such
+     * as C-D. Component order is retained, not interpreted as an interval.
+     * @param raw original spelling
+     * @return hyphen-separated decimal values or null
+     */
+    private String romanSequence(final String raw)
+    {
+        if (raw.indexOf('-') < 0 && raw.indexOf('\u2010') < 0 && raw.indexOf('\u2011') < 0) return null;
+        final String[] parts = raw.split("[-\u2010\u2011]", -1);
+        final StringBuilder value = new StringBuilder();
+        boolean multi = false;
+        for (final String part : parts) {
+            if (part.isEmpty() || "IVXLCDM".indexOf(part.charAt(0)) < 0) return null;
+            final String roman = part.toUpperCase(Locale.ROOT);
+            for (int i = 0; i < roman.length(); i++) {
+                if ("IVXLCDM".indexOf(roman.charAt(i)) < 0) return null;
+            }
+            final String number = normalizeRoman(roman);
+            if (number == null) return null;
+            if (value.length() != 0) value.append('-');
+            value.append(number.startsWith("?") ? number.substring(1) : number);
+            multi |= roman.length() > 1;
+        }
+        return multi ? value.toString() : null;
     }
 
     /**

@@ -54,9 +54,10 @@ import com.github.oeuvres.alix.util.Char;
  * Marks unrecognized tokens failing lexical acceptability tests.
  *
  * <p>Recognized tokens are exempt. Unrecognized capitalized spellings must
- * consist of Unicode letters (excluding script letters), combining marks,
+ * consist of Unicode Latin letters (excluding script letters), combining marks,
  * and lexical separators. They are exempt from the French suffix and length
- * constraints. Lowercase candidates retain the existing Latin suffix and
+ * constraints, but isolated unrecognized letters and runs of the same letter
+ * are not lexical names. Lowercase candidates retain the existing Latin suffix and
  * prefix tests. No spelling is repaired or split.</p>
  *
  * <p>The filter reads a shared reversed-suffix automaton directly from the
@@ -182,6 +183,8 @@ public final class NonwordFilter extends TokenFilter
      */
     private static boolean acceptCapitalized(final char[] buffer, final int length)
     {
+        final int first = Character.codePointAt(buffer, 0, length);
+        if (length == Character.charCount(first) || repeatedLetter(buffer, length)) return false;
         boolean letter = false;
         for (int i = 0; i < length;) {
             final int c = Character.codePointAt(buffer, i, length);
@@ -211,14 +214,34 @@ public final class NonwordFilter extends TokenFilter
     }
 
     /**
-     * Tests a Unicode lexical letter, excluding typographical script letters.
+     * Tests a Unicode Latin lexical letter, excluding typographical script letters.
      * @param c Unicode code point
      * @return true for an ordinary letter or a lexical apostrophe letter
      */
     private static boolean isNameLetter(final int c)
     {
-        return Character.isLetter(c) && (c > Character.MAX_VALUE
-            || (!Char.isSubscript((char)c) && !Char.isSuperscript((char)c)));
+        return Character.isLetter(c) && Character.UnicodeScript.of(c) == Character.UnicodeScript.LATIN
+            && (c > Character.MAX_VALUE
+                || (!Char.isSubscript((char)c) && !Char.isSuperscript((char)c)));
+    }
+
+    /**
+     * Detects a run of four or more identical letters, independent of case.
+     * @param buffer token character buffer
+     * @param length logical token length
+     * @return true for a repeated single-letter run
+     */
+    private static boolean repeatedLetter(final char[] buffer, final int length)
+    {
+        final int first = Character.toLowerCase(Character.codePointAt(buffer, 0, length));
+        int count = 0;
+        for (int i = 0; i < length;) {
+            final int c = Character.codePointAt(buffer, i, length);
+            if (Character.toLowerCase(c) != first) return false;
+            count++;
+            i += Character.charCount(c);
+        }
+        return count >= 4;
     }
 
     /**
