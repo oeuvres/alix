@@ -71,9 +71,7 @@ import opennlp.tools.util.Sequence;
  * Sentence-initial capitalized common words are lowercased for model input
  * only, except protected proper names. A unique lexical POS constrains
  * decoding; ambiguous forms and protected names remain unconstrained.
- * An opening guillemet or curly double quote also establishes a local
- * lexical start for the following token. This does not change punctuation
- * tags, sentence segmentation or token attributes.
+ * Sentence starts are supplied by upstream sentence-boundary events.
  * Unprotected capitalized grammatical words with a unique POS receive the
  * same treatment inside a sentence. Acronyms, single letters, keywords and
  * upstream annotations are not subjected to this lexical preparation.
@@ -89,8 +87,6 @@ public class PosTaggingFilter extends TokenFilter
     private TokenStateQueue queue;
     private final int[] queueToTagIndex = new int[SENTMAX];
     private boolean sentenceStart = true;
-    /** Opening quote awaiting its first lexical token, across chunk boundaries. */
-    private boolean quoteStart;
     private final PosTagger tagger;
     private final LemmaLexicon lexicon;
     private final CharArraySet propn;
@@ -160,7 +156,6 @@ public class PosTaggingFilter extends TokenFilter
         ensureQueue();
         queue.clear();
         sentenceStart = true;
-        quoteStart = false;
     }
 
     /** Creates the token-state queue on first use. */
@@ -224,7 +219,7 @@ public class PosTaggingFilter extends TokenFilter
      * Protected proper names retain their spelling and remain unconstrained.
      * Other words with a unique lexical POS may constrain decoding.
      * @param word model input word
-     * @param atSentenceStart true at a sentence or opening-quotation lexical start
+     * @param atSentenceStart true at a sentence start
      * @param forcedTags parallel model constraints
      * @param index model token index
      * @return prepared model input word
@@ -278,7 +273,6 @@ public class PosTaggingFilter extends TokenFilter
                 sentence[count] = ".";
                 forcedTags[count++] = PUNCT.name();
                 sentenceStart = true;
-                quoteStart = false;
                 continue;
             }
             final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
@@ -287,21 +281,11 @@ public class PosTaggingFilter extends TokenFilter
             final boolean keyword = slot.getAttribute(KeywordAttribute.class).isKeyword();
             String word = keyword && lemma.length() != 0 ? lemma.value() : term.toString();
             forcedTags[count] = base == null ? null : base.name();
-            if (base == PUNCT) {
-                // The tokenizer owns punctuation classification and actual boundaries.
-                // Here only lexical preparation is affected, not the token stream.
-                if (term.length() == 1) {
-                    final char ch = term.charAt(0);
-                    if (ch == '«' || ch == '“') quoteStart = true;
-                    else if (ch == '»' || ch == '”') quoteStart = false;
-                }
-            }
-            else {
+            if (base != PUNCT) {
                 if (tag == TOKEN && !keyword) {
-                    word = prepareWord(word, sentenceStart || quoteStart, forcedTags, count);
+                    word = prepareWord(word, sentenceStart, forcedTags, count);
                 }
                 sentenceStart = false;
-                quoteStart = false;
             }
             if (tag == TOKEN) {
                 queueToTagIndex[i] = count;

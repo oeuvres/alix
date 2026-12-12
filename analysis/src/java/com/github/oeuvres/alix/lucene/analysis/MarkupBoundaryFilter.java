@@ -18,12 +18,14 @@ import org.apache.lucene.analysis.CharArraySet;
 import org.apache.lucene.analysis.TokenFilter;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
+import org.apache.lucene.util.AttributeSource.State;
 
 import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.MarkupTokenizer.MarkupMode;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ElementAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ParaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
+import com.github.oeuvres.alix.util.Char;
 
 /**
  * Removes markup, inserts sentence barriers at block boundaries, and assigns
@@ -32,6 +34,14 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
  * In TEXT mode a run of blank lines starts a new prose unit. In XML mode only
  * element events define prose units. Sentence punctuation is not a paragraph
  * boundary. No lexical position or offset is assigned by this filter.
+ *
+ * <p>Opening guillemets, opening curly double quotes and em dashes are
+ * promoted from {@link Upos#PUNCTclause} to {@link Upos#PUNCTsent} when the
+ * next visible token begins with an uppercase or titlecase letter. Inline
+ * markup is transparent; an intervening sentence boundary or other visible
+ * punctuation stops the test. The original punctuation token, offsets and
+ * paragraph identifier are preserved. Lookahead is limited to one visible
+ * token and is used only for candidate punctuation.</p>
  *
  * <p>Nested paragraphs own their text. A quotation inside a prose unit is
  * inline by default, whereas a quote outside prose may be a prose unit.
@@ -65,6 +75,10 @@ public final class MarkupBoundaryFilter extends TokenFilter
     private int nextPara;
     private int currentPara;
     private boolean pendingSentence;
+    /** Next visible token, already processed by the structural pass. */
+    private State lookahead;
+    /** Whether the upstream stream has been exhausted. */
+    private boolean exhausted;
 
     /** XML element context; owner is the innermost eligible prose element. */
     private static final class Frame
@@ -131,53 +145,35 @@ public final class MarkupBoundaryFilter extends TokenFilter
     }
 
     /**
-     * Emits the next token, or a sentence delimiter derived from a block tag.
+     * Emits the next structurally resolved token, promoting candidate punctuation
+     * when followed by a capitalized visible token in the same prose unit.
      * @return true if a token is available
      * @throws IOException if the input cannot advance
      */
     @Override
     public boolean incrementToken() throws IOException
     {
-        while (input.incrementToken()) {
-            if (posAtt.getPos() == XML.ordinal()) {
-                if (mode != MarkupMode.XML) continue;
-                if (!markupBarrier() || !pendingSentence) continue;
-                pendingSentence = false;
-                termAtt.setEmpty().append(BLOCK_MARK);
-                posAtt.setPos(PUNCTsent.ordinal());
-                elemAtt.setEmpty();
-                elemAtt.setEvent(ElementAttribute.NONE);
-                paraAtt.setPara(currentPara);
-                return true;
-            }
-            final Upos pos = Upos.get(posAtt.getPos());
-            if (mode == MarkupMode.TEXT) {
-                if (pos == PUNCTsent && termAtt.length() >= 2 && termAtt.charAt(0) == '↵') {
-                    paraAtt.setPara(currentPara);
-                    currentPara = 0;
-                    pendingSentence = false;
-                    return true;
-                }
-                if (currentPara == 0) currentPara = ++nextPara;
-            }
-            else {
-                final Frame top = stack.peek();
-                final Frame owner = top == null ? null : top.owner;
-                if (owner != lastOwner) {
-                    currentPara = owner == null ? 0 : ++nextPara;
-                    lastOwner = owner;
-                }
-            }
-            paraAtt.setPara(currentPara);
-            if (pos == PUNCTsent) pendingSentence = false;
-            else if (pos != null && pos.base() != PUNCT && termAtt.length() != 0) pendingSentence = true;
-            return true;
+        if (lookahead != null) {
+            restoreState(lookahead);
+            lookahead = null;
         }
-        return false;
+        else if (!readVisibleToken()) return false;
+        if (!isBoundaryCandidate()) return true;
+
+        final State punctuation = captureState();
+        final int para = paraAtt.getPara();
+        boolean promote = false;
+        if (readVisibleToken()) {
+            promote = para == paraAtt.getPara() && isCapitalizedLexical();
+            lookahead = captureState();
+        }
+        restoreState(punctuation);
+        if (promote) posAtt.setPos(PUNCTsent.ordinal());
+        return true;
     }
 
     /**
-     * Clears all structural state for analyzer reuse.
+     * Clears all structural and typographical state for analyzer reuse.
      * @throws IOException if the input cannot reset
      */
     @Override
@@ -188,7 +184,34 @@ public final class MarkupBoundaryFilter extends TokenFilter
         lastOwner = null;
         nextPara = currentPara = 0;
         pendingSentence = false;
+        lookahead = null;
+        exhausted = false;
         paraAtt.setPara(0);
+    }
+
+    /**
+     * Tests whether the current punctuation can introduce a sentence.
+     * Straight quotes and ordinary hyphens remain clause punctuation.
+     * @return true for an opening guillemet, opening curly double quote or em dash
+     */
+    private boolean isBoundaryCandidate()
+    {
+        if (posAtt.getPos() != PUNCTclause.ordinal() || termAtt.length() != 1) return false;
+        final char ch = termAtt.charAt(0);
+        return ch == '«' || ch == '“' || ch == '—';
+    }
+
+    /**
+     * Tests the visible surface of the token following candidate punctuation.
+     * Existing boundaries, other punctuation and symbols are not lexical tokens.
+     * @return true if the current lexical token starts with an uppercase or titlecase letter
+     */
+    private boolean isCapitalizedLexical()
+    {
+        if (termAtt.length() == 0) return false;
+        final Upos pos = Upos.get(posAtt.getPos());
+        return pos != null && pos != XML && pos.base() != PUNCT && pos.base() != SYM
+            && Char.isUpperOrTitleCase(termAtt.charAt(0));
     }
 
     /**
@@ -231,5 +254,54 @@ public final class MarkupBoundaryFilter extends TokenFilter
             stack.push(new Frame(name, parent, excludedElements.contains(name), eligible, barrier));
         }
         return barrier;
+    }
+
+    /**
+     * Reads one visible token, processing markup and paragraph ownership exactly
+     * once. Structural state follows the upstream cursor, including any token
+     * buffered by the typographical lookahead.
+     * @return true if a visible token or a structural delimiter is available
+     * @throws IOException if the input cannot advance
+     */
+    private boolean readVisibleToken() throws IOException
+    {
+        if (exhausted) return false;
+        while (input.incrementToken()) {
+            if (posAtt.getPos() == XML.ordinal()) {
+                if (mode != MarkupMode.XML) continue;
+                if (!markupBarrier() || !pendingSentence) continue;
+                pendingSentence = false;
+                termAtt.setEmpty().append(BLOCK_MARK);
+                posAtt.setPos(PUNCTsent.ordinal());
+                elemAtt.setEmpty();
+                elemAtt.setEvent(ElementAttribute.NONE);
+                paraAtt.setPara(currentPara);
+                return true;
+            }
+            final Upos pos = Upos.get(posAtt.getPos());
+            if (mode == MarkupMode.TEXT) {
+                if (pos == PUNCTsent && termAtt.length() >= 2 && termAtt.charAt(0) == '↵') {
+                    paraAtt.setPara(currentPara);
+                    currentPara = 0;
+                    pendingSentence = false;
+                    return true;
+                }
+                if (currentPara == 0) currentPara = ++nextPara;
+            }
+            else {
+                final Frame top = stack.peek();
+                final Frame owner = top == null ? null : top.owner;
+                if (owner != lastOwner) {
+                    currentPara = owner == null ? 0 : ++nextPara;
+                    lastOwner = owner;
+                }
+            }
+            paraAtt.setPara(currentPara);
+            if (pos == PUNCTsent) pendingSentence = false;
+            else if (pos != null && pos.base() != PUNCT && termAtt.length() != 0) pendingSentence = true;
+            return true;
+        }
+        exhausted = true;
+        return false;
     }
 }

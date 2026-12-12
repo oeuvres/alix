@@ -88,9 +88,6 @@ import com.github.oeuvres.alix.util.Char.Prop;
  *       clause token;</li>
  *   <li>other XML tokens and mathematical or unit symbols are transparent to the decision
  *       and remain in their original output order;</li>
- *   <li>independently, an opening French guillemet after a colon is flagged {@code PUNCTsent}
- *       when the quoted text begins with uppercase/titlecase; this supplies a conservative
- *       sentence boundary for downstream tagging without treating every quotation as a sentence;</li>
  *   <li>another unresolved dotted token extends the pending sequence.</li>
  * </ul>
  *
@@ -236,9 +233,6 @@ public class MarkupTokenizer extends Tokenizer
 
     /** Raw source end offset of {@link #pendingChar}. */
     private int pendingEnd;
-
-    /** True after an emitted colon, across horizontal spacing (and XML line endings). */
-    private boolean afterColon;
 
     /** True when the preceding raw token was a numeral or ordinal token. */
     private boolean afterNumber;
@@ -1028,8 +1022,8 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
-     * Read one clause-punctuation character. An opening French guillemet after a
-     * colon is promoted to sentence punctuation only before uppercase text.
+     * Read one clause-punctuation character. Contextual sentence boundaries
+     * are resolved by {@link MarkupBoundaryFilter}.
      *
      * @param ch current punctuation character
      * @return true when the token has been emitted
@@ -1038,13 +1032,10 @@ public class MarkupTokenizer extends Tokenizer
     private boolean readClausePunct(final char ch) throws IOException
     {
         final int start = offset;
-        final boolean colonBefore = afterColon;
-        afterColon = ch == ':';
         termAtt.append(ch);
         skip();
         final int end = offset;
-        posAtt.setPos((ch == '«' && colonBefore && uppercaseAfterSpace()
-            ? PUNCTsent : PUNCTclause).ordinal());
+        posAtt.setPos(PUNCTclause.ordinal());
         offsetAtt.setOffset(correctOffset(start), correctOffset(end));
         return true;
     }
@@ -1546,7 +1537,6 @@ public class MarkupTokenizer extends Tokenizer
                     skip();
                 }
                 else {
-                    afterColon = false;
                     if (readLineBreakRun()) return true;
                 }
                 continue;
@@ -1556,18 +1546,15 @@ public class MarkupTokenizer extends Tokenizer
                 return readMarkupDelimiter("]]>");
             }
             if (ch == '<' && markupMode == MarkupMode.XML && !inCdata) {
-                afterColon = false;
                 return readTag();
             }
             // Ordinary words and ignored separators bypass exceptional dispatch.
             final int kind = props & WORD_DISPATCH;
             if (kind == 0) {
-                if ((props & Prop.HORIZONTAL_SPACE.mask) == 0) afterColon = false;
                 skip();
                 continue;
             }
             if (kind == Prop.TOKEN.mask) {
-                afterColon = false;
                 if (readWord()) return true;
                 continue;
             }
@@ -1575,16 +1562,13 @@ public class MarkupTokenizer extends Tokenizer
                 return readClausePunct(ch);
             }
             if ((props & Prop.PUNCT_SENTENCE.mask) != 0) {
-                afterColon = false;
                 return readSentencePunctRun(offset);
             }
             if ((props & Prop.DIGIT.mask) != 0) {
-                afterColon = false;
                 return readNumber(offset);
             }
             if ((props & Prop.VULGAR_FRACTION.mask) != 0) {
                 final int start = offset;
-                afterColon = false;
                 termAtt.append(ch);
                 skip();
                 posAtt.setPos(NUM.ordinal());
@@ -1593,7 +1577,6 @@ public class MarkupTokenizer extends Tokenizer
             }
             if ((props & SYMBOL) != 0) {
                 final int start = offset;
-                afterColon = false;
                 termAtt.append(ch);
                 skip();
                 posAtt.setPos(symbolPos(props));
@@ -1605,7 +1588,6 @@ public class MarkupTokenizer extends Tokenizer
                 final int nextProps = next < 0 ? 0 : Char.props((char) next);
                 if ((nextProps & NUMBER_START) != 0 && !afterNumber && (ch == '-' || ch == '−')) {
                     final int start = offset;
-                    afterColon = false;
                     termAtt.append(ch);
                     skip();
                     return readNumber(start);
@@ -1613,7 +1595,6 @@ public class MarkupTokenizer extends Tokenizer
                 if (ch == '\u2212' || (nextProps & Prop.TOKEN.mask) == 0
                         || (nextProps & NUMBER_START) != 0) {
                     final int start = offset;
-                    afterColon = false;
                     termAtt.append(normalizeTokenChar(ch));
                     skip();
                     // Hyphens may delimit ranges; the Unicode minus is mathematical.
@@ -1623,38 +1604,14 @@ public class MarkupTokenizer extends Tokenizer
                 }
             }
             if ((props & Prop.TOKEN.mask) != 0) {
-                afterColon = false;
                 if (readWord()) return true;
                 continue; // an entity decoded to a delimiter and the term evaporated
             }
-            if ((props & Prop.HORIZONTAL_SPACE.mask) == 0) afterColon = false;
             skip();
         }
         return false;
     }
 
-
-    /**
-     * Consume spacing after an opening guillemet and test the next source character.
-     * In TEXT mode, line endings remain available to {@link #readLineBreakRun()}.
-     * In XML mode, line endings are treated like horizontal spacing.
-     *
-     * @return true if the next non-spacing character is uppercase or titlecase
-     * @throws IOException if the input cannot be read
-     */
-    private boolean uppercaseAfterSpace() throws IOException
-    {
-        int c;
-        while ((c = peek()) >= 0) {
-            final int props = Char.props((char) c);
-            if ((props & Prop.HORIZONTAL_SPACE.mask) == 0
-                    && !(markupMode == MarkupMode.XML && (props & Prop.LINE_BREAK.mask) != 0)) {
-                return (props & (Prop.UPPERCASE.mask | Prop.TITLECASE.mask)) != 0;
-            }
-            skip();
-        }
-        return false;
-    }
 
     /**
      * Read a word-like token: letters, digits, apostrophes, hyphens, decoded XML entities,
@@ -1798,7 +1755,6 @@ public class MarkupTokenizer extends Tokenizer
         numberPreviewLength = 0;
         offset = 0;
         pendingChar = -1;
-        afterColon = false;
         afterNumber = false;
         inCdata = false;
         candidateCount = 0;
