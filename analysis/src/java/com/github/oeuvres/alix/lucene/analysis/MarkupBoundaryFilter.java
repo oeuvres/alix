@@ -37,6 +37,7 @@ import com.github.oeuvres.alix.util.Char;
  *
  * <p>Opening guillemets, opening curly double quotes and em dashes are
  * promoted from {@link Upos#PUNCTclause} to {@link Upos#PUNCTsent} when the
+ * preceding context is a sentence or block boundary, or a colon, and the
  * next visible token begins with an uppercase or titlecase letter. Inline
  * markup is transparent; an intervening sentence boundary or other visible
  * punctuation stops the test. The original punctuation token, offsets and
@@ -75,6 +76,8 @@ public final class MarkupBoundaryFilter extends TokenFilter
     private int nextPara;
     private int currentPara;
     private boolean pendingSentence;
+    /** Whether the last emitted context can introduce direct speech. */
+    private boolean sentenceLead = true;
     /** Next visible token, already processed by the structural pass. */
     private State lookahead;
     /** Whether the upstream stream has been exhausted. */
@@ -146,7 +149,7 @@ public final class MarkupBoundaryFilter extends TokenFilter
 
     /**
      * Emits the next structurally resolved token, promoting candidate punctuation
-     * when followed by a capitalized visible token in the same prose unit.
+     * only in an introductory context followed by a capitalized visible token.
      * @return true if a token is available
      * @throws IOException if the input cannot advance
      */
@@ -158,7 +161,10 @@ public final class MarkupBoundaryFilter extends TokenFilter
             lookahead = null;
         }
         else if (!readVisibleToken()) return false;
-        if (!isBoundaryCandidate()) return true;
+        if (!sentenceLead || !isBoundaryCandidate()) {
+            rememberSentenceLead();
+            return true;
+        }
 
         final State punctuation = captureState();
         final int para = paraAtt.getPara();
@@ -169,6 +175,7 @@ public final class MarkupBoundaryFilter extends TokenFilter
         }
         restoreState(punctuation);
         if (promote) posAtt.setPos(PUNCTsent.ordinal());
+        rememberSentenceLead();
         return true;
     }
 
@@ -184,9 +191,38 @@ public final class MarkupBoundaryFilter extends TokenFilter
         lastOwner = null;
         nextPara = currentPara = 0;
         pendingSentence = false;
+        sentenceLead = true;
         lookahead = null;
         exhausted = false;
         paraAtt.setPara(0);
+    }
+
+    /**
+     * Updates introductory context from the emitted token, not the upstream
+     * lookahead cursor. Delimiters preserve an existing boundary or colon but
+     * cannot create one after ordinary text.
+     */
+    private void rememberSentenceLead()
+    {
+        final Upos pos = Upos.get(posAtt.getPos());
+        sentenceLead = introductoryContext(sentenceLead, pos, termAtt);
+    }
+
+    /**
+     * Determines whether the next quotation or dash may introduce direct speech.
+     * @param previous whether an introductory context was already established
+     * @param pos emitted token category
+     * @param term emitted punctuation or lexical spelling
+     * @return true after a boundary or colon, including intervening delimiters
+     */
+    private static boolean introductoryContext(final boolean previous, final Upos pos,
+        final CharSequence term)
+    {
+        if (pos == PUNCTsent || pos == PUNCTpara || pos == PUNCTsection || pos == PUNCTstruct) return true;
+        if (pos != PUNCTclause || term.length() != 1) return false;
+        final char ch = term.charAt(0);
+        if (ch == ':') return true;
+        return previous && "«»“”‘’\"()[]{}—".indexOf(ch) >= 0;
     }
 
     /**

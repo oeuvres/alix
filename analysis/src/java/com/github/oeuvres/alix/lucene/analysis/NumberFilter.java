@@ -57,6 +57,7 @@ import com.github.oeuvres.alix.common.Upos;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.util.Char;
+import com.github.oeuvres.alix.util.LemmaLexicon;
 
 /**
  * Annotates numbers before contextual POS tagging, without a lemmatizer or
@@ -145,6 +146,12 @@ public final class NumberFilter extends CompoundFilterBase
     private final Lexicon lexicon;
     /** Optional protected acronyms, not interpreted as experimental stages. */
     private final CharArraySet ucwords;
+    /** Optional ordinary lexical evidence for ambiguous single-letter stage prefixes. */
+    private final LemmaLexicon words;
+    /** Optional explicit proper-name protection. */
+    private final CharArraySet propn;
+    /** Optional known dotted abbreviations, taking precedence over isolated stages. */
+    private final CharArraySet brevidots;
     /** Last accepted stage, retained across at most one list separator. */
     private String previousStage;
     private boolean stageSeparated;
@@ -173,9 +180,42 @@ public final class NumberFilter extends CompoundFilterBase
      */
     public NumberFilter(final TokenStream input, final Lexicon lexicon, final CharArraySet ucwords)
     {
+        this(input, lexicon, ucwords, null, null);
+    }
+
+    /**
+     * Creates a number filter with lexical protection for experimental stages.
+     * @param input upstream stream
+     * @param lexicon shared numerical dictionary
+     * @param ucwords protected uppercase forms, or null
+     * @param words ordinary lemma dictionary, or null to require context for single-letter prefixes
+     * @param propn protected proper names, or null
+     */
+    public NumberFilter(final TokenStream input, final Lexicon lexicon,
+        final CharArraySet ucwords, final LemmaLexicon words, final CharArraySet propn)
+    {
+        this(input, lexicon, ucwords, words, propn, null);
+    }
+
+    /**
+     * Creates a number filter with lexical and abbreviation protection.
+     * @param input upstream stream
+     * @param lexicon shared numerical dictionary
+     * @param ucwords protected uppercase forms, or null
+     * @param words ordinary lemma dictionary, or null
+     * @param propn protected proper names, or null
+     * @param brevidots known dotted abbreviations, or null
+     */
+    public NumberFilter(final TokenStream input, final Lexicon lexicon,
+        final CharArraySet ucwords, final LemmaLexicon words, final CharArraySet propn,
+        final CharArraySet brevidots)
+    {
         super(input, LOOKAHEAD);
         this.lexicon = Objects.requireNonNull(lexicon, "lexicon");
         this.ucwords = ucwords;
+        this.words = words;
+        this.propn = propn;
+        this.brevidots = brevidots;
     }
 
     /**
@@ -248,7 +288,7 @@ public final class NumberFilter extends CompoundFilterBase
             stageSeparated = false;
         }
         final String stage = stageAt(0);
-        if (stage != null && (stage.length() > 2 || relatedStages(previousStage, stage)
+        if (stage != null && (directStage(stage) || relatedStages(previousStage, stage)
                 || relatedStages(stage, stageAt(1))
                 || (stageSeparator(at(1)) && relatedStages(stage, stageAt(2))))) {
             merge(1, false);
@@ -723,7 +763,7 @@ public final class NumberFilter extends CompoundFilterBase
      * Recognizes an uppercase canonical Roman numeral followed by an
      * experimental subdivision letter A–D (case-insensitive suffix).
      * A standalone valid numeral takes precedence. Single-letter prefixes
-     * are returned as candidates and require neighbouring stage evidence.
+     * are candidates; direct recognition is limited by lexical evidence.
      * @param raw original spelling
      * @return uppercase label or null
      */
@@ -758,8 +798,39 @@ public final class NumberFilter extends CompoundFilterBase
                 || slot.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() == 0) return null;
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
         if (term.length() < 2 || term.length() > 16 || !Char.isRoman(term.charAt(0))
-                || (ucwords != null && ucwords.contains(term))) return null;
+                || (ucwords != null && ucwords.contains(term))
+                || (propn != null && propn.contains(term))) return null;
         return romanStage(term.toString());
+    }
+
+    /**
+     * Recognizes established multi-letter Roman stages and isolated subdivisions
+     * of I, V or X when no competing lexical reading is attested. Other short
+     * forms, abbreviation stems and homographs still require sibling evidence.
+     * @param stage validated uppercase stage label
+     * @return true if no neighbouring subdivision is required
+     */
+    private boolean directStage(final String stage)
+    {
+        // An abbreviation stem may have lost its dot at an inline XML edge.
+        // Sibling evidence can still establish a genuine experimental stage.
+        if (brevidots != null && brevidots.contains(stage + ".")) return false;
+        if (stage.length() > 2) return true;
+        if (words == null || "IVX".indexOf(stage.charAt(0)) < 0) return false;
+        return !hasWord(stage) && !hasWord(stage.toLowerCase(Locale.ROOT))
+            && !hasWord(stage.substring(0, 1) + stage.substring(1).toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Tests actual lexical mappings rather than mere membership of the interner.
+     * @param form spelling to look up
+     * @return true if the spelling has an attested reading
+     */
+    private boolean hasWord(final String form)
+    {
+        final int id = words.ord(form);
+        return id >= 0 && (words.uniquePos(id) != LemmaLexicon.ANY_POS
+            || words.lemmaId(id) >= 0);
     }
 
     /**
@@ -775,17 +846,22 @@ public final class NumberFilter extends CompoundFilterBase
     }
 
     /**
-     * Tests a comma or semicolon separating stage labels.
+     * Tests a comma, semicolon or coordinating conjunction separating stage labels.
      * @param slot live or buffered token
-     * @return true for an eligible punctuation separator
+     * @return true for an eligible list separator
      */
     private static boolean stageSeparator(final AttributeSource slot)
     {
-        if (slot == null || slot.getAttribute(PosAttribute.class).getPos() != PUNCTclause.ordinal()
-                || slot.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 1
-                || slot.getAttribute(PositionLengthAttribute.class).getPositionLength() != 1) return false;
+        if (slot == null || slot.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() != 1
+                || slot.getAttribute(PositionLengthAttribute.class).getPositionLength() != 1
+                || slot.getAttribute(KeywordAttribute.class).isKeyword()) return false;
+        final int pos = slot.getAttribute(PosAttribute.class).getPos();
         final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
-        return term.length() == 1 && (term.charAt(0) == ',' || term.charAt(0) == ';');
+        if (pos == PUNCTclause.ordinal()) {
+            return term.length() == 1 && (term.charAt(0) == ',' || term.charAt(0) == ';');
+        }
+        return (pos == TOKEN.ordinal() || pos == CCONJ.ordinal())
+            && term.length() == 2 && term.charAt(0) == 'e' && term.charAt(1) == 't';
     }
 
     /**

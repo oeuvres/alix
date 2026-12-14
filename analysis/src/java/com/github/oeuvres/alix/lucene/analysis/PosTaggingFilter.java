@@ -55,6 +55,8 @@ import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.analysis.tokenattributes.FlagsAttribute;
 import org.apache.lucene.analysis.tokenattributes.KeywordAttribute;
+import org.apache.lucene.analysis.tokenattributes.OffsetAttribute;
+import org.apache.lucene.analysis.tokenattributes.PositionIncrementAttribute;
 import org.apache.lucene.util.AttributeSource;
 
 import com.github.oeuvres.alix.common.Upos;
@@ -73,8 +75,9 @@ import opennlp.tools.util.Sequence;
  * take precedence over lowercase evidence. Attested grammatical readings constrain decoding, including ambiguous readings. Open-class lowercase matches are evidence for model
  * input preparation, not proof against an unknown proper-name reading.
  * Unprotected uppercase lexical forms use the same model input preparation
- * as title-case lexical forms. Known lexical abbreviations exclude PROPN
- * when no stronger lexical or name evidence applies.
+ * as title-case lexical forms. Unresolved listed dotted abbreviations and personal initials retain
+ * their spelling and remain unassigned (TOKEN). They may participate in model
+ * context but no predicted POS is written back for them.
  * Keywords and upstream annotations are not subjected to this preparation.
  * Sentence boundaries are supplied by upstream events.
  * Terms, lemmas, offsets and positions are unchanged. A failed decode leaves
@@ -88,11 +91,6 @@ public class PosTaggingFilter extends TokenFilter
     /** Standard POS categories stored by the French lemma lexicon. */
     private static final Upos[] STANDARD_POS = Arrays.stream(Upos.values())
         .filter(tag -> tag.base() == tag).toArray(Upos[]::new);
-
-    /** Model labels admissible for a listed lexical abbreviation without a name reading. */
-    private static final String[] ABBREVIATION_POS = Arrays.stream(STANDARD_POS)
-        .filter(tag -> tag != PROPN && tag != PUNCT && tag != Upos.SYM)
-        .map(Upos::name).toArray(String[]::new);
 
     private final PosAttribute posAtt = addAttribute(PosAttribute.class);
     private TokenStateQueue queue;
@@ -185,6 +183,8 @@ public class PosTaggingFilter extends TokenFilter
         addAttribute(LemmaAttribute.class);
         addAttribute(KeywordAttribute.class);
         addAttribute(ProbAttribute.class);
+        addAttribute(OffsetAttribute.class);
+        addAttribute(PositionIncrementAttribute.class);
     }
 
     /**
@@ -424,26 +424,57 @@ public class PosTaggingFilter extends TokenFilter
     }
 
     /**
-     * Supplies a non-name constraint for a listed simple lexical abbreviation.
-     * Initials, initial chains, protected names and acronyms are not constrained.
-     * The decoder still chooses the grammatical category.
-     * @param word original surface spelling
-     * @return admissible labels, or null when evidence is insufficient
+     * Recognizes a listed abbreviation with its dot either attached or separated
+     * by inline markup. The latter case preserves both original token spans and
+     * the upstream sentence-boundary event; no dot is fabricated or consumed.
+     * @param term original surface token
+     * @param index buffered token index
+     * @return true for a listed dotted abbreviation
      */
-    private String[] abbreviationTags(final String word)
+    private boolean isAbbreviation(final CharTermAttribute term, final int index)
     {
-        if (brevidots == null || word.length() < 3 || !word.endsWith(".")
-                || !brevidots.contains(word)) return null;
-        if ((propn != null && propn.contains(word))
-                || (ucwords != null && ucwords.contains(word))) return null;
-        if (lexicon != null && lexicon.lemmaId(lexicon.ord(word), PROPN.ordinal()) >= 0) return null;
-        boolean lowercase = false;
-        for (int i = 0; i < word.length() - 1; i++) {
-            if (!Character.isLetter(word.charAt(i))) return null;
-            lowercase |= Character.isLowerCase(word.charAt(i));
+        if (brevidots == null || term.length() == 0) return false;
+        final int length = term.length();
+        if (term.charAt(length - 1) == '.') return brevidots.contains(term.buffer(), 0, length);
+        if (index + 1 >= queue.size()) return false;
+        final AttributeSource current = queue.get(index);
+        final AttributeSource next = queue.get(index + 1);
+        final CharTermAttribute dot = next.getAttribute(CharTermAttribute.class);
+        final Upos pos = Upos.get(next.getAttribute(PosAttribute.class).getPos());
+        return dot.length() == 1 && dot.charAt(0) == '.' && pos != null && pos.base() == PUNCT
+            && next.getAttribute(PositionIncrementAttribute.class).getPositionIncrement() == 1
+            && next.getAttribute(OffsetAttribute.class).startOffset()
+                > current.getAttribute(OffsetAttribute.class).endOffset()
+            && brevidots.contains(term.toString() + ".");
+    }
+
+    /**
+     * Recognizes single uppercase Latin initials and dotted or hyphenated
+     * initial chains. An attached dot is mandatory after each letter; existing
+     * acronym lemmas and protected uppercase entries are handled by the caller.
+     * @param term surface spelling
+     * @return true for an initial-shaped token such as J., J.P. or J.-C.
+     */
+    private static boolean isInitial(final CharSequence term)
+    {
+        final int length = term.length();
+        if (length < 2 || term.charAt(length - 1) != '.') return false;
+        int i = 0;
+        while (i < length) {
+            final int cp = Character.codePointAt(term, i);
+            if (!Character.isUpperCase(cp) || Character.UnicodeScript.of(cp) != Character.UnicodeScript.LATIN) return false;
+            i += Character.charCount(cp);
+            while (i < length) {
+                final int mark = Character.codePointAt(term, i);
+                final int type = Character.getType(mark);
+                if (type != Character.NON_SPACING_MARK && type != Character.COMBINING_SPACING_MARK) break;
+                i += Character.charCount(mark);
+            }
+            if (i >= length || term.charAt(i++) != '.') return false;
+            if (i == length) return true;
+            if ("-‐‑".indexOf(term.charAt(i)) >= 0 && ++i == length) return false;
         }
-        // An entirely uppercase spelling can be a meaningful acronym.
-        return lowercase ? ABBREVIATION_POS : null;
+        return false;
     }
 
     /**
@@ -480,17 +511,18 @@ public class PosTaggingFilter extends TokenFilter
             final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
             if (term.length() == 0) continue;
             final LemmaAttribute lemma = slot.getAttribute(LemmaAttribute.class);
-            final boolean keyword = slot.getAttribute(KeywordAttribute.class).isKeyword();
+            final KeywordAttribute keywordAtt = slot.getAttribute(KeywordAttribute.class);
+            final boolean neutral = tag == TOKEN && lemma.length() == 0
+                && (isAbbreviation(term, i) || ((ucwords == null || !ucwords.contains(term)) && isInitial(term)));
+            if (neutral) keywordAtt.setKeyword(true);
+            final boolean keyword = keywordAtt.isKeyword();
             String word = keyword && lemma.length() != 0 ? lemma.value() : term.toString();
             allowedTags[count] = base == null ? null : new String[] {base.name()};
             if (tag == TOKEN && !keyword && (lemma.length() == 0
                     || NumberFilter.numericCandidate(lemma) != null)) {
                 word = prepareWord(word, allowedTags, count, i);
-                if (allowedTags[count] == null) {
-                    allowedTags[count] = abbreviationTags(term.toString());
-                }
             }
-            if (tag == TOKEN) {
+            if (tag == TOKEN && !neutral) {
                 queueToTagIndex[i] = count;
                 unresolved = true;
             }
