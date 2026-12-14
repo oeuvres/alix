@@ -265,13 +265,14 @@ public final class NumberFilter extends CompoundFilterBase
     /**
      * Determines whether a following token can extend a numerical expression.
      * @param token buffered token
-     * @return true for contiguous, non-punctuation lexical input
+     * @return true for contiguous lexical input, stage separators or a dot
+     *         inspected for abbreviation recognition
      */
     @Override
     protected boolean canJoin(final AttributeSource token)
     {
         return super.canJoin(token) && (!blocksNumber(token.getAttribute(PosAttribute.class).getPos())
-            || stageSeparator(token));
+            || stageSeparator(token) || isDot(token));
     }
 
     /**
@@ -751,6 +752,7 @@ public final class NumberFilter extends CompoundFilterBase
     private String dottedRoman(final String raw)
     {
         if (raw.length() < 3 || !raw.endsWith(".")) return null;
+        if (brevidots != null && brevidots.contains(raw)) return null;
         final String stem = raw.substring(0, raw.length() - 1);
         for (int i = 0; i < stem.length(); i++) {
             if ("IVXLCDM".indexOf(stem.charAt(i)) < 0) return null;
@@ -800,21 +802,41 @@ public final class NumberFilter extends CompoundFilterBase
         if (term.length() < 2 || term.length() > 16 || !Char.isRoman(term.charAt(0))
                 || (ucwords != null && ucwords.contains(term))
                 || (propn != null && propn.contains(term))) return null;
-        return romanStage(term.toString());
+        final String raw = term.toString();
+        final String stage = romanStage(raw);
+        if (stage == null) return null;
+        // A listed abbreviation takes precedence only when the dot is present.
+        // Inline markup can separate its dot from the surface token.
+        if (brevidots != null && brevidots.contains(raw + ".")) {
+            final AttributeSource next = at(index + 1);
+            if (isDot(next) && next.getAttribute(OffsetAttribute.class).startOffset()
+                    > slot.getAttribute(OffsetAttribute.class).endOffset()) return null;
+        }
+        return stage;
+    }
+
+    /**
+     * Tests a separately emitted single dot without consuming it.
+     * @param slot live or buffered token, or null
+     * @return true for a literal punctuation dot
+     */
+    private static boolean isDot(final AttributeSource slot)
+    {
+        if (slot == null) return false;
+        final Upos pos = get(slot.getAttribute(PosAttribute.class).getPos());
+        final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
+        return pos != null && pos.base() == PUNCT && term.length() == 1 && term.charAt(0) == '.';
     }
 
     /**
      * Recognizes established multi-letter Roman stages and isolated subdivisions
      * of I, V or X when no competing lexical reading is attested. Other short
-     * forms, abbreviation stems and homographs still require sibling evidence.
+     * forms and lexical homographs still require sibling evidence.
      * @param stage validated uppercase stage label
      * @return true if no neighbouring subdivision is required
      */
     private boolean directStage(final String stage)
     {
-        // An abbreviation stem may have lost its dot at an inline XML edge.
-        // Sibling evidence can still establish a genuine experimental stage.
-        if (brevidots != null && brevidots.contains(stage + ".")) return false;
         if (stage.length() > 2) return true;
         if (words == null || "IVX".indexOf(stage.charAt(0)) < 0) return false;
         return !hasWord(stage) && !hasWord(stage.toLowerCase(Locale.ROOT))

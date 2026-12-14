@@ -118,6 +118,7 @@ import com.github.oeuvres.alix.util.Char.Prop;
  *   <li>{@code <num value="42">quarante-deux</num>}: 42, NUMcard.</li>
  *   <li>{@code <persName key="Jean Piaget">J. Piaget</persName>}: Jean Piaget, PROPNpers.</li>
  *   <li>{@code <persName type="subject" key="[sujet]">Sto</persName>}: [sujet], PROPNpers.</li>
+ *   <li>{@code <term type="taxon" key="[taxon]">Limn. peregra</term>}: [taxon], NOUNtaxon.</li>
  * </ul>
  * <p>The term is the concatenated, decoded character data of the element,
  * excluding tags, comments and processing instructions. CDATA remains literal before
@@ -125,7 +126,8 @@ import com.github.oeuvres.alix.util.Char.Prop;
  * are collapsed to a single space, with leading and trailing whitespace removed.
  * The lemma is the decoded nonblank {@code @value} or, for a supported native
  * TEI element, {@code @key} when {@code @value} is absent or blank. Native
- * name elements without either attribute use their surface text as lemma.
+ * name elements and explicitly typed native taxonomic terms without either
+ * attribute use their surface text as lemma.
  * HTML {@code <data>} uses {@code @value} only. TEI keys are interpreted
  * without authority lookup, apart from whitespace normalization. Offsets cover the whole element.
  * The keyword flag protects atomic lexical tokens. The first HTML class identifies
@@ -1092,11 +1094,13 @@ public class MarkupTokenizer extends Tokenizer
         final String classes = attributeValue(termAtt, nameEnd, end, "class");
         final String[] words = classes == null ? new String[0] : classes.strip().split("\\s+");
         final String semantic = name.equals("data") && words.length != 0 ? words[0] : name;
-        final boolean ordinal = "ordinal".equals(attributeValue(termAtt, nameEnd, end, "type"))
-            || Arrays.asList(words).contains("ordinal");
-        final Upos pos = atomicPos(semantic, value, ordinal);
-        // Unnormalized names are atomic; other annotations still require an explicit value.
-        if (value.isBlank() && (name.equals("data") || !isNamePos(pos))) return true;
+        final String type = attributeValue(termAtt, nameEnd, end, "type");
+        final boolean ordinal = "ordinal".equals(type) || Arrays.asList(words).contains("ordinal");
+        final boolean taxon = "taxon".equals(type)
+            || (name.equals("data") && Arrays.asList(words).contains("taxon"));
+        final Upos pos = atomicPos(semantic, value, ordinal, taxon);
+        // Native names and explicit taxonomic terms can use their surface as lemma.
+        if (value.isBlank() && (name.equals("data") || (!isNamePos(pos) && pos != NOUNtaxon))) return true;
         if (pos == ADJord) value = normalizeAtomicOrdinal(value);
         readAtomic(qname, start, value, pos);
         return true;
@@ -1140,14 +1144,18 @@ public class MarkupTokenizer extends Tokenizer
      * @param name native TEI name or first class of HTML data
      * @param value normalized lexical value
      * @param ordinal whether the source explicitly declares an ordinal
+     * @param taxon whether the source explicitly declares a taxonomic term
      * @return initial grammatical category
      */
-    private static Upos atomicPos(final String name, final String value, final boolean ordinal)
+    private static Upos atomicPos(final String name, final String value, final boolean ordinal,
+        final boolean taxon)
     {
         return switch (name) {
             case "date", "docDate", "origDate", "time" -> NUMdate;
             case "num" -> ordinal || isOrdinalValue(value) ? ADJord : NUMcard;
             case "measure" -> NOUNqty;
+            case "term" -> taxon ? NOUNtaxon : TOKEN;
+            case "taxon" -> NOUNtaxon;
             case "persName", "forename", "surname", "addName", "genName" -> PROPNpers;
             case "placeName", "geogName", "country", "settlement", "origPlace" -> PROPNplace;
             case "orgName" -> PROPNorg;
