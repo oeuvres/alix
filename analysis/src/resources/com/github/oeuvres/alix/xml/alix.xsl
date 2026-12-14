@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- To index TEI files in lucene with Alix LGPL http://www.gnu.org/licenses/lgpl.html 
+<!-- To index TEI files in lucene with Alix LGPL http://www.gnu.org/licenses/lgpl.html
   © 2022 Frederic.Glorieux@fictif.org & unige.ch
   © 2019 Frederic.Glorieux@fictif.org & Opteos
 -->
-<xsl:transform version="1.0" 
+<xsl:transform version="1.0"
   xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
-  xmlns="http://www.w3.org/1999/xhtml" 
-  xmlns:h="http://www.w3.org/1999/xhtml" 
+  xmlns="http://www.w3.org/1999/xhtml"
+  xmlns:h="http://www.w3.org/1999/xhtml"
   xmlns:alix="https://github.com/oeuvres/alix/ns"
   xmlns:tei="http://www.tei-c.org/ns/1.0"
-  exclude-result-prefixes="h tei" 
+  exclude-result-prefixes="h tei"
   xmlns:exslt="http://exslt.org/common"
-  xmlns:saxon="http://saxon.sf.net/" 
+  xmlns:saxon="http://saxon.sf.net/"
   extension-element-prefixes="exslt saxon"
   >
   <xsl:include href="tei_html/tei_flow_html.xsl"/>
@@ -46,7 +46,7 @@
   <xsl:param name="filename"/>
   <!--  clean url -->
   <xsl:variable name="_ext"/>
-  
+
   <!-- Root authors, maybe replicated at chapter level -->
   <xsl:variable name="author-fields">
     <xsl:for-each select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:titleStmt">
@@ -112,11 +112,14 @@
       </xsl:choose>
     </xsl:for-each>
   </xsl:variable>
-  
+
   <xsl:variable name="byline">
+    <xsl:variable name="source-byline">
+      <xsl:apply-templates select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblStruct" mode="byline"/>
+    </xsl:variable>
     <xsl:choose>
-      <xsl:when test="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblStruct">
-        <xsl:apply-templates select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblStruct" mode="byline"/>
+      <xsl:when test="normalize-space($source-byline) != ''">
+        <xsl:copy-of select="$source-byline"/>
       </xsl:when>
       <xsl:otherwise>
         <xsl:apply-templates select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:titleStmt" mode="byline"/>
@@ -124,110 +127,90 @@
     </xsl:choose>
   </xsl:variable>
 
-  <!-- an html bibliographic line -->
-  <xsl:variable name="bibl-book">
-    <xsl:choose>
-      <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl[@type = 'html:title']">
-        <xsl:apply-templates
-          select="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl[@type = 'html:title']/node()"
-        />
-      </xsl:when>
-      <xsl:when test="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl[@type = 'zotero']">
-        <xsl:apply-templates
-          select="/*/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:bibl[@type = 'zotero']/node()"/>
-      </xsl:when>
-      <xsl:otherwise>
-        <xsl:if test="$byline != ''">
-          <span class="byline">
-            <xsl:copy-of select="$byline"/>
-          </span>
-        </xsl:if>
-        <xsl:if test="$doctitle != ''">
-          <xsl:text> </xsl:text>
-          <em class="title">
-            <xsl:copy-of select="$doctitle"/>
-          </em>
-        </xsl:if>
-        <xsl:variable name="year" select="substring($docdate, 1, 4)"/>
-        <xsl:if test="string(number($year)) != 'NaN'">
-          <xsl:text> </xsl:text>
-          <span class="year">
-            <xsl:text>(</xsl:text>
-            <xsl:value-of select="$year"/>
-            <xsl:text>)</xsl:text>
-          </span>
-        </xsl:if>
-      </xsl:otherwise>
-    </xsl:choose>
-  </xsl:variable>
+  <!-- One stored HTML hit line per indexed TEI document or chapter. -->
+  <xsl:template name="alix:docline">
+    <xsl:param name="hit" select="/.."/>
+    <xsl:param name="byline"/>
+    <xsl:param name="year"/>
+    <xsl:param name="title"/>
+    <xsl:param name="subtitle"/>
+    <xsl:variable name="has-year" select="string-length($year) = 4 and translate($year, '0123456789', '') = ''"/>
+    <xsl:variable name="has-title" select="normalize-space($title) != ''"/>
+    <xsl:variable name="has-subtitle" select="normalize-space($subtitle) != '' and normalize-space($subtitle) != normalize-space($title)"/>
+    <alix:field name="docline" type="store">
+      <xsl:choose>
+        <!-- An editorial hit belongs only to the current document. -->
+        <xsl:when test="$hit[normalize-space(.) != '']">
+          <xsl:for-each select="$hit[normalize-space(.) != ''][1]">
+            <xsl:choose>
+              <xsl:when test="normalize-space(@rend) != ''">
+                <span class="{normalize-space(@rend)}">
+                  <xsl:apply-templates/>
+                </span>
+              </xsl:when>
+              <xsl:otherwise>
+                <xsl:apply-templates/>
+              </xsl:otherwise>
+            </xsl:choose>
+          </xsl:for-each>
+        </xsl:when>
+        <xsl:otherwise>
+          <xsl:if test="normalize-space($byline) != ''">
+            <span class="byline">
+              <xsl:copy-of select="$byline"/>
+              <xsl:if test="$has-year or $has-title or $has-subtitle"><xsl:text>, </xsl:text></xsl:if>
+            </span>
+          </xsl:if>
+          <xsl:if test="$has-year">
+            <span class="year">
+              <xsl:value-of select="$year"/>
+              <xsl:if test="$has-title or $has-subtitle"><xsl:text>, </xsl:text></xsl:if>
+            </span>
+          </xsl:if>
+          <xsl:if test="$has-title">
+            <em class="title"><xsl:copy-of select="$title"/></em>
+          </xsl:if>
+          <xsl:if test="$has-subtitle">
+            <xsl:if test="$has-title"><xsl:text> — </xsl:text></xsl:if>
+            <span class="chapter-title"><xsl:copy-of select="$subtitle"/></span>
+          </xsl:if>
+          <xsl:if test="not($has-title or $has-subtitle or $has-year) and normalize-space($byline) = ''">
+            <xsl:choose>
+              <xsl:when test="@xml:id"><xsl:value-of select="@xml:id"/></xsl:when>
+              <xsl:otherwise><xsl:value-of select="$filename"/></xsl:otherwise>
+            </xsl:choose>
+          </xsl:if>
+        </xsl:otherwise>
+      </xsl:choose>
+    </alix:field>
+  </xsl:template>
 
   <xsl:template match="/alix:*" priority="1">
     <xsl:copy-of select="."/>
   </xsl:template>
 
-  <!-- Root -->
+  <!-- Root: preserve the historical Alix document/book distinction. -->
   <xsl:template match="/*">
     <xsl:choose>
-      <xsl:when test="@type='article'">
-        <alix:document xmlns:epub="http://www.idpf.org/2007/ops"
-          xmlns="http://www.w3.org/1999/xhtml">
+      <xsl:when test="@type = 'article' or @type = 'document'">
+        <alix:document xmlns="http://www.w3.org/1999/xhtml">
           <xsl:call-template name="alix:root">
-            <xsl:with-param name="doctype">article</xsl:with-param>
+            <xsl:with-param name="doctype" select="@type"/>
           </xsl:call-template>
         </alix:document>
-      </xsl:when>
-      <xsl:when test="@type='book'">
-        <alix:book xmlns:epub="http://www.idpf.org/2007/ops" xmlns="http://www.w3.org/1999/xhtml">
-          <xsl:call-template name="alix:root">
-            <xsl:with-param name="doctype">book</xsl:with-param>
-          </xsl:call-template>
-        </alix:book>
-      </xsl:when>
-      <xsl:when test="@type='document'">
-        <alix:document xmlns="http://www.w3.org/1999/xhtml"
-          xmlns:epub="http://www.idpf.org/2007/ops">
-          <xsl:call-template name="alix:root">
-            <xsl:with-param name="doctype">document</xsl:with-param>
-          </xsl:call-template>
-        </alix:document>
-      </xsl:when>
-      <!-- let it like that for obvie -->
-      <xsl:when test="true()">
-        <alix:book xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-          <xsl:call-template name="alix:root">
-            <xsl:with-param name="doctype">book</xsl:with-param>
-          </xsl:call-template>
-        </alix:book>
-      </xsl:when>
-      <!--There are chapters -->
-      <xsl:when test=".//tei:div[key('split', generate-id())]">
-        <alix:book xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
-          <xsl:call-template name="alix:root">
-            <xsl:with-param name="doctype">book</xsl:with-param>
-          </xsl:call-template>
-        </alix:book>
       </xsl:when>
       <xsl:otherwise>
-        <alix:document xmlns="http://www.w3.org/1999/xhtml"
-          xmlns:epub="http://www.idpf.org/2007/ops">
+        <alix:book xmlns="http://www.w3.org/1999/xhtml">
           <xsl:call-template name="alix:root">
-            <xsl:with-param name="doctype">document</xsl:with-param>
+            <xsl:with-param name="doctype" select="'book'"/>
           </xsl:call-template>
-        </alix:document>
+        </alix:book>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
 
   <xsl:template name="alix:root">
     <xsl:param name="doctype"/>
-    <xsl:variable name="url">
-      <xsl:if
-        test="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblStruct/tei:analytic/tei:*[@target]">
-        <xsl:value-of
-          select="(/tei:TEI/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblStruct/tei:analytic/tei:*[@target])[1]/@target"
-        />
-      </xsl:if>
-    </xsl:variable>
     <xsl:attribute name="xml:id">
       <xsl:choose>
         <xsl:when test="/*/@xml:id and /*/@xml:id != ''">
@@ -246,20 +229,22 @@
       <alix:field name="cert" type="category" value="{normalize-space(/*/@cert)}"/>
     </xsl:if>
     <alix:field name="title" type="store" value="{normalize-space($doctitle)}"/>
+    <xsl:variable name="year" select="substring($docdate, 1, 4)"/>
+    <xsl:call-template name="alix:docline">
+      <xsl:with-param name="hit" select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:notesStmt/tei:note[@type = 'bibl']/tei:bibl[@type = 'hit']
+        | /tei:TEI/tei:teiHeader/tei:fileDesc/tei:notesStmt/tei:bibl[@type = 'hit']"/>
+      <xsl:with-param name="byline" select="$byline"/>
+      <xsl:with-param name="year" select="$year"/>
+      <xsl:with-param name="title" select="$doctitle"/>
+    </xsl:call-template>
     <xsl:for-each select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:notesStmt">
       <xsl:call-template name="note-bibl"/>
     </xsl:for-each>
-    
+
     <xsl:copy-of select="$author-fields"/>
     <xsl:copy-of select="$info"/>
-    <!-- Date of global book -->
-    <xsl:variable name="year" select="substring($docdate, 1, 4)"/>
-    <xsl:if test="string(number($year)) != 'NaN'">
-      <alix:field name="year" type="int">
-        <xsl:attribute name="value">
-          <xsl:value-of select="$year"/>
-        </xsl:attribute>
-      </alix:field>
+    <xsl:if test="string-length($year) = 4 and translate($year, '0123456789', '') = ''">
+      <alix:field name="year" type="int" value="{$year}"/>
     </xsl:if>
     <xsl:if test="@type">
       <alix:field name="type" type="category" value="{@type}"/>
@@ -289,57 +274,13 @@
       <xsl:otherwise>
         <!-- Do not copy tags for book field cover -->
         <xsl:copy-of select="$tags"/>
-        <alix:field name="content" type="text">
-          <xsl:variable name="head" select="/tei:TEI/tei:text/tei:body/tei:head"/>
-          <xsl:variable name="first-non-header" select="
-            (/tei:TEI/tei:text/tei:body/tei:*[not(self::tei:argument)]
-            [not(self::tei:byline)]
-            [not(self::tei:cb)]
-            [not(self::tei:dateline)]
-            [not(self::tei:docAuthor)]
-            [not(self::tei:docDate)]
-            [not(self::tei:epigraph)]
-            [not(self::tei:head)]
-            [not(self::tei:index)]
-            [not(self::tei:opener)]
-            [not(self::tei:pb)]
-            [not(self::tei:salute)]
-            [not(self::tei:signed)])[1]
-            "/>
-            <div class="{$doctype}-flow{$hourglass}" data-slug="{@xml:id}">
-              <xsl:if test="normalize-space($byline) != ''">
-                <xsl:attribute name="data-byline">
-                  <xsl:value-of select="normalize-space($byline)"/>
-                </xsl:attribute>
-              </xsl:if>
-              <xsl:if test="normalize-space($year) != ''">
-                <xsl:attribute name="data-year">
-                  <xsl:value-of select="normalize-space($year)"/>
-                </xsl:attribute>
-              </xsl:if>
-              <header class="{$doctype}-header">
-                <xsl:apply-templates select="$first-non-header/preceding-sibling::node()">
-                  <xsl:with-param name="level" select="1"/>
-                </xsl:apply-templates>
-              </header>
-              <div>
-                <xsl:attribute name="class">
-                  <xsl:text>col2</xsl:text>
-                  <xsl:if test="$rights != ''"> rights</xsl:if>
-                </xsl:attribute>
-                <div class="body">
-                  <xsl:apply-templates
-                    select="$first-non-header | $first-non-header/following-sibling::node()">
-                    <xsl:with-param name="level" select="1"/>
-                  </xsl:apply-templates>
-                </div>
-                <xsl:call-template name="footnotes">
-                  <xsl:with-param name="tei" select="/tei:TEI/tei:text"/>
-                </xsl:call-template>
-              </div>
-            </div>
-        </alix:field>
-        <alix:field name="word2vec" type="text" source="content"/>
+        <xsl:call-template name="alix:content">
+          <xsl:with-param name="container" select="/tei:TEI/tei:text/tei:body"/>
+          <xsl:with-param name="doctype" select="$doctype"/>
+          <xsl:with-param name="byline" select="$byline"/>
+          <xsl:with-param name="year" select="$year"/>
+          <xsl:with-param name="footnote-scope" select="/tei:TEI/tei:text"/>
+        </xsl:call-template>
       </xsl:otherwise>
     </xsl:choose>
   </xsl:template>
@@ -367,11 +308,11 @@
       <!-- part with sections to split (as piaget-site.xsl): a chapter for its own content
       before its first section, if substantial, then the sections -->
       <xsl:when test="descendant::*[key('split', generate-id())]">
-        <xsl:variable name="before" select="generate-id((
+        <xsl:variable name="before" select="(
             tei:back | tei:body | tei:front | tei:group
           | tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6
-          )[1])"/>
-        <xsl:variable name="blocks" select="tei:*[following-sibling::*[generate-id(.) = $before]]"/>
+          )[1]"/>
+        <xsl:variable name="blocks" select="$before/preceding-sibling::tei:*"/>
         <xsl:if test="$blocks[not(self::tei:head)][not(self::tei:pb)][not(self::tei:index)][not(self::tei:note[@type = 'bibl'])]">
           <xsl:call-template name="chapter"/>
         </xsl:if>
@@ -407,11 +348,6 @@
       <xsl:when test="self::tei:body">
         <xsl:apply-templates select="*" mode="alix"/>
       </xsl:when>
-      <!-- Don’t be intelligent
-      <xsl:when test="./*//tei:head[contains(., 'Chapitre') or contains(., 'chapitre')]">
-        <xsl:apply-templates select="*" mode="alix"/>
-      </xsl:when>
-      -->
       <!-- maybe not best grain -->
       <xsl:otherwise>
         <xsl:call-template name="chapter"/>
@@ -479,29 +415,24 @@
   </xsl:template>
 
   <xsl:template name="chapter">
-    <xsl:variable name="url">
-      <xsl:if test="tei:note[@type = 'bibl']/tei:biblStruct/tei:analytic/tei:*[@target]">
-        <xsl:value-of
-          select="(tei:note[@type = 'bibl']/tei:biblStruct/tei:analytic/tei:*[@target])[1]/@target"
-        />
-      </xsl:if>
-    </xsl:variable>
+    <xsl:variable name="bibl" select="(tei:note[@type = 'bibl']/tei:biblStruct)[1]"/>
     <xsl:variable name="booktitle">
       <xsl:choose>
-        <xsl:when test="tei:note[@type = 'bibl']/tei:biblStruct">
-          <xsl:for-each select="(tei:note[@type = 'bibl']/tei:biblStruct)[1]">
-            <xsl:call-template name="bibl-booktitle"/>
-          </xsl:for-each>
-        </xsl:when>
-        <xsl:when test="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblStruct">
-          <xsl:for-each
-            select="(/tei:TEI/tei:teiHeader/tei:fileDesc/tei:sourceDesc/tei:biblStruct)[1]">
-            <xsl:call-template name="bibl-booktitle"/>
-          </xsl:for-each>
+        <xsl:when test="$bibl/tei:monogr/tei:title[normalize-space(.) != '']">
+          <xsl:apply-templates select="$bibl/tei:monogr/tei:title[normalize-space(.) != ''][1]/node()"/>
         </xsl:when>
         <xsl:otherwise>
-          <xsl:apply-templates
-            select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:titleStmt/tei:title/node()"/>
+          <xsl:copy-of select="$doctitle"/>
+        </xsl:otherwise>
+      </xsl:choose>
+    </xsl:variable>
+    <xsl:variable name="chapter-title">
+      <xsl:choose>
+        <xsl:when test="$bibl/tei:analytic/tei:title[normalize-space(.) != '']">
+          <xsl:apply-templates select="$bibl/tei:analytic/tei:title[normalize-space(.) != ''][1]/node()"/>
+        </xsl:when>
+        <xsl:otherwise>
+          <xsl:apply-templates select="tei:head[1]" mode="title"/>
         </xsl:otherwise>
       </xsl:choose>
     </xsl:variable>
@@ -512,10 +443,13 @@
           <xsl:value-of select="@xml:id"/>
         </xsl:attribute>
       </xsl:if>
+      <xsl:variable name="local-byline">
+        <xsl:apply-templates select="$bibl" mode="byline"/>
+      </xsl:variable>
       <xsl:variable name="byline">
         <xsl:choose>
-          <xsl:when test="tei:note[@type = 'bibl']/tei:biblStruct">
-            <xsl:apply-templates select="tei:note[@type = 'bibl']/tei:biblStruct" mode="byline"/>
+          <xsl:when test="normalize-space($local-byline) != ''">
+            <xsl:copy-of select="$local-byline"/>
           </xsl:when>
           <xsl:otherwise>
             <xsl:copy-of select="$byline"/>
@@ -551,10 +485,10 @@
       <xsl:variable name="bookyear" select="substring($docdate, 1, 4)"/>
       <xsl:variable name="year">
         <xsl:choose>
-          <xsl:when test="string(number($chapyear)) != 'NaN'">
+          <xsl:when test="string-length($chapyear) = 4 and translate($chapyear, '0123456789', '') = ''">
             <xsl:value-of select="$chapyear"/>
           </xsl:when>
-          <xsl:when test="string(number($bookyear)) != 'NaN'">
+          <xsl:when test="string-length($bookyear) = 4 and translate($bookyear, '0123456789', '') = ''">
             <xsl:value-of select="$bookyear"/>
           </xsl:when>
         </xsl:choose>
@@ -562,6 +496,13 @@
       <xsl:if test="$year != ''">
         <alix:field name="year" type="int" value="{$year}"/>
       </xsl:if>
+      <xsl:call-template name="alix:docline">
+        <xsl:with-param name="hit" select="tei:note[@type = 'bibl']/tei:bibl[@type = 'hit']"/>
+        <xsl:with-param name="byline" select="$byline"/>
+        <xsl:with-param name="year" select="$year"/>
+        <xsl:with-param name="title" select="$booktitle"/>
+        <xsl:with-param name="subtitle" select="$chapter-title"/>
+      </xsl:call-template>
       <xsl:copy-of select="$author-fields"/>
       <!-- If source -->
       <xsl:for-each select="(tei:head/tei:note/tei:bibl[@type = 'source'])[1]">
@@ -569,7 +510,7 @@
           <xsl:apply-templates/>
         </alix:field>
       </xsl:for-each>
-      
+
       <xsl:call-template name="note-bibl"/>
       <!-- replication of tags from parent -->
       <xsl:copy-of select="$tags"/>
@@ -579,122 +520,79 @@
       <alix:field name="toclocal" type="store">
         <xsl:call-template name="toclocal"/>
       </alix:field>
-      <alix:field name="content" type="text">
-
-          <xsl:variable name="first-non-header" select="
-            (tei:*[not(self::tei:argument)]
-            [not(self::tei:byline)]
-            [not(self::tei:cb)]
-            [not(self::tei:dateline)]
-            [not(self::tei:docAuthor)]
-            [not(self::tei:docDate)]
-            [not(self::tei:epigraph)]
-            [not(self::tei:head)]
-            [not(self::tei:index)]
-            [not(self::tei:opener)]
-            [not(self::tei:pb)]
-            [not(self::tei:salute)]
-            [not(self::tei:signed)])[1]
-            "/>
-        <div class="chapter-flow{$hourglass}" data-slug="{@xml:id}">
-          <xsl:if test="normalize-space($byline) != ''">
-            <xsl:attribute name="data-byline">
-              <xsl:value-of select="normalize-space($byline)"/>
-            </xsl:attribute>
-          </xsl:if>
-          <xsl:if test="normalize-space($year) != ''">
-            <xsl:attribute name="data-year">
-              <xsl:value-of select="normalize-space($year)"/>
-            </xsl:attribute>
-          </xsl:if>
-          <header class="chapter-header">
-            <xsl:apply-templates select="$first-non-header/preceding-sibling::node()">
-              <xsl:with-param name="level" select="1"/>
-            </xsl:apply-templates>
-          </header>
-          <div>
-            <xsl:attribute name="class">
-              <xsl:text>col2</xsl:text>
-              <xsl:if test="$rights != ''"> rights</xsl:if>
-            </xsl:attribute>
-            <xsl:choose>
-              <!-- it’s a part -->
-              <xsl:when test="descendant::*[key('split', generate-id())]">
-                <!-- take content before sections -->
-                <xsl:variable name="first-div" select="(
-                    tei:back
-                  | tei:body
-                  | tei:front
-                  | tei:group
-                  | tei:div
-                  | tei:div0
-                  | tei:div1
-                  | tei:div2
-                  | tei:div3
-                  | tei:div4
-                  | tei:div5
-                  | tei:div6
-                  )[1]"/>
-                  <xsl:variable name="before" select="$first-div/preceding-sibling::node()"/>
-                  <div class="body">
-                    <xsl:value-of select="$lf"/>
-                    <xsl:apply-templates
-                      select="$first-non-header | $first-non-header/following-sibling::node()[count(. | $before) = count($before)]">
-                      <xsl:with-param name="level" select="1"/>
-                    </xsl:apply-templates>
-                  </div>
-                  <xsl:call-template name="footnotes">
-                    <xsl:with-param name="tei" select="$first-div/preceding-sibling::node()"/>
-                  </xsl:call-template>
-              </xsl:when>
-              <xsl:otherwise>
-                <div class="body">
-                  <xsl:value-of select="$lf"/>
-                  <xsl:apply-templates
-                    select="$first-non-header | $first-non-header/following-sibling::node()">
-                    <xsl:with-param name="level" select="1"/>
-                  </xsl:apply-templates>
-                </div>
-                <xsl:call-template name="footnotes"/>
-              </xsl:otherwise>
-            </xsl:choose>
-          </div>
-          </div>
-      </alix:field>
+      <xsl:variable name="first-div" select="(
+        tei:back | tei:body | tei:front | tei:group
+        | tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6
+        )[1][../descendant::*[key('split', generate-id())]]"/>
+      <xsl:call-template name="alix:content">
+        <xsl:with-param name="doctype" select="'chapter'"/>
+        <xsl:with-param name="byline" select="$byline"/>
+        <xsl:with-param name="year" select="$year"/>
+        <xsl:with-param name="stop" select="$first-div"/>
+      </xsl:call-template>
       <alix:field name="word2vec" type="text" source="content"/>
-      <!--
-      <alix:field name="analytic" type="meta">
-        <xsl:call-template name="analytic"/>
-      </alix:field>
-      <xsl:variable name="pages">
-        <xsl:call-template name="pages"/>
-      </xsl:variable>
-      <xsl:if test="$pages != ''">
-        <alix:field name="pages" type="meta">
-          <xsl:copy-of select="$pages"/>
-        </alix:field>
-      </xsl:if>
-      <xsl:variable name="prev">
-        <xsl:call-template name="prev"/>
-      </xsl:variable>
-      <xsl:if test="$prev != ''">
-        <alix:field name="prev" type="store">
-          <xsl:value-of select="$prev"/>
-        </alix:field>
-      </xsl:if>
-      <xsl:variable name="next">
-        <xsl:call-template name="next"/>
-      </xsl:variable>
-      <xsl:if test="$next != ''">
-        <alix:field name="next" type="store">
-          <xsl:value-of select="$next"/>
-        </alix:field>
-      </xsl:if>
-      -->
       <!-- get the internal links -->
       <xsl:call-template name="links"/>
     </alix:chapter>
   </xsl:template>
+  <!-- Shared text layout. A split parent contributes only its leading content. -->
+  <xsl:template name="alix:content">
+    <xsl:param name="container" select="."/>
+    <xsl:param name="doctype"/>
+    <xsl:param name="byline"/>
+    <xsl:param name="year"/>
+    <xsl:param name="stop" select="/.."/>
+    <xsl:param name="footnote-scope" select="."/>
+    <xsl:variable name="first" select="($container/tei:*[
+      not(self::tei:argument or self::tei:byline or self::tei:cb or self::tei:dateline
+        or self::tei:docAuthor or self::tei:docDate or self::tei:epigraph or self::tei:head
+        or self::tei:index or self::tei:opener or self::tei:pb or self::tei:salute
+        or self::tei:signed or self::tei:note[@type = 'bibl'])
+      ][not($stop) or following-sibling::*[generate-id() = generate-id($stop)]])[1]"/>
+    <alix:field name="content" type="text">
+      <div class="{$doctype}-flow{$hourglass}" data-slug="{@xml:id}">
+        <xsl:if test="normalize-space($byline) != ''">
+          <xsl:attribute name="data-byline"><xsl:value-of select="normalize-space($byline)"/></xsl:attribute>
+        </xsl:if>
+        <xsl:if test="normalize-space($year) != ''">
+          <xsl:attribute name="data-year"><xsl:value-of select="normalize-space($year)"/></xsl:attribute>
+        </xsl:if>
+        <header class="{$doctype}-header">
+          <xsl:apply-templates select="$first/preceding-sibling::node()">
+            <xsl:with-param name="level" select="1"/>
+          </xsl:apply-templates>
+        </header>
+        <div>
+          <xsl:attribute name="class">
+            <xsl:text>col2</xsl:text>
+            <xsl:if test="$rights != ''"> rights</xsl:if>
+          </xsl:attribute>
+          <div class="body">
+            <xsl:if test="$doctype = 'chapter'"><xsl:value-of select="$lf"/></xsl:if>
+            <xsl:apply-templates select="$first | $first/following-sibling::node()[not($stop) or following-sibling::*[generate-id() = generate-id($stop)]]">
+              <xsl:with-param name="level" select="1"/>
+            </xsl:apply-templates>
+          </div>
+          <xsl:choose>
+            <xsl:when test="$stop">
+              <xsl:call-template name="footnotes">
+                <xsl:with-param name="tei" select="$stop/preceding-sibling::node()"/>
+              </xsl:call-template>
+            </xsl:when>
+            <xsl:when test="$doctype = 'chapter'">
+              <xsl:call-template name="footnotes"/>
+            </xsl:when>
+            <xsl:otherwise>
+              <xsl:call-template name="footnotes">
+                <xsl:with-param name="tei" select="$footnote-scope"/>
+              </xsl:call-template>
+            </xsl:otherwise>
+          </xsl:choose>
+        </div>
+      </div>
+    </alix:field>
+  </xsl:template>
+
   <!-- links supposed internal -->
   <xsl:template name="links">
     <xsl:variable name="links">
@@ -756,15 +654,10 @@
           <xsl:value-of select="."/>
         </alix:field>
       </xsl:for-each>
-      <xsl:for-each select="tei:bibl[@type = 'hit'][1]">
-        <alix:field name="docline" type="store">
-          <xsl:apply-templates/>
-        </alix:field>
-      </xsl:for-each>
     </xsl:for-each>
   </xsl:template>
 
-  <xsl:template match="tei:div/tei:note[@type = 'bibl']" priority="2">
+  <xsl:template match="tei:note[@type = 'bibl']" priority="2">
     <!-- metadata, no output -->
   </xsl:template>
 </xsl:transform>
