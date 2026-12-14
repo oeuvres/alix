@@ -151,7 +151,7 @@ public final class FrenchLexicons
      */
     public CharArraySet buildNoisetokens()
     {
-        return lexicons.buildSet(3000, false);
+        return lexicons.buildSet(3000, false, "noisetokens.csv");
     }
 
     /**

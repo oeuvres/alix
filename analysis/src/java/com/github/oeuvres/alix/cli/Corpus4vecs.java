@@ -8,6 +8,8 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 import javax.xml.transform.Templates;
 import javax.xml.transform.Transformer;
@@ -28,57 +30,89 @@ import com.github.oeuvres.alix.util.Report;
 import com.github.oeuvres.alix.util.Report.ReportConsole;
 
 /**
- * Exports paragraph-based Word2Vec training sequences or debug sequences
- * retaining surface forms, punctuation, symbols and source filenames.
- * The optional prexslt configuration property transforms training input only.
+ * Exports canonical Word2Vec training sequences, one prose paragraph per line.
+ * The word2vec analyzer owns lexical selection and normalization; this class
+ * only assembles sequences from its projected tokens. The configured prexslt,
+ * when present, is applied with word2vec=true before analysis.
  */
 public final class Corpus4vecs
 {
-    /** Minimum number of emitted tokens in a training sequence. */
-    private static final int MIN_TOKENS = 5;
+    /** A training sequence needs at least two tokens to supply a context pair. */
+    private static final int MIN_TOKENS = 2;
 
     /** Prevents construction of this command-line utility. */
     private Corpus4vecs() {}
 
     /**
-     * Exports the configured corpus. Word2Vec is the default mode.
-     * @param args configuration XML path, output text path, and optional
-     *        {@code --debug} or {@code --word2vec}
+     * Exports the configured corpus to the specified UTF-8 text file.
+     * Each physical source file is processed at most once.
+     * @param args configuration XML path and output text path
      * @throws IOException if input, analysis or writing fails
      */
     public static void main(final String[] args) throws IOException
     {
-        if (args.length < 2 || args.length > 3 || (args.length == 3
-                && !"--debug".equals(args[2]) && !"--word2vec".equals(args[2]))) {
-            System.err.println("Usage: Corpus4vecs config.xml output.txt [--debug|--word2vec]");
+        if (args.length != 2) {
+            System.err.println("Usage: Corpus4vecs config.xml output.txt");
             System.exit(1);
             return;
         }
-        final boolean debug = args.length == 3 && "--debug".equals(args[2]);
-        final String field = debug ? "debug" : "word2vec";
         final Report report = new ReportConsole();
         final Path configPath = Path.of(args[0]).toAbsolutePath().normalize();
         final IngestConfig config = IngestConfig.load(configPath, report);
-        final Templates stylesheet = debug ? null : loadStylesheet(config, report);
-        if (debug) report.info("Word2Vec XSLT: skipped in debug mode");
-        try (FrenchAnalyzer analyzer = FrenchAnalyzer.build(config, report)) {
+        final Templates stylesheet = loadStylesheet(config, report);
+        final Set<Path> seen = new HashSet<>();
+        try (FrenchAnalyzer analyzer = FrenchAnalyzer.build(config, report);
+             BufferedWriter out = Files.newBufferedWriter(Path.of(args[1]), StandardCharsets.UTF_8)) {
             report.info(config.toString());
-
-            Path outPath = Path.of(args[1] + field + ".txt");
-            try (BufferedWriter out = Files.newBufferedWriter(outPath, StandardCharsets.UTF_8)) {
-                for (Path tei : config.teiFiles) {
-                    report.info(tei.toString());
-                    if (debug) {
-                        out.write("#" + tei.getFileName());
-                        out.newLine();
-                    }
-                    try (Reader reader = openInput(tei, stylesheet);
-                         TokenStream tokens = analyzer.tokenStream(field, reader)) {
-                        writeSequences(tokens, out, debug);
-                    }
+            for (Path tei : config.teiFiles) {
+                if (!seen.add(tei.toRealPath())) continue;
+                report.info(tei.toString());
+                try (Reader reader = openInput(tei, stylesheet);
+                     TokenStream tokens = analyzer.tokenStream("word2vec", reader)) {
+                    writeSequences(tokens, out);
                 }
             }
         }
+    }
+
+    /**
+     * Appends one canonical token, replacing internal whitespace runs with
+     * underscores so a compound remains one Word2Vec vocabulary entry.
+     * @param line current paragraph sequence
+     * @param term canonical token emitted by the analyzer
+     */
+    private static void appendTerm(final StringBuilder line, final CharSequence term)
+    {
+        if (line.length() != 0) line.append(' ');
+        boolean space = false;
+        for (int i = 0; i < term.length(); i++) {
+            final char c = term.charAt(i);
+            if (Character.isWhitespace(c) || Character.isSpaceChar(c)) {
+                if (!space) line.append('_');
+                space = true;
+            }
+            else {
+                line.append(c);
+                space = false;
+            }
+        }
+    }
+
+    /**
+     * Writes an accepted nonempty paragraph and clears its buffer.
+     * @param line accumulated sequence
+     * @param out destination writer
+     * @param accept whether the paragraph supplies lexical context
+     * @throws IOException if writing fails
+     */
+    private static void flush(final StringBuilder line, final BufferedWriter out,
+        final boolean accept) throws IOException
+    {
+        if (accept) {
+            out.write(line.toString());
+            out.newLine();
+        }
+        line.setLength(0);
     }
 
     /**
@@ -132,29 +166,15 @@ public final class Corpus4vecs
     }
 
     /**
-     * Writes Word2Vec sequences, discarding short and numeric-only sequences and collapsing
-     * consecutive identical numeric markers.
-     * @param tokens analyzed input stream
+     * Writes training paragraphs from the final, cleaned word2vec stream.
+     * Paragraph zero is outside prose. Adjacent identical numerical markers
+     * are collapsed within each paragraph. Sequences with fewer than two tokens
+     * or containing only numbers and placeholders are discarded.
+     * @param tokens projected word2vec token stream
      * @param out destination writer
      * @throws IOException if analysis or writing fails
      */
     static void writeSequences(final TokenStream tokens, final BufferedWriter out) throws IOException
-    {
-        writeSequences(tokens, out, false);
-    }
-
-    /**
-     * Writes one sequence per eligible prose unit. Debug mode retains punctuation,
-     * symbols and numeric-only sequences within prose. Training mode keeps
-     * lexical sequences of at least five emitted tokens and collapses adjacent
-     * identical numeric markers within the same paragraph.
-     * @param tokens analyzed input stream
-     * @param out destination writer
-     * @param debug whether to retain diagnostic tokens and sequences
-     * @throws IOException if analysis or writing fails
-     */
-    static void writeSequences(final TokenStream tokens, final BufferedWriter out,
-        final boolean debug) throws IOException
     {
         final CharTermAttribute term = tokens.addAttribute(CharTermAttribute.class);
         if (!tokens.hasAttribute(ParaAttribute.class)) {
@@ -169,53 +189,34 @@ public final class Corpus4vecs
         int previousPara = 0;
         tokens.reset();
         while (tokens.incrementToken()) {
-            final Upos pos = Upos.get(posAtt.getPos());
-            if (pos == null) throw new IllegalStateException("Invalid POS: " + posAtt.getPos());
             final int para = paraAtt.getPara();
             if (para != previousPara) {
-                flush(line, out, debug || (lexical && count >= MIN_TOKENS));
+                flush(line, out, lexical && count >= MIN_TOKENS);
                 lexical = false;
                 count = 0;
                 previousNumber = null;
                 previousPara = para;
             }
-            if (para == 0 || pos == Upos.XML || term.length() == 0) continue;
-            if (pos == Upos.PUNCTsent) {
-                previousNumber = null;
-                // Synthetic block and blank-line delimiters are not text.
-                if (term.charAt(0) == '¶' || term.charAt(0) == '↵') continue;
-            }
-            if (!debug && (pos.base() == Upos.PUNCT || pos.base() == Upos.SYM)) continue;
-            final String value = term.toString().replace(' ', '_');
+            if (para == 0 || term.length() == 0) continue;
+            final Upos pos = Upos.get(posAtt.getPos());
+            if (pos == null) throw new IllegalStateException("Invalid POS: " + posAtt.getPos());
             final boolean numeric = pos.base() == Upos.NUM || pos == Upos.NOUNage
-                || pos == Upos.NOUNqty;
-            final boolean marker = numeric && value.startsWith("[") && value.endsWith("]");
-            if (!debug && marker && value.equals(previousNumber)) continue;
-            previousNumber = marker ? value : null;
-            if (!marker) lexical = true;
-            if (line.length() != 0) line.append(' ');
-            line.append(value);
+                || pos == Upos.NOUNqty || pos == Upos.ADJord;
+            final boolean marker = term.length() > 2 && term.charAt(0) == '['
+                && term.charAt(term.length() - 1) == ']';
+            if (numeric && marker) {
+                final String value = term.toString();
+                if (value.equals(previousNumber)) continue;
+                previousNumber = value;
+            }
+            else {
+                previousNumber = null;
+            }
+            if (!numeric && !marker) lexical = true;
+            appendTerm(line, term);
             count++;
         }
         tokens.end();
-        flush(line, out, debug || (lexical && count >= MIN_TOKENS));
-    }
-
-    /**
-     * Writes an accepted nonempty sequence and clears the buffer.
-     * @param line accumulated sequence
-     * @param out destination writer
-     * @param accept whether to write the sequence
-     * @throws IOException if writing fails
-     */
-    private static void flush(final StringBuilder line, final BufferedWriter out,
-        final boolean accept) throws IOException
-    {
-        if (accept && line.length() != 0) {
-            out.write(line.toString());
-            out.newLine();
-            out.newLine();
-        }
-        line.setLength(0);
+        flush(line, out, lexical && count >= MIN_TOKENS);
     }
 }

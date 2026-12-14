@@ -11,14 +11,6 @@
  * including linguistic expertness for French,
  * available under Apache license.
  * 
- * Alix has been started in 2009 under the javacrim project
- * https://sf.net/projects/javacrim/
- * for a java course at Inalco  http://www.er-tim.fr/
- * Alix continues the concepts of SDX under another licence
- * «Système de Documentation XML»
- * 2000-2010  Ministère de la culture et de la communication (France), AJLSM.
- * http://savannah.nongnu.org/projects/sdx/
- *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
  * You may obtain a copy of the License at
@@ -57,15 +49,14 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
  * marked NONWORD are removed with their positional increments preserved,
  * except where an existing skip rule takes precedence.</p>
  *
- * <p>Lexical exclusion sets are consulted on the resolved lemma, when present,
- * or on the surface term otherwise. Output uses the same canonical form by
- * default. Fields beginning with {@code word2vec} project confirmed numerical
- * expressions to a small vocabulary of semantic markers. Spelled-out cardinals
- * and numerical notation remain distinct. Probable calendar years are recognized
- * only at projection time. Other fields retain their existing canonical values.</p>
+ * <p>Lexical exclusions use the resolved lemma, or the surface term when no
+ * lemma is present. Word2Vec fields project numerical categories to semantic
+ * markers using the authoritative upstream POS. Recognized quantity dimensions
+ * and ages keep their canonical values. Taxonomic annotations become a shared
+ * marker. Other fields retain their existing canonical representations.</p>
  *
- * <p>All grammatical interpretation belongs to upstream filters. This filter
- * does not assign POS or recognize language-specific forms.</p>
+ * <p>Grammatical interpretation belongs to upstream filters. No POS is
+ * assigned or inferred here.</p>
  */
 public class CleanupFilter extends TokenFilter
 {
@@ -138,7 +129,6 @@ public class CleanupFilter extends TokenFilter
             if (pos == null) {
                 throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
             }
-
             if (termAtt.length() == 0) {
                 pendingHoles += posIncrAtt.getPositionIncrement();
                 continue;
@@ -228,7 +218,7 @@ public class CleanupFilter extends TokenFilter
     {
         if (term.length() != 4) return false;
         int year = 0;
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < term.length(); i++) {
             final char c = term.charAt(i);
             if (c < '0' || c > '9') return false;
             year = year * 10 + c - '0';
@@ -237,88 +227,31 @@ public class CleanupFilter extends TokenFilter
     }
 
     /**
-     * Distinguishes cardinal words from digit, fraction and Roman notation.
-     * A mixed expression such as 2 millions belongs to numerical notation.
-     * @param term original form retained by NumberFilter
-     * @param lemma canonical numerical value
-     * @return true if the expression is written in words
-     */
-    private static boolean spelledNumber(final CharSequence term, final CharSequence lemma)
-    {
-        boolean letter = false;
-        boolean roman = true;
-        int romanValue = 0;
-        int previous = 0;
-        for (int i = 0; i < term.length();) {
-            final int cp = Character.codePointAt(term, i);
-            i += Character.charCount(cp);
-            final int type = Character.getType(cp);
-            if (Character.isDigit(cp) || type == Character.LETTER_NUMBER
-                    || type == Character.OTHER_NUMBER) return false;
-            if (Character.isLetter(cp)) {
-                letter = true;
-                if (roman) {
-                    final int value = switch (cp) {
-                        case 'I' -> 1;
-                        case 'V' -> 5;
-                        case 'X' -> 10;
-                        case 'L' -> 50;
-                        case 'C' -> 100;
-                        case 'D' -> 500;
-                        case 'M' -> 1000;
-                        default -> 0;
-                    };
-                    if (value == 0) roman = false;
-                    else {
-                        romanValue += value > previous ? value - 2 * previous : value;
-                        previous = value;
-                    }
-                }
-            }
-        }
-        // A lexical match takes priority over Roman parsing in NumberFilter:
-        // DIX, for instance, has numerical lemma 10, not 509.
-        return letter && (!roman || !Integer.toString(romanValue).contentEquals(lemma));
-    }
-
-    /**
-     * Projects recognized quantities to the selected training dimensions.
-     * Unknown and deliberately disabled dimensions become numerical notation.
-     * @return training marker
-     */
-    private String quantityMarker()
-    {
-        return switch (lemmaAtt.value()) {
-            case "#proportion" -> "[%]";
-            case "#distance" -> "[distance]";
-            case "#durée" -> "[durée]";
-            case "#masse" -> "[masse]";
-            case "#prix" -> "[prix]";
-            case "#surface" -> "[surface]";
-            case "#vitesse" -> "[vitesse]";
-            case "#volume" -> "[volume]";
-            default -> NUMBER_MARKER;
-        };
-    }
-
-    /**
-     * Projects the field-specific output without altering POS or lemma.
+     * Projects the canonical token without altering POS or lemma. For training,
+     * the numerical categories already established by NumberFilter take
+     * precedence over the generic numerical marker. QuantityFilter supplies
+     * the dimension lemma directly; there is no second dimension dictionary.
      * @param pos upstream grammatical annotation
      */
     private void rewriteTerm(final Upos pos)
     {
         if (word2vec) {
-            final String marker;
-            if (pos == Upos.NOUNqty) marker = quantityMarker();
-            else if (pos.base() == Upos.NUM) {
-                if (probableYear(termAtt)) marker = "[année]";
-                else if (pos == Upos.NUMcard && spelledNumber(termAtt, lemmaAtt)) marker = "[nombre]";
-                else marker = NUMBER_MARKER;
+            if (pos == Upos.NUMword) {
+                termAtt.setEmpty().append("[nombre]");
+                return;
             }
-            else if (pos == Upos.NOUNtaxon) marker = "[taxon]";
-            else marker = null;
-            if (marker != null) {
+            if (pos.base() == Upos.NUM) {
+                final String marker = probableYear(termAtt) ? "[année]" : NUMBER_MARKER;
                 termAtt.setEmpty().append(marker);
+                return;
+            }
+            if (pos == Upos.NOUNtaxon) {
+                termAtt.setEmpty().append("[taxon]");
+                return;
+            }
+            if (pos == Upos.NOUNqty) {
+                if (lemmaAtt.length() == 0) termAtt.setEmpty().append(NUMBER_MARKER);
+                else termAtt.copyBuffer(lemmaAtt.buffer(), 0, lemmaAtt.length());
                 return;
             }
         }
