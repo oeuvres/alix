@@ -474,7 +474,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             final Tokenizer tokenizer = new MarkupTokenizer(brevidots, markupMode);
             TokenStream stream = tokenizer;
             stream = new MarkupZoneFilter(stream,
-                "@ana='noindex' | bibl | biblStruct | formula | head | label | listBibl | table | teiHeader | @ana='noindex' ",
+                "@ana='noindex' | bibl | biblStruct | formula | head | label | listBibl | table | teiHeader ",
                 MarkupZoneFilter.Mode.EXCLUDE);
             stream = canonicChain(stream);
             stream = new CleanupFilter(stream, fieldName, noisetokens, null);
@@ -500,7 +500,9 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
         protected TokenStreamComponents createComponents(final String fieldName)
         {
             final Tokenizer tokenizer = new MarkupTokenizer(brevidots, markupMode);
-            TokenStream stream = canonicChain(tokenizer);
+            TokenStream stream = tokenizer;
+            stream = new MarkupZoneFilter(stream, "@ana='noindex' | @data-noindex ", MarkupZoneFilter.Mode.EXCLUDE);
+            stream = canonicChain(tokenizer);
             stream = new CleanupFilter(stream, fieldName, noisetokens, gramwords);
             return new TokenStreamComponents(tokenizer, stream);
         }
