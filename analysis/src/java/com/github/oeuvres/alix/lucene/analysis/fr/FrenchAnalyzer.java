@@ -502,7 +502,7 @@ public class FrenchAnalyzer extends DelegatingAnalyzerWrapper
             final Tokenizer tokenizer = new MarkupTokenizer(brevidots, markupMode);
             TokenStream stream = tokenizer;
             stream = new MarkupZoneFilter(stream, "@ana='noindex' | @data-noindex ", MarkupZoneFilter.Mode.EXCLUDE);
-            stream = canonicChain(tokenizer);
+            stream = canonicChain(stream);
             stream = new CleanupFilter(stream, fieldName, noisetokens, gramwords);
             return new TokenStreamComponents(tokenizer, stream);
         }

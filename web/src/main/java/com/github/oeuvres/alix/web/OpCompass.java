@@ -231,7 +231,7 @@ public class OpCompass extends Op
      * @param request HTTP request
      * @param response HTTP response
      * @throws IOException if index access, model loading, or response writing fails
-     * @throws ServletException if the models root is not configured
+     * @throws ServletException if the error document cannot be produced
      */
     @Override
     protected void json(
@@ -265,7 +265,7 @@ public class OpCompass extends Op
         final boolean theme = themes != null;
         final List<TermEntry> themeEntries = new ArrayList<>();
         if (theme) themes.forEach(themeEntries::add);
-        final Path modelPath = modelPath(request, pars, meta);
+        final Path modelPath = modelPath(lucene, request, pars, meta);
         if (modelPath == null) {
             AlixServlet.jsonError(request, response);
             return;

@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -87,7 +88,7 @@ public class AlixServlet extends HttpServlet
     /** Keys written from validated index metadata rather than raw configuration. */
     private static final Set<String> CONFIG_RESERVED = Set.of(
         "name", "label", "numDocs", "content", "docline",
-        "fields", "generatedAt", "servletStarted", "indexModified"
+        "fields", "models", "generatedAt", "servletStarted", "indexModified"
     );
 
     /** Resolved root directory holding one subdirectory per corpus. */
@@ -506,6 +507,18 @@ public class AlixServlet extends HttpServlet
         for (Map.Entry<String, String> entry : publicConfig(index).entrySet()) {
             jw.name(entry.getKey()).value(entry.getValue());
         }
+        List<Path> models = List.of();
+        try {
+            models = Op.modelPaths(getServletContext(), index);
+        }
+        catch (IOException e) {
+            LOG.warning("Cannot discover models for " + index.name() + ": " + e.getMessage());
+        }
+        jw.name("models").beginArray();
+        for (final Path model : models) {
+            jw.value(model.getFileName().toString());
+        }
+        jw.endArray();
         jw.name("generatedAt").value(generatedAt);
         jw.name("servletStarted").value(Instant.ofEpochMilli(servletStartedMillis).toString());
         jw.name("indexModified").value(Instant.ofEpochMilli(index.lastModified()).toString());

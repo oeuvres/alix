@@ -1,9 +1,9 @@
 package com.github.oeuvres.alix.web;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.logging.Logger;
 
@@ -31,7 +31,6 @@ import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.query.SpanQueryBuilder;
 import com.github.oeuvres.alix.lucene.terms.KeynessScorer;
 import com.github.oeuvres.alix.lucene.vecs.VecModel;
-import com.github.oeuvres.alix.util.Dir;
 import com.github.oeuvres.alix.web.util.HttpPars;
 
 import static com.github.oeuvres.alix.web.Pars.*;
@@ -75,9 +74,7 @@ import static com.github.oeuvres.alix.common.Names.*;
 public abstract class Op
 {
     protected static final Logger LOG = Logger.getLogger(Op.class.getName());
-    /** Context attribute: file name of the default vector model, set by {@link #modelsRoot}. */
-    static final String ALIX_MODEL_DEFAULT = "alix.model.default";
-    /** Init parameter, then context attribute: directory of the vector models. */
+    /** Optional init parameter: directory holding one model directory per corpus. */
     static final String ALIX_MODELS_ROOT = "alix.models.root";
 
     /**
@@ -337,62 +334,52 @@ public abstract class Op
     }
 
     /**
-     * Resolves a model filename in the configured models root; rejects paths
-     * leaving the root and missing files.
+     * Resolves the selected model within the current corpus's model list.
+     * @param index target Lucene index
      * @param request servlet request
      * @param pars resolved parameters
      * @param meta response metadata
      * @return model path, or null with a 404 status
-     * @throws IOException if the models directory cannot be read
-     * @throws ServletException if the models root is not configured
+     * @throws IOException if model discovery fails
      */
-    static Path modelPath(final HttpServletRequest request, final HttpPars pars,
-            final MetaUtil meta) throws IOException, ServletException {
-        final Path root = modelsRoot(request);
-        final String fallback = (String) request.getServletContext().getAttribute(ALIX_MODEL_DEFAULT);
+    static Path modelPath(final LuceneIndex index, final HttpServletRequest request,
+            final HttpPars pars, final MetaUtil meta) throws IOException
+    {
+        final List<Path> models = modelPaths(request.getServletContext(), index);
+        final String fallback = models.isEmpty() ? null : models.getFirst().getFileName().toString();
         final String name = pars.getString("model", fallback);
-        Path path = null;
-        try {
-            path = root.resolve(name).normalize();
+        for (final Path model : models) {
+            if (model.getFileName().toString().equals(name)) {
+                return model;
+            }
         }
-        catch (InvalidPathException e) {
-            // answered below as a model not found
-        }
-        if (path == null || !root.equals(path.getParent()) || !Files.isRegularFile(path)) {
-            pars.response().setStatus(404);
-            meta.log("[vector model not found: " + name + "]");
-            return null;
-        }
-        return path;
+        pars.response().setStatus(404);
+        meta.log(name == null ? "[no vector model for " + index.name() + "]"
+            : "[vector model not found: " + name + "]");
+        return null;
     }
 
     /**
-     * Returns the configured models root, caching it and the first model
-     * filename in the servlet context.
-     * @param request servlet request
-     * @return models root directory
-     * @throws IOException if the directory is absent or holds no model
-     * @throws ServletException if the parameter is missing
+     * Discovers models for a corpus. A missing models root disables vector tools.
+     * @param context servlet context
+     * @param index target Lucene index
+     * @return model paths, default first
+     * @throws IOException if model discovery fails or the root path is invalid
      */
-    static Path modelsRoot(final HttpServletRequest request) throws IOException, ServletException
+    static List<Path> modelPaths(final ServletContext context, final LuceneIndex index)
+            throws IOException
     {
-        final ServletContext context = request.getServletContext();
-        final Object cached = context.getAttribute(ALIX_MODELS_ROOT);
-        if (cached instanceof Path path) {
-            return path;
+        String value = System.getProperty(ALIX_MODELS_ROOT);
+        if (value == null || value.isBlank()) {
+            value = context.getInitParameter(ALIX_MODELS_ROOT);
         }
-        final String value = HttpPars.requiresInitParameter(context, ALIX_MODELS_ROOT);
-        final Path path = Path.of(value).toAbsolutePath().normalize();
-        if (!Files.isDirectory(path)) {
-            throw new IOException(ALIX_MODELS_ROOT + " is not a directory: " + path);
+        if (value == null || value.isBlank()) return List.of();
+        try {
+            return ModelFiles.list(Path.of(value.trim()), index.name());
         }
-        final Path model = Dir.firstFile(path, "*.bin");
-        if (model == null) {
-            throw new IOException(ALIX_MODELS_ROOT + ": no model *.bin found");
+        catch (InvalidPathException e) {
+            throw new IOException("Invalid " + ALIX_MODELS_ROOT, e);
         }
-        context.setAttribute(ALIX_MODEL_DEFAULT, model.getFileName().toString());
-        context.setAttribute(ALIX_MODELS_ROOT, path);
-        return path;
     }
 
     /**

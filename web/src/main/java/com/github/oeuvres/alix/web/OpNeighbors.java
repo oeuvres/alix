@@ -152,7 +152,7 @@ public class OpNeighbors extends Op
      * @param request HTTP request
      * @param response HTTP response
      * @throws IOException if index access, model loading, or response writing fails
-     * @throws ServletException if the models root is not configured
+     * @throws ServletException if the error document cannot be produced
      */
     @Override
     protected void json(
@@ -163,7 +163,7 @@ public class OpNeighbors extends Op
         final HttpPars pars = (HttpPars) request.getAttribute(ALIX_PARS);
         final MetaUtil meta = (MetaUtil) request.getAttribute(ALIX_META);
 
-        final Path modelPath = modelPath(request, pars, meta);
+        final Path modelPath = modelPath(index, request, pars, meta);
         if (modelPath == null) {
             AlixServlet.jsonError(request, response);
             return;
