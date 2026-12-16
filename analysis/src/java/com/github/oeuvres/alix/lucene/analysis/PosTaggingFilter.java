@@ -70,12 +70,11 @@ import opennlp.tools.util.Sequence;
 /**
  * Completes unassigned POS annotations in sentence-sized chunks.
  * Existing grammatical tags constrain decoding without being overwritten.
- * Capitalized words are prepared from the complete lemma lexicon, independent
- * of sentence position. Exact-case lexical evidence and protected names
- * take precedence over lowercase evidence. Attested grammatical readings constrain decoding, including ambiguous readings. Open-class lowercase matches are evidence for model
- * input preparation, not proof against an unknown proper-name reading.
- * Unprotected uppercase lexical forms use the same model input preparation
- * as title-case lexical forms. Unresolved listed dotted abbreviations and personal initials retain
+ * Lowercase lexical preparation of capitalized words is limited to sentence starts.
+ * Exact-case lexical evidence and protected names take precedence. Internal
+ * capitalization remains visible to the model, even for unknown proper names.
+ * Attested grammatical readings constrain decoding, including ambiguous readings.
+ * Unresolved listed dotted abbreviations and personal initials retain
  * their spelling and remain unassigned (TOKEN). They may participate in model
  * context but no predicted POS is written back for them.
  * Keywords and upstream annotations are not subjected to this preparation.
@@ -101,6 +100,8 @@ public class PosTaggingFilter extends TokenFilter
     private final CharArraySet ucwords;
     private final CharArraySet gramwords;
     private final CharArraySet brevidots;
+    /** Sentence position persists across size-limited tagging chunks. */
+    private boolean sentenceStart = true;
 
     /**
      * Creates a POS filter without lexical input preparation.
@@ -219,6 +220,7 @@ public class PosTaggingFilter extends TokenFilter
         super.reset();
         ensureQueue();
         queue.clear();
+        sentenceStart = true;
     }
 
     /** Creates the token-state queue on first use. */
@@ -382,10 +384,11 @@ public class PosTaggingFilter extends TokenFilter
      * @param allowedTags parallel admissible POS constraints
      * @param index model token index
      * @param queueIndex original buffered token index
+     * @param atSentenceStart whether the token begins a sentence
      * @return prepared model input
      */
     private String prepareWord(final String word, final String[][] allowedTags,
-        final int index, final int queueIndex)
+        final int index, final int queueIndex, final boolean atSentenceStart)
     {
         if (lexicon == null || word.isEmpty()) return word;
         final boolean capitalized = Character.isUpperCase(word.charAt(0))
@@ -403,6 +406,7 @@ public class PosTaggingFilter extends TokenFilter
             if (nameParticle(allowedTags[index], queueIndex)) allowedTags[index] = null;
             return word;
         }
+        if (!atSentenceStart) return word;
         final String lower = word.toLowerCase(Locale.ROOT);
         final int formId = lexicon.ord(lower);
         final int posId = lexicon.uniquePos(formId);
@@ -504,12 +508,15 @@ public class PosTaggingFilter extends TokenFilter
             if (base != null || tag == XML) slot.getAttribute(ProbAttribute.class).setProb(1.0);
             if (tag == XML) continue;
             if (isSentenceBoundary(tag.ordinal())) {
+                sentenceStart = true;
                 sentence[count] = ".";
                 allowedTags[count++] = new String[] {PUNCT.name()};
                 continue;
             }
             final CharTermAttribute term = slot.getAttribute(CharTermAttribute.class);
             if (term.length() == 0) continue;
+            final boolean atSentenceStart = sentenceStart;
+            if (base != PUNCT) sentenceStart = false;
             final LemmaAttribute lemma = slot.getAttribute(LemmaAttribute.class);
             final KeywordAttribute keywordAtt = slot.getAttribute(KeywordAttribute.class);
             final boolean neutral = tag == TOKEN && lemma.length() == 0
@@ -520,7 +527,7 @@ public class PosTaggingFilter extends TokenFilter
             allowedTags[count] = base == null ? null : new String[] {base.name()};
             if (tag == TOKEN && !keyword && (lemma.length() == 0
                     || NumberFilter.numericCandidate(lemma) != null)) {
-                word = prepareWord(word, allowedTags, count, i);
+                word = prepareWord(word, allowedTags, count, i, atSentenceStart);
             }
             if (tag == TOKEN && !neutral) {
                 queueToTagIndex[i] = count;

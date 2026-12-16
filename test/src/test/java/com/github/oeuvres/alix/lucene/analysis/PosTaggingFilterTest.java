@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.apache.lucene.analysis.TokenStream;
@@ -22,6 +23,7 @@ import com.github.oeuvres.alix.lucene.analysis.tokenattributes.LemmaAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.PosAttribute;
 import com.github.oeuvres.alix.lucene.analysis.tokenattributes.ProbAttribute;
 import com.github.oeuvres.alix.lucene.analysis.util.LexiconHelper;
+import com.github.oeuvres.alix.util.LemmaLexicon;
 
 import opennlp.tools.postag.POSDictionary;
 import opennlp.tools.postag.POSModel;
@@ -98,6 +100,44 @@ public class PosTaggingFilterTest
             super.reset();
             index = 0;
             offset = 0;
+        }
+    }
+
+    /**
+     * Checks that only genuine sentence starts permit lowercase model input,
+     * including when a long sentence crosses the tagging buffer limit.
+     * @throws IOException if the token stream fails
+     */
+    @Test
+    public void capitalization() throws IOException
+    {
+        final POSDictionary dictionary = new POSDictionary(true);
+        dictionary.put("suez", "VERB");
+        dictionary.put("Suez", "PROPN");
+        final PosTagger tagger = new PosTagger(MODEL, dictionary);
+        final LemmaLexicon lex = new LemmaLexicon(16);
+        lex.put("suez", VERB.ordinal(), "suer");
+        final Token suez = new Token("Suez", TOKEN);
+        final Token verb = new Token("Suez", VERB);
+        final Token name = new Token("Suez", PROPN);
+        final Token dot = new Token(".", PUNCTsent);
+        final Token[] tokens = new Token[PosTaggingFilter.SENTMAX + 4];
+        Arrays.fill(tokens, new Token("mot", NOUN));
+        tokens[0] = suez;
+        tokens[1] = suez;
+        tokens[PosTaggingFilter.SENTMAX] = suez;
+        tokens[PosTaggingFilter.SENTMAX + 1] = dot;
+        tokens[PosTaggingFilter.SENTMAX + 2] = suez;
+        tokens[PosTaggingFilter.SENTMAX + 3] = suez;
+        final List<Token> expected = new ArrayList<>(List.of(tokens));
+        expected.set(0, verb);
+        expected.set(1, name);
+        expected.set(PosTaggingFilter.SENTMAX, name);
+        expected.set(PosTaggingFilter.SENTMAX + 2, verb);
+        expected.set(PosTaggingFilter.SENTMAX + 3, name);
+        try (TokenStream stream = new PosTaggingFilter(new Fixture(tokens), tagger, lex, null)) {
+            assertEquals(expected, read(stream));
+            assertEquals(expected, read(stream));
         }
     }
 

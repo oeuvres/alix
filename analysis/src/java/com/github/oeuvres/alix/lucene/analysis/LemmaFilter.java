@@ -57,10 +57,10 @@ import com.github.oeuvres.alix.util.LemmaLexicon;
 /**
  * Looks up lexical lemmas after POS tagging and establishes lexical recognition.
  * Existing annotations, numerical candidate resolution, sparse lemmas and
- * recognition flags are preserved. Capitalized common words are normalized
- * after successful lexical lookup, respecting exact-case entries, protected
- * acronyms and proper names. Statistical PROPN predictions are not
- * corrected here: lexical POS preparation belongs to the tagging stage.
+ * recognition flags are preserved. Lowercase lookup of capitalized words is
+ * limited to sentence starts and attested closed-class readings. Exact-case
+ * entries and protected uppercase words take precedence. The surface term is
+ * never changed by lexical lookup. Statistical POS predictions are not changed.
  */
 public final class LemmaFilter extends TokenFilter
 {
@@ -154,14 +154,16 @@ public final class LemmaFilter extends TokenFilter
             recognize();
             return true;
         }
-        final int termId = lexicalOrd(pos, atSentenceStart);
+        final int surfaceId = lexicon.ord(termAtt);
+        final boolean fallback = candidate == NumberFilter.Candidate.NONE;
+        final int termId = lexicalOrd(pos, atSentenceStart, surfaceId, fallback);
         if (termId < 0) {
             recognizeSurface();
             return true;
         }
         recognize();
-        final int lemmaId = lookup(termId, pos, candidate == NumberFilter.Candidate.NONE);
-        if (lemmaId >= 0 && lemmaId != termId) copyLemma(lemmaId);
+        final int lemmaId = lookup(termId, pos, fallback);
+        if (lemmaId >= 0 && lemmaId != surfaceId) copyLemma(lemmaId);
         return true;
     }
 
@@ -190,23 +192,38 @@ public final class LemmaFilter extends TokenFilter
     }
 
     /**
+     * Identifies closed-class categories eligible for internal case normalization.
+     * Adverbs and interjections are excluded because they can carry lexical meaning.
+     * @param pos base grammatical category, possibly null
+     * @return true for a closed-class category
+     */
+    private static boolean isCaseNeutral(final Upos pos)
+    {
+        return pos == Upos.ADP || pos == Upos.AUX || pos == Upos.CCONJ
+            || pos == Upos.DET || pos == Upos.PART || pos == Upos.PRON
+            || pos == Upos.SCONJ;
+    }
+
+    /**
      * Resolves the surface ordinal for ordinary lemmatization.
      * @param pos upstream grammatical tag
      * @param atSentenceStart whether the token begins a sentence
+     * @param exact original surface ordinal
+     * @param fallback whether POS-independent mappings may be used
      * @return form ordinal, or a negative value when lookup is bypassed or fails
      */
-    private int lexicalOrd(final Upos pos, final boolean atSentenceStart)
+    private int lexicalOrd(final Upos pos, final boolean atSentenceStart,
+        final int exact, final boolean fallback)
     {
         if (pos.base() == Upos.PROPN) return -1;
-        final int exact = lexicon.ord(termAtt);
         if (!Char.isUpperOrTitleCase(termAtt.charAt(0))) return exact;
-        if (lookup(exact, pos, true) >= 0) return exact;
+        if (lookup(exact, pos, fallback) >= 0) return exact;
         if (ucwords != null && ucwords.contains(termAtt)) return -1;
-        if (!atSentenceStart && propn != null && propn.contains(termAtt)) return -1;
+        if (!atSentenceStart && (!isCaseNeutral(pos.base())
+                || (propn != null && propn.contains(termAtt)))) return -1;
         probe.copyFrom(termAtt).toLowerCase();
         final int ord = lexicon.ord(probe);
-        if (lookup(ord, pos, true) < 0) return -1;
-        termAtt.setEmpty().append(probe);
+        if (lookup(ord, pos, atSentenceStart && fallback) < 0) return -1;
         return ord;
     }
 

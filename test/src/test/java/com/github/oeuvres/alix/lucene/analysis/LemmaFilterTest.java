@@ -32,6 +32,31 @@ public class LemmaFilterTest
     }
 
     /**
+     * Checks case-sensitive lexical resolution without changing the surface.
+     * @throws IOException on stream error
+     */
+    @Test
+    public void capitalization() throws IOException
+    {
+        final LemmaLexicon lex = new LemmaLexicon(16);
+        lex.put("suez", VERB.ordinal(), "suer");
+        lex.put("état", NOUN.ordinal(), "état");
+        lex.put("romain", ADJ.ordinal(), "romain");
+        lex.put("mais", CCONJ.ordinal(), "mais");
+        lex.put("Révolutions", NOUN.ordinal(), "Révolution");
+        final Token dot = new Token(".", "", PUNCTsent);
+        final Token suez = new Token("Suez", "", VERB);
+        final Token etat = new Token("État", "", NOUN);
+        final Token romain = new Token("Romain", "", ADJ);
+        final Token mais = new Token("Mais", "", CCONJ);
+        final Token revolutions = new Token("Révolutions", "", NOUN);
+        check(lex, List.of(suez, suez, etat, romain, mais, revolutions, dot, etat, dot, romain),
+            List.of(new Token("Suez", "suer", VERB), suez, etat, romain,
+                new Token("Mais", "mais", CCONJ), new Token("Révolutions", "Révolution", NOUN),
+                dot, new Token("État", "état", NOUN), dot, new Token("Romain", "romain", ADJ)));
+    }
+
+    /**
      * Verifies preservation of numerical and other canonical annotations.
      * @throws IOException on stream error
      */
@@ -144,8 +169,8 @@ public class LemmaFilterTest
         final CharArraySet propn = new CharArraySet(List.of("Pas"), false);
         final List<Token> tokens = List.of(xml, new Token("Mais", "", CCONJ),
             new Token("Pas", "", ADV), keyword, dot, xml, new Token("Pas", "", ADV));
-        final List<Token> expected = List.of(xml, new Token("mais", "", CCONJ),
-            new Token("Pas", "", ADV), keyword, dot, xml, new Token("pas", "", ADV));
+        final List<Token> expected = List.of(xml, new Token("Mais", "mais", CCONJ),
+            new Token("Pas", "", ADV), keyword, dot, xml, new Token("Pas", "pas", ADV));
         try (TokenStream stream = new LemmaFilter(new Fixture(tokens), lex, propn)) {
             assertEquals(expected, read(stream));
             assertEquals(expected, read(stream));
