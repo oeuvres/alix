@@ -240,7 +240,7 @@ public class CleanupFilter extends TokenFilter
                 termAtt.setEmpty().append("[nombre]");
                 return;
             }
-            if (pos.base() == Upos.NUM) {
+            if (pos.base() == Upos.NUM && pos != Upos.NUMdate) {
                 final String marker = probableYear(termAtt) ? "[année]" : NUMBER_MARKER;
                 termAtt.setEmpty().append(marker);
                 return;

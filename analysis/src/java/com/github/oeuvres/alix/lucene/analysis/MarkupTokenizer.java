@@ -724,7 +724,7 @@ public class MarkupTokenizer extends Tokenizer
      * trimming both ends. Applied after decoding and concatenating character data,
      * so inline formatting never introduces an artificial word boundary.
      * @param text decoded atomic surface or lexical value
-     * @return whitespace-normalized text
+     * @return whitespace-normalized text without discretionary hyphens
      */
     private static String normalizeAtomicSpace(final CharSequence text)
     {
@@ -732,6 +732,7 @@ public class MarkupTokenizer extends Tokenizer
         boolean space = false;
         for (int i = 0; i < text.length(); i++) {
             final char c = text.charAt(i);
+            if (c == '\u00AD') continue;
             if (Character.isWhitespace(c) || Character.isSpaceChar(c)) {
                 space = result.length() != 0;
                 continue;
@@ -795,8 +796,8 @@ public class MarkupTokenizer extends Tokenizer
     }
 
     /**
-     * Normalize a character accepted in a word-like token. Note that the soft hyphen
-     * (U+00AD) is a token character and becomes a plain hyphen.
+     * Normalize a character accepted in a word-like token. Discretionary
+     * soft hyphens (U+00AD) are consumed separately, without emitting a character.
      *
      * @param c source or entity-decoded character
      * @return normalized token character
@@ -804,7 +805,7 @@ public class MarkupTokenizer extends Tokenizer
     private static char normalizeTokenChar(final char c)
     {
         if (c == '\u2019' || c == '\u2018' || c == '\u02BC') return '\'';
-        if (c == '\u2010' || c == '\u2011' || c == '\u00AD') return '-';
+        if (c == '\u2010' || c == '\u2011') return '-';
         return c;
     }
 
@@ -1539,6 +1540,10 @@ public class MarkupTokenizer extends Tokenizer
         int c;
         while ((c = peek()) >= 0) {
             final char ch = (char) c;
+            if (ch == '\u00AD') {
+                skip();
+                continue;
+            }
             final int props = Char.props(ch);
             if ((props & Prop.LINE_BREAK.mask) != 0) {
                 if (markupMode == MarkupMode.XML) {
@@ -1638,6 +1643,12 @@ public class MarkupTokenizer extends Tokenizer
 
         while ((c = peek()) >= 0) {
             final char ch = (char) c;
+            if (ch == '\u00AD') {
+                // Keep the cursor immediately after a pending final dot.
+                if (trailingDot) break;
+                skip();
+                continue;
+            }
             final int props = Char.props(ch);
 
             // A following letter continues an internal dotted form. A recognized brevidot may

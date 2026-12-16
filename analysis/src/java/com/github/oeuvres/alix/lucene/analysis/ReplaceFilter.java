@@ -162,7 +162,7 @@ public final class ReplaceFilter extends TokenFilter
     {
         if (len == 0) return -1;
         final int valueOrd = map.valueOrd(src, 0, len);
-        if (valueOrd >= 0 || !Char.isUpperCase(src[0])) return valueOrd;
+        if (valueOrd >= 0 || mode == Mode.LEMMA || !Char.isUpperCase(src[0])) return valueOrd;
         probe.copyFrom(src, 0, len).toLowerCase();
         return map.valueOrd(probe);
     }
