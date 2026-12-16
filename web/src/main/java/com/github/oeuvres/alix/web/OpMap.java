@@ -19,7 +19,7 @@ import com.github.oeuvres.alix.lucene.snippets.SpanWalker;
 import com.github.oeuvres.alix.lucene.terms.TermDispersion;
 import com.github.oeuvres.alix.lucene.terms.TopTerms;
 import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
-import com.github.oeuvres.alix.lucene.vecs.CompassVec;
+import com.github.oeuvres.alix.lucene.vecs.MapVec;
 import com.github.oeuvres.alix.lucene.vecs.CoocClusters;
 import com.github.oeuvres.alix.lucene.vecs.VecModel;
 import com.github.oeuvres.alix.util.AssociationMeasure;
@@ -45,7 +45,7 @@ import static com.github.oeuvres.alix.web.Pars.*;
  * Single-pivot queries cluster terms by positive association in their shared
  * query contexts, without including the query pivots in the graph.
  */
-public class OpCompass extends Op
+public class OpMap extends Op
 {
     /** Similar words listed for each query word, a display choice. */
     private static final int NEAREST = 20;
@@ -316,13 +316,13 @@ public class OpCompass extends Op
 
         final String layoutName = pars.getString(
             "layout", pars.getBoolean("mds", false) ? "mds" : "pca");
-        final CompassVec.Layout layout = switch (layoutName) {
-            case "pca" -> CompassVec.Layout.PCA;
-            case "mds" -> CompassVec.Layout.MDS;
-            case "mds_cosine" -> CompassVec.Layout.MDS_COSINE;
-            case "umap" -> CompassVec.Layout.UMAP;
-            case "lpp" -> CompassVec.Layout.LPP;
-            case "centred" -> CompassVec.Layout.MDS_CENTRED;
+        final MapVec.Layout layout = switch (layoutName) {
+            case "pca" -> MapVec.Layout.PCA;
+            case "mds" -> MapVec.Layout.MDS;
+            case "mds_cosine" -> MapVec.Layout.MDS_COSINE;
+            case "umap" -> MapVec.Layout.UMAP;
+            case "lpp" -> MapVec.Layout.LPP;
+            case "centred" -> MapVec.Layout.MDS_CENTRED;
             default -> null;
         };
         if (layout == null) {
@@ -330,7 +330,7 @@ public class OpCompass extends Op
             return;
         }
 
-        final boolean pca = layout == CompassVec.Layout.PCA;
+        final boolean pca = layout == MapVec.Layout.PCA;
         int axisX = 1;
         int axisY = 2;
         if (pca) {
@@ -348,30 +348,30 @@ public class OpCompass extends Op
             }
         }
 
-        final CompassVec compass;
+        final MapVec compass;
         try {
             if (theme) {
                 final int[] ids = keywordIds.stream().mapToInt(Integer::intValue).distinct().toArray();
-                compass = pca ? new CompassVec(model, ids, axisX, axisY)
-                    : new CompassVec(model, ids, layout);
+                compass = pca ? new MapVec(model, ids, axisX, axisY)
+                    : new MapVec(model, ids, layout);
             }
-            else if (layout == CompassVec.Layout.UMAP || (keywords && (pca || layout == CompassVec.Layout.LPP))) {
+            else if (layout == MapVec.Layout.UMAP || (keywords && (pca || layout == MapVec.Layout.LPP))) {
                 if (!keywords) {
                     badRequest(request, response, meta, "[UMAP requires plane=keywords]");
                     return;
                 }
                 final int[] ids = IntStream.concat(keywordIds.stream().mapToInt(Integer::intValue),
                     IntStream.of(allPivotVecIds)).distinct().toArray();
-                compass = pca ? new CompassVec(model, ids, axisX, axisY)
-                    : new CompassVec(model, ids, layout);
+                compass = pca ? new MapVec(model, ids, axisX, axisY)
+                    : new MapVec(model, ids, layout);
             }
             else if (keywords) {
-                compass = new CompassVec(
+                compass = new MapVec(
                     model, keywordIds.stream().mapToInt(Integer::intValue).toArray(), layout);
             }
             else {
-                compass = pca ? new CompassVec(model, allPivotVecIds, NEIGHBORS, axisX, axisY)
-                    : new CompassVec(model, allPivotVecIds, NEIGHBORS, layout);
+                compass = pca ? new MapVec(model, allPivotVecIds, NEIGHBORS, axisX, axisY)
+                    : new MapVec(model, allPivotVecIds, NEIGHBORS, layout);
             }
         }
         catch (IllegalArgumentException e) {
@@ -381,7 +381,7 @@ public class OpCompass extends Op
 
         // Points: pivots first, then terms; null outside the model.
         final int pivotCount = pivots.length;
-        final CompassVec.Point[] points = new CompassVec.Point[pivotCount + termCount];
+        final MapVec.Point[] points = new MapVec.Point[pivotCount + termCount];
         final List<Integer> nodeVecs = new ArrayList<>();
         for (int k = 0; k < pivotCount; k++) {
             final int id = pivotVecs.get(k);
@@ -393,7 +393,7 @@ public class OpCompass extends Op
         // Pivot distances exist only in query mode.
         final double[] distances = new double[points.length];
         if (!theme) {
-            for (final CompassVec.Point point : points) {
+            for (final MapVec.Point point : points) {
                 if (point != null) nodeVecs.add(point.id());
             }
             final int[] nodeIds = nodeVecs.stream().mapToInt(Integer::intValue).toArray();
@@ -472,7 +472,7 @@ public class OpCompass extends Op
                 case UMAP, LPP -> "layout-coordinate";
                 default -> "model-distance";
             });
-            if (layout == CompassVec.Layout.UMAP || layout == CompassVec.Layout.LPP) {
+            if (layout == MapVec.Layout.UMAP || layout == MapVec.Layout.LPP) {
                 json.name("qualityMetric").value("neighbor-recall@5");
             }
             json.name("plane").value(keywords ? "keywords" : "local");
@@ -590,7 +590,7 @@ public class OpCompass extends Op
      * @param point point of the map, or null
      * @throws IOException if response writing fails
      */
-    private static void point(final JsonWriter json, final CompassVec.Point point) throws IOException
+    private static void point(final JsonWriter json, final MapVec.Point point) throws IOException
     {
         if (point == null) {
             return;

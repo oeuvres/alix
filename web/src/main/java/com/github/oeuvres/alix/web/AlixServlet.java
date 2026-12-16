@@ -614,16 +614,15 @@ public class AlixServlet extends HttpServlet
     {
         ops.put("chronosnips", new OpChronosnips());
         ops.put("chronoterms", new OpChronoterms());
-        ops.put("compass", new OpCompass());
         ops.put("cooc-profile", new OpCoocProfile());
         ops.put("doc", new OpDoc());
         ops.put("freqlist", new OpFreqlist());
+        ops.put("map", new OpMap());
         ops.put("neighbors", new OpNeighbors());
         ops.put("results", new OpResults());
         ops.put("snippets", new OpSnippets());
         ops.put("suggest", new OpSuggest());
         ops.put("terms", new OpTerms());
-        ops.put("vec-map", new OpVecMap());
     }
 
 

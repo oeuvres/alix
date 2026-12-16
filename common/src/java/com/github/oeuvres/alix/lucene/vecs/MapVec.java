@@ -67,7 +67,7 @@ import java.util.Objects;
  * pivot, near which all terms were selected) is not everyone's target; each
  * term's choices are then taken by rank, first choices first.</p>
  */
-public final class CompassVec
+public final class MapVec
 {
     /** Safeguard on SMACOF iterations; convergence normally stops earlier. */
     private static final int MDS_MAX_ITERATIONS = 10_000;
@@ -238,7 +238,7 @@ public final class CompassVec
      *         or fewer than two non-pivot vectors are available
      * @throws NullPointerException if {@code model} or {@code pivotIds} is null
      */
-    public CompassVec(
+    public MapVec(
         final VecModel model,
         final int[] pivotIds,
         final int limit
@@ -259,7 +259,7 @@ public final class CompassVec
      * @throws NullPointerException if {@code model}, {@code pivotIds} or
      *         {@code layout} is null
      */
-    public CompassVec(
+    public MapVec(
         final VecModel model,
         final int[] pivotIds,
         final int limit,
@@ -281,7 +281,7 @@ public final class CompassVec
      *         or the keyword cloud has fewer than two independent directions
      * @throws NullPointerException if {@code model} or {@code keywordIds} is null
      */
-    public CompassVec(
+    public MapVec(
         final VecModel model,
         final int[] keywordIds
     ) {
@@ -300,7 +300,7 @@ public final class CompassVec
      * @throws NullPointerException if {@code model}, {@code keywordIds} or
      *         {@code layout} is null
      */
-    public CompassVec(
+    public MapVec(
         final VecModel model,
         final int[] keywordIds,
         final Layout layout
@@ -319,7 +319,7 @@ public final class CompassVec
      *         nonpositive or exceed the numerical rank of the centred matrix
      * @throws NullPointerException if model or referenceIds is null
      */
-    public CompassVec(final VecModel model, final int[] referenceIds,
+    public MapVec(final VecModel model, final int[] referenceIds,
         final int axisX, final int axisY)
     {
         this(model, referenceIds, null, Layout.PCA, axisX, axisY);
@@ -337,7 +337,7 @@ public final class CompassVec
      * @throws IllegalArgumentException if the reference set or components are invalid
      * @throws NullPointerException if model or pivotIds is null
      */
-    public CompassVec(final VecModel model, final int[] pivotIds, final int limit,
+    public MapVec(final VecModel model, final int[] pivotIds, final int limit,
         final int axisX, final int axisY)
     {
         this(model, nearestIds(model, pivotIds, limit), pivotIds, Layout.PCA, axisX, axisY);
@@ -355,7 +355,7 @@ public final class CompassVec
      * @param axisX one-based horizontal principal component rank
      * @param axisY one-based vertical principal component rank
      */
-    private CompassVec(
+    private MapVec(
         final VecModel model,
         int[] referenceIds,
         final int[] pivotIds,
