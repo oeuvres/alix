@@ -11,54 +11,17 @@ import java.util.*;
 
 /**
  * Flat ingest configuration loaded from an XML {@link Properties} file.
- *
- * <h2>Keys</h2>
- * <ul>
- * <li><b>tei</b> (required): multi-line list of glob patterns selecting TEI/XML input files.</li>
- * <li><b>luceneroot</b> (required): directory containing multiple Lucene index directories.</li>
- * <li><b>exclude</b> (optional): multi-line list of glob patterns removing files from the expanded inputs.</li>
- * <li><b>prexslt</b> (optional): path to an XSLT stylesheet, resolved relative to the config file directory.</li>
- * <li><b>name</b> (optional): corpus id; if absent, defaults to the config filename stem.</li>
- * <li><b>label</b> (optional): display label.</li>
- * <li>one optional key per {@link KeyGlob} constant (its lowercased name, e.g. <b>stopwords</b>):
- * multi-line lists of dictionary file paths, resolved relative to the config file directory;
- * exposed via {@link #files(KeyGlob)}.</li>
- * </ul>
- *
- * <h2>Resolution model</h2>
- * <ul>
- * <li>Relative paths are resolved against the config file directory.</li>
- * <li>Globs are normalized with {@link Dir#globNorm(String, java.io.File)} because glob metacharacters
- * are not valid in {@link java.nio.file.Path} on Windows.</li>
- * </ul>
- *
- * <h2>Ordering</h2>
- * <ul>
- * <li>{@code tei} glob lines are expanded in config order.</li>
- * <li>Within each glob line, the discovery order is whatever {@link Dir#ls(String)} returns.</li>
- * </ul>
- *
- * <h2>Duplicates</h2>
- * <p>
- * If multiple {@code tei} globs match the same file, the first occurrence is kept and subsequent ones
- * are reported via {@link Report#warn(String)} (no duplicate list is stored).
- * </p>
- * <p>
- * File stems ({@link Dir#stem(Path)}) must be unique: they identify a file in the index
- * ({@code ALIX_FILESTEM}). A different file with an already seen stem is reported via
- * {@link Report#error(String)} and skipped.
- * </p>
-
+ * Relative paths and glob patterns are resolved against the configuration file.
+ * The required {@code tei} property selects source files; optional {@code tei-exclude}
+ * and its legacy alias {@code exclude} remove matching files before duplicate checks.
+ * The required {@code luceneroot} property specifies the index root.
+ * Optional properties include {@code name}, {@code label}, {@code prexslt},
+ * and dictionary lists defined by {@link KeyGlob}.
+ * Source order is preserved and file stems must be unique.
  */
 public final class IngestConfig
 {
-    
-    /**
-     * Resolve-relative dictionary file lists. Each constant's lowercased name is the XML property key,
-     * whose multi-line value is a list of dictionary paths resolved against the config file directory.
-     * Add a new dictionary list by adding a constant here; load, accessor, and {@code toString} pick it
-     * up automatically.
-     */
+    /** Dictionary file lists resolved relative to the configuration file. */
     public enum KeyGlob
     {
         BREVIDOTS,
@@ -71,34 +34,41 @@ public final class IngestConfig
         STOPWORDS,
         UCWORDS;
 
-        /** XML property key for this list (the constant name, lowercased). */
+        /**
+         * Returns the XML property key for this dictionary list.
+         * @return lowercase constant name
+         */
         public String key()
         {
             return name().toLowerCase(Locale.ROOT);
         }
     }
 
-    /** Required, name of the lucene index */
+    /** Required, name of the Lucene index. */
     public final String name;
-
-    /** Required. Directory containing multiple indices. Absolute normalized. */
+    /** Required, absolute normalized index root. */
     public final Path luceneRoot;
-
-    /** Optional. Absolute normalized path. */
+    /** Optional preprocessing stylesheet. */
     public final Path prexslt;
-
     /** Source TEI globs, for information. */
     public final List<String> teiGlobs;
-
-    /** Required. Expanded TEI files after applying excludes. Absolute normalized, order preserved. */
+    /** Expanded TEI files after exclusions, in discovery order. */
     public final List<Path> teiFiles;
-
-    /** Resolve-relative dictionary lists keyed by {@link KeyGlob}; values unmodifiable, possibly empty. */
+    /** Resolved dictionary lists. */
     private final EnumMap<KeyGlob, List<Path>> fileLists;
-    
-    /** All the properties read from the ingest config that are transmitted to the generated index folder */
+    /** Properties transmitted to the generated index folder. */
     public final Properties props;
 
+    /**
+     * Constructs a resolved configuration.
+     * @param luceneRoot index root
+     * @param name corpus name
+     * @param teiGlobs inclusion patterns
+     * @param teiFiles selected source files
+     * @param prexslt optional stylesheet
+     * @param fileLists resolved dictionary lists
+     * @param props published properties
+     */
     private IngestConfig(
         final Path luceneRoot,
         final String name,
@@ -118,9 +88,8 @@ public final class IngestConfig
     }
 
     /**
-     * Resolved, existing dictionary files for {@code list}.
-     *
-     * @param list which dictionary list
+     * Returns resolved, existing dictionary files.
+     * @param list dictionary list key
      * @return unmodifiable list, never null, possibly empty
      */
     public List<Path> files(KeyGlob list)
@@ -129,13 +98,12 @@ public final class IngestConfig
     }
 
     /**
-     * Load, resolve, expand globs, apply excludes, and report duplicates via {@code report}.
-     *
+     * Loads and resolves configuration, applying exclusions before duplicate checks.
      * @param configXml XML properties file
-     * @param report    reporter for warnings/errors; if null, uses {@link Report.ReportNull}
+     * @param report reporter, or null for a silent reporter
      * @return resolved configuration
-     * @throws IOException              IO failures
-     * @throws IllegalArgumentException missing required keys or invalid config
+     * @throws IOException on I/O failure
+     * @throws IllegalArgumentException on missing required keys or invalid configuration
      */
     public static IngestConfig load(Path configXml, Report report) throws IOException
     {
@@ -184,17 +152,17 @@ public final class IngestConfig
             throw new IllegalArgumentException("Missing/empty required key: tei in " + cfg);
 
         List<String> teiGlobs = normalizeGlobs(cfg, teiLines);
-        List<String> excludeGlobs = normalizeGlobs(cfg, lines(props, "exclude"));
+        List<String> excludeLines = new ArrayList<>(lines(props, "tei-exclude"));
+        excludeLines.addAll(lines(props, "exclude"));
+        List<String> excludeGlobs = normalizeGlobs(cfg, excludeLines);
+        props.remove("tei-exclude");
+        props.remove("exclude");
 
-        List<Path> teiFiles = expandTeiFiles(teiGlobs, report);
-
-        for (String ex : excludeGlobs) {
-            Dir.exclude(teiFiles, ex);
-        }
+        List<Path> teiFiles = expandTeiFiles(teiGlobs, excludeGlobs, report);
 
         if (teiFiles.isEmpty()) {
             throw new IllegalArgumentException("No TEI files found, tei:\n" + String.join("\n", teiGlobs)
-            + "\nexclude: " + String.join("\n", excludeGlobs) + "\n" + cfg);
+            + "\ntei-exclude: " + String.join("\n", excludeGlobs) + "\n" + cfg);
         }
 
         return new IngestConfig(luceneRoot, name, teiGlobs, teiFiles, prexslt, fileLists, props);
@@ -224,7 +192,13 @@ public final class IngestConfig
         return sb.toString();
     }
 
-    /** Append a capped, counted list section to {@code sb}; no-op when the list is null or empty. */
+    /**
+     * Appends a capped, counted list section.
+     * @param sb destination buffer
+     * @param key section label
+     * @param list paths to display
+     * @param maxItems maximum displayed items, or nonpositive for all
+     */
     private static void appendList(StringBuilder sb, String key, List<Path> list, int maxItems)
     {
         if (list == null || list.isEmpty())
@@ -240,10 +214,14 @@ public final class IngestConfig
     }
 
     /**
-     * Expand globs in config order into absolute normalized paths, deduping and warning on repeats,
-     * skipping with an error a different file whose stem is already used.
+     * Expands source globs in order, applying exclusions before duplicate checks.
+     * @param globs source inclusion patterns
+     * @param excludes exclusion patterns
+     * @param rep reporter for duplicate files and stems
+     * @return selected absolute normalized TEI paths
+     * @throws IOException if a source glob cannot be expanded
      */
-    private static List<Path> expandTeiFiles(List<String> globs, Report rep) throws IOException
+    private static List<Path> expandTeiFiles(List<String> globs, List<String> excludes, Report rep) throws IOException
     {
         List<Path> out = new ArrayList<>();
         Set<Path> seen = new HashSet<>();
@@ -254,6 +232,9 @@ public final class IngestConfig
             if (matches.isEmpty()) {
                 rep.warn("tei glob matched no files: " + glob);
                 continue;
+            }
+            for (String exclude : excludes) {
+                Dir.exclude(matches, exclude);
             }
             for (Path p : matches) {
                 Path abs = p.toAbsolutePath().normalize();
@@ -273,7 +254,12 @@ public final class IngestConfig
         return out;
     }
 
-    /** Multi-line property entry: trimmed, non-empty, ignoring lines that start with '#'. */
+    /**
+     * Reads trimmed, nonempty property lines, ignoring comments starting with '#'.
+     * @param p properties
+     * @param key property key
+     * @return parsed lines
+     */
     private static List<String> lines(Properties p, String key)
     {
         String v = p.getProperty(key);
@@ -294,7 +280,13 @@ public final class IngestConfig
         return out;
     }
 
-    /** Normalize glob lines against the config file with {@link Dir#globNorm(String, java.io.File)}. */
+    /**
+     * Normalizes glob lines against the configuration file.
+     * @param cfg configuration file
+     * @param globs input patterns
+     * @return normalized patterns
+     * @throws IOException on path resolution failure
+     */
     private static List<String> normalizeGlobs(Path cfg, List<String> globs) throws IOException
     {
         if (globs.isEmpty())
@@ -308,7 +300,14 @@ public final class IngestConfig
         return out;
     }
 
-    /** Resolve relative/absolute dictionary paths against {@code baseDir}, warning on missing files. */
+    /**
+     * Resolves dictionary paths, warning on missing files.
+     * @param baseDir configuration directory
+     * @param key property key
+     * @param relOrAbsList dictionary paths
+     * @param report reporter
+     * @return existing dictionary files
+     */
     private static List<Path> resolveFiles(Path baseDir, String key, List<String> relOrAbsList, Report report)
     {
         if (relOrAbsList.isEmpty())
@@ -325,7 +324,11 @@ public final class IngestConfig
         return out;
     }
 
-    /** Trim to null: returns null for null, empty, or whitespace-only strings. */
+    /**
+     * Trims a string, returning null for empty values.
+     * @param s input string
+     * @return trimmed string or null
+     */
     private static String trimOrNull(String s)
     {
         if (s == null)

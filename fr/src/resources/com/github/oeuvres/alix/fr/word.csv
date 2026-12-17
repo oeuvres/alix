@@ -51875,7 +51875,7 @@ blâmez,VERB,blâmer,0.07,blâ.mez
 blâmiez,VERB,blâmer,,blâ.miez
 blâmions,VERB,blâmer,,blâ.mions°
 blâmons,VERB,blâmer,0.00,blâ.mons°
-blanc,ADJ,blanc_ADJ,152.03,blanc°
+blanc,ADJ,blanc,152.03,blanc°
 blanc,NOUN,blanc,59.73,blanc°
 blanc-bec,NOUN,blanc-bec,0.47,blanc°-.bec
 blanc-cassis,NOUN,blanc-cassis,,blanc°-.ca.ssis
@@ -51887,9 +51887,9 @@ blanchaille,NOUN,blanchaille,,blan.chaille°
 blanchailles,NOUN,blanchaille,,blan.chaille°s°
 blanchâtre,ADJ,blanchâtre,4.66,blan.châtre°
 blanchâtres,ADJ,blanchâtre,2.57,blan.châtre°s°
-blanche,ADJ,blanc_ADJ,145.07,blanche°
+blanche,ADJ,blanc,145.07,blanche°
 blanche,NOUN,blanc,9.39,blanche°
-blanches,ADJ,blanc_ADJ,60.68,blanche°s°
+blanches,ADJ,blanc,60.68,blanche°s°
 blanches,NOUN,blanc,2.43,blanche°s°
 blanchet,NOUN,blanchet,1.15,blan.chet
 blanchets,NOUN,blanchet,,blan.chets°
@@ -51988,7 +51988,7 @@ blanchoyez,VERB,blanchoyer,,blan.ch(oy).oyez
 blanchoyiez,VERB,blanchoyer,,blan.choy.iez
 blanchoyions,VERB,blanchoyer,,blan.choy.ions°
 blanchoyons,VERB,blanchoyer,,blan.ch(oy).oyons°
-blancs,ADJ,blanc_ADJ,72.77,blanc°s°
+blancs,ADJ,blanc,72.77,blanc°s°
 blancs,NOUN,blanc,12.64,blanc°s°
 blancs-becs,NOUN,blanc-bec,0.14,blanc°s°-.becs°
 blancs-estocs,NOUN,blanc-estoc,,blan.cs°-es.tocs°
@@ -328668,7 +328668,7 @@ noierions,VERB,noyer,,noie°.rions°
 noierons,VERB,noyer,,noie°.rons°
 noieront,VERB,noyer,0.00,noie°.ront°
 noies,VERB,noyer,0.14,noie°s°
-noir,ADJ,noir_ADJ,184.86,noir
+noir,ADJ,noir,184.86,noir
 noir,NOUN,noir,92.57,noir
 noirâtre,ADJ,noirâtre,4.12,noi.râtre°
 noirâtres,ADJ,noirâtre,1.96,noi.râtre°s°
@@ -328729,11 +328729,11 @@ noircissures,NOUN,noircissure,,noir.ci.ssure°s°
 noircit,VERB,noircir,0.68,noir.cit°
 noircît,VERB,noircir,,noir.cît°
 noircîtes,VERB,noircir,,noir.cîte°s°
-noire,ADJ,noir_ADJ,140.88,noire°
+noire,ADJ,noir,140.88,noire°
 noire,NOUN,noir,8.78,noire°
-noires,ADJ,noir_ADJ,62.64,noire°s°
+noires,ADJ,noir,62.64,noire°s°
 noires,NOUN,noir,1.82,noire°s°
-noirs,ADJ,noir_ADJ,93.85,noirs°
+noirs,ADJ,noir,93.85,noirs°
 noirs,NOUN,noir,13.72,noirs°
 noise,NOUN,noise,0.27,noise°
 noiseraie,NOUN,noiseraie,,noi.se.raie°
