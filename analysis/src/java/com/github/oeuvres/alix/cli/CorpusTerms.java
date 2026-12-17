@@ -165,7 +165,8 @@ public final class CorpusTerms
                                     && !pos.isA(Upos.PUNCT)
                                     && !pos.isA(Upos.SYM) 
                                     && !pos.isA(Upos.NUM)
-                                    && analyzer.gramwords.contains(form)
+                                    && !analyzer.gramwords.contains(canonical)
+                                    && pos.isA(Upos.NOUN)
                             ) {
                                 inflected.computeIfAbsent(new Inflected(form, canonical, pos),
                                     k -> new Counts()).add(file);
@@ -200,7 +201,7 @@ public final class CorpusTerms
             }
         }
         try (BufferedWriter out = Files.newBufferedWriter(inflectedPath, StandardCharsets.UTF_8)) {
-            out.write("form\tterm\tupos\toccs\tfiles\n");
+            out.write("form\tlemma\tupos\toccs\tfiles\n");
             for (Map.Entry<Inflected, Counts> entry : inflected.entrySet().stream()
                     .sorted(Comparator.<Map.Entry<Inflected, Counts>>comparingLong(e -> e.getValue().occs).reversed()
                         .thenComparing(e -> e.getKey().form())

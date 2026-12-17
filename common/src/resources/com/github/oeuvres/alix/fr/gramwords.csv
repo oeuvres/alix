@@ -469,7 +469,8 @@ avez
 aviez
 avions
 avoient
-avoir
+avoir_AUX
+avoir_VERB
 avois
 avoit
 avons
@@ -479,7 +480,7 @@ ayons
 beaucoup
 beaucoup de
 bel et bien
-bien
+bien_ADV
 bien au contraire
 bien des
 bien entendu
@@ -1001,7 +1002,8 @@ etc.
 étoient
 étois
 étoit
-être
+être_AUX
+être_VERB
 eu
 eu égard à
 eue
@@ -1803,7 +1805,7 @@ trois
 trop
 trop de
 tu
-un
+un_DET
 un grand nombre de
 un peu
 un peu de
