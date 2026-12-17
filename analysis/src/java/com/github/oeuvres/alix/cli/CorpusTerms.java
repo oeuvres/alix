@@ -44,6 +44,7 @@ import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags
  * and excludes nonwords and configured noise tokens.
  * Frequencies count all canonical forms, preserving their case, and distinct input files.
  * A companion -forms.tsv aggregates forms independently of UPOS.
+ * A companion -inflected.tsv counts analyzed surface forms by canonical term and UPOS.
  * An optional UTF-8 corpus-pivots.txt beside the configuration file enables
  * bounded concordances, including POS probabilities and sentence-start status.
  * TSV strings use backslash escaping for controls and literal backslashes.
@@ -58,6 +59,9 @@ public final class CorpusTerms
 
     /** Frequency key, retaining the actual upstream grammatical category. */
     private record TermPos(String term, Upos pos) {}
+
+    /** Frequency key for an observed surface form and its canonical analysis. */
+    private record Inflected(String form, String term, Upos pos) {}
 
     /** Accumulates occurrences and distinct input files in traversal order. */
     private static final class Counts
@@ -100,7 +104,8 @@ public final class CorpusTerms
     /**
      * Analyzes the configured corpus and exports occurrence and file frequencies
      * by term and UPOS, and independently by canonical term in a companion file.
-     * Both exports are ordered by decreasing frequency, then term (and UPOS). Optionally writes
+     * Also exports analyzed inflected forms by canonical term and UPOS.
+     * All frequency exports are ordered by decreasing frequency, then term (and UPOS). Optionally writes
      * a separate concordance for exact canonical or source terms, optionally qualified by POS.
      * @param args configuration XML path, optional frequency TSV path,
      *        and optional UTF-8 target list
@@ -122,6 +127,7 @@ public final class CorpusTerms
         final Templates stylesheet = loadStylesheet(config);
         final Map<TermPos, Counts> frequencies = new HashMap<>();
         final Map<String, Counts> forms = new HashMap<>();
+        final Map<Inflected, Counts> inflected = new HashMap<>();
         final Set<Path> seen = new HashSet<>();
         final Path outPath = args.length > 1 ? Path.of(args[1])
             : configPath.resolveSibling(config.name + "-" + field + "-terms.tsv");
@@ -137,6 +143,8 @@ public final class CorpusTerms
         final String stem = outPath.getFileName().toString().replaceFirst("\\.tsv$", "");
         final Path concordancePath = outPath.resolveSibling(stem + "-concordance.tsv");
         final Path formsPath = outPath.resolveSibling(stem + "-forms.tsv");
+
+        final Path inflectedPath = outPath.resolveSibling(stem + "-inflected.tsv");
 
         try (FrenchAnalyzer analyzer = FrenchAnalyzer.build(config, report);
              BufferedWriter concordance = targets.isEmpty() ? null
@@ -192,6 +200,11 @@ public final class CorpusTerms
 
                             frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
                             forms.computeIfAbsent(canonical, k -> new Counts()).add(file);
+                            if (term.length() != 0 && !pos.isA(Upos.PUNCT)
+                                    && !pos.isA(Upos.SYM) && !pos.isA(Upos.NUM)) {
+                                inflected.computeIfAbsent(new Inflected(term.toString(), canonical, pos),
+                                    k -> new Counts()).add(file);
+                            }
                             if (concordance == null) continue;
                             final String escaped = escapeTsv(canonical);
                             final String qualified = escaped + "\t" + pos.name();
@@ -236,6 +249,24 @@ public final class CorpusTerms
                 entry.getValue().write(out);
             }
         }
+        try (BufferedWriter out = Files.newBufferedWriter(inflectedPath, StandardCharsets.UTF_8)) {
+            out.write("form\tterm\tupos\toccs\tfiles\n");
+            for (Map.Entry<Inflected, Counts> entry : inflected.entrySet().stream()
+                    .sorted(Comparator.<Map.Entry<Inflected, Counts>>comparingLong(e -> e.getValue().occs).reversed()
+                        .thenComparing(e -> e.getKey().form())
+                        .thenComparing(e -> e.getKey().term())
+                        .thenComparing(e -> e.getKey().pos().name()))
+                    .toList()) {
+                final Inflected key = entry.getKey();
+                out.write(escapeTsv(key.form()));
+                out.write('\t');
+                out.write(escapeTsv(key.term()));
+                out.write('\t');
+                out.write(key.pos().name());
+                entry.getValue().write(out);
+            }
+        }
+        report.info(inflectedPath + ": " + inflected.size() + " form/term/UPOS triples written");
         report.info(outPath + ": " + frequencies.size() + " term/UPOS pairs written");
         report.info(formsPath + ": " + forms.size() + " canonical forms written");
         if (!targets.isEmpty()) {

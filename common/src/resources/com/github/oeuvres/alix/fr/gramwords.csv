@@ -721,7 +721,7 @@ deux
 devant
 devant notaire
 devers
-devoir
+devoir_VERB
 Dieu sait
 dieu sait
 dire
@@ -1520,7 +1520,7 @@ pourquoy
 pourtant
 pourvu que
 pouvait
-pouvoir
+pouvoir_VERB
 près
 près de
 près des
@@ -1621,6 +1621,7 @@ sans que
 sauf
 sauf à
 sauf que
+savoir_VERB
 se
 selon
 selon que
