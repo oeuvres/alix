@@ -24,26 +24,26 @@ import java.util.Map;
 public enum Upos
 {
     /** No annotation has been assigned. */
-    TOKEN(null),
+    TOKEN((Upos) null),
     /** Form explicitly identified as unknown. */
-    UNKNOWN(null),
+    UNKNOWN((Upos) null),
     /** XML markup, not a linguistic token. */
-    XML(null),
+    XML((Upos) null),
 
     /** Adjective. */
-    ADJ,
+    ADJ(WordClass.OPEN),
     /** Ordinal adjective, including a canonical form such as 3e. */
     ADJord(ADJ),
 
     /** Adposition. */
-    ADP,
+    ADP(WordClass.CLOSED),
     /** Contracted adposition and determiner, e.g. du, aux. */
     ADP_DET(ADP),
     /** Contracted adposition and pronoun, e.g. duquel, auquel. */
     ADP_PRON(ADP),
 
     /** Adverb. */
-    ADV,
+    ADV(WordClass.OPEN),
     /** Aspectual adverb. */
     ADVasp(ADV),
     /** Degree adverb. */
@@ -56,12 +56,12 @@ public enum Upos
     ADVsit(ADV),
 
     /** Auxiliary. */
-    AUX,
+    AUX(WordClass.CLOSED),
     /** Coordinating conjunction. */
-    CCONJ,
+    CCONJ(WordClass.CLOSED),
 
     /** Determiner. */
-    DET,
+    DET(WordClass.CLOSED),
     /** Article. */
     DETart(DET),
     /** Demonstrative determiner. */
@@ -76,10 +76,10 @@ public enum Upos
     DETprs(DET),
 
     /** Interjection. */
-    INTJ,
+    INTJ(WordClass.OPEN),
 
     /** Common noun. */
-    NOUN,
+    NOUN(WordClass.OPEN),
     /** Aggregated age expression, e.g. 8ans. */
     NOUNage(NOUN),
     /** Aggregated quantity expression, e.g. 25kg or 25%. */
@@ -90,7 +90,7 @@ public enum Upos
     NOUNtaxon(NOUN),
 
     /** Numeral. */
-    NUM,
+    NUM(WordClass.CLOSED),
     /** Cardinal number with a resolved canonical numerical value. */
     NUMcard(NUM),
     /** Cardinal number written entirely in words. */
@@ -102,10 +102,10 @@ public enum Upos
     
 
     /** Particle. */
-    PART,
+    PART(WordClass.CLOSED),
 
     /** Pronoun. */
-    PRON,
+    PRON(WordClass.CLOSED),
     /** Demonstrative pronoun. */
     PRONdem(PRON),
     /** Indefinite pronoun. */
@@ -120,7 +120,7 @@ public enum Upos
     PRONrel(PRON),
 
     /** Proper noun. */
-    PROPN,
+    PROPN(WordClass.OPEN),
     /** Author name. */
     PROPNauthor(PROPN),
     /** Named event. */
@@ -147,7 +147,7 @@ public enum Upos
     PROPNtitle(PROPN),
 
     /** Punctuation. */
-    PUNCT,
+    PUNCT(WordClass.OTHER),
     /** Clause punctuation. */
     PUNCTclause(PUNCT),
     /** Paragraph boundary. */
@@ -160,17 +160,17 @@ public enum Upos
     PUNCTstruct(PUNCT),
 
     /** Subordinating conjunction. */
-    SCONJ,
+    SCONJ(WordClass.CLOSED),
 
     /** Symbol. */
-    SYM,
+    SYM(WordClass.OTHER),
     /** Mathematical operator or relation, e.g. multiplication or equality. */
     SYMmath(SYM),
     /** Symbolic unit, e.g. %, degree or currency symbol. */
     SYMunit(SYM),
 
     /** Verb. */
-    VERB,
+    VERB(WordClass.OPEN),
     /** Infinitive. */
     VERBinf(VERB),
     /** Past participle. */
@@ -179,7 +179,7 @@ public enum Upos
     VERBpartpres(VERB),
 
     /** Other linguistic category (standard UPOS X). */
-    X;
+    X(WordClass.OTHER);
 
     /** Cached ordinal lookup, avoiding repeated copies from values(). */
     private static final Upos[] VALUES = values();
@@ -194,16 +194,26 @@ public enum Upos
         BY_NAME = Map.copyOf(names);
     }
 
+    /** Standard UD word classes. */
+    private enum WordClass { OPEN, CLOSED, OTHER }
+
+    /** Cached word class, or null for a technical category. */
+    private final WordClass wordClass;
+
     /** Immediate parent, or null for a root or a technical category. */
     private final Upos parent;
     /** Standard UPOS projection, or null for a technical category. */
     private final Upos base;
 
-    /** Constructs a standard UPOS root. */
-    private Upos()
+    /**
+     * Constructs a standard UPOS root.
+     * @param wordClass standard UD word class
+     */
+    private Upos(final WordClass wordClass)
     {
         this.parent = null;
         this.base = this;
+        this.wordClass = wordClass;
     }
 
     /**
@@ -215,6 +225,7 @@ public enum Upos
     {
         this.parent = parent;
         this.base = parent == null ? null : parent.base;
+        this.wordClass = parent == null ? null : parent.wordClass;
     }
 
     /**
@@ -262,6 +273,33 @@ public enum Upos
             if (tag == category) return true;
         }
         return false;
+    }
+
+    /**
+     * Tests membership in the UD closed class.
+     * @return true for closed-class categories and their refinements
+     */
+    public boolean isClosedClass()
+    {
+        return wordClass == WordClass.CLOSED;
+    }
+
+    /**
+     * Tests membership in the UD open class.
+     * @return true for open-class categories and their refinements
+     */
+    public boolean isOpenClass()
+    {
+        return wordClass == WordClass.OPEN;
+    }
+
+    /**
+     * Tests membership in the UD other class.
+     * @return true for punctuation, symbols and X and their refinements
+     */
+    public boolean isOther()
+    {
+        return wordClass == WordClass.OTHER;
     }
 
     /**

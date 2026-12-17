@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -156,9 +157,17 @@ public final class CorpusTerms
                             forms.computeIfAbsent(canonical, k -> new Counts()).add(file);
                             // Inflected export only: exclude non-lexical categories.
                             // Keep identity pairs and unresolved forms for vocabulary diagnostics.
-                            if (term.length() != 0 && !pos.isA(Upos.PUNCT)
-                                    && !pos.isA(Upos.SYM) && !pos.isA(Upos.NUM)) {
-                                inflected.computeIfAbsent(new Inflected(term.toString(), canonical, pos),
+                            // Fold case for frequency aggregation only; preserve proper names.
+                            final String form = pos.isA(Upos.PROPN) ? term.toString()
+                                : term.toString().toLowerCase(Locale.ROOT);
+                            
+                            if (term.length() != 0 
+                                    && !pos.isA(Upos.PUNCT)
+                                    && !pos.isA(Upos.SYM) 
+                                    && !pos.isA(Upos.NUM)
+                                    && analyzer.gramwords.contains(form)
+                            ) {
+                                inflected.computeIfAbsent(new Inflected(form, canonical, pos),
                                     k -> new Counts()).add(file);
                             }
                         }
@@ -290,20 +299,6 @@ public final class CorpusTerms
         catch (TransformerException e) {
             throw new IOException("Cannot compile stylesheet: " + config.prexslt, e);
         }
-    }
-
-    /**
-     * Reads the exact source span for a token using existing UTF-16 offsets.
-     * This is the analyzer input, after any configured preprocessing.
-     * @param source analyzer input text
-     * @param offsets existing token offsets
-     * @return raw source span, or an empty string for invalid offsets
-     */
-    {
-        final int start = offsets.startOffset();
-        final int end = offsets.endOffset();
-        return source == null || start < 0 || end < start || end > source.length()
-            ? "" : source.substring(start, end);
     }
 
     /**

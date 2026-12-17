@@ -70,7 +70,8 @@ import opennlp.tools.util.Sequence;
 /**
  * Completes unassigned POS annotations in sentence-sized chunks.
  * Existing grammatical tags constrain decoding without being overwritten.
- * Lowercase lexical preparation of capitalized words is limited to sentence starts.
+ * Lowercase model input is limited to sentence starts; grammatical constraints
+ * may also use lowercase lexical evidence inside sentences.
  * Exact-case lexical evidence and protected names take precedence. Internal
  * capitalization remains visible to the model, even for unknown proper names.
  * Attested grammatical readings constrain decoding, including ambiguous readings.
@@ -274,9 +275,8 @@ public class PosTaggingFilter extends TokenFilter
      */
     private static boolean isGrammatical(final Upos pos)
     {
-        return pos == Upos.ADP || pos == Upos.AUX || pos == Upos.CCONJ
-            || pos == Upos.DET || pos == Upos.INTJ || pos == Upos.PART
-            || pos == Upos.PRON || pos == Upos.SCONJ || pos == Upos.ADV;
+        return pos != null && ((pos.isClosedClass() && pos != Upos.NUM)
+            || pos == Upos.ADV || pos == Upos.INTJ);
     }
 
     /**
@@ -374,8 +374,7 @@ public class PosTaggingFilter extends TokenFilter
      */
     private static boolean isCommon(final Upos pos)
     {
-        return pos != null && pos != PROPN && pos != Upos.X
-            && pos != PUNCT && pos != Upos.SYM;
+        return pos != null && pos != PROPN && (pos.isOpenClass() || pos.isClosedClass());
     }
 
     /**
@@ -406,7 +405,6 @@ public class PosTaggingFilter extends TokenFilter
             if (nameParticle(allowedTags[index], queueIndex)) allowedTags[index] = null;
             return word;
         }
-        if (!atSentenceStart) return word;
         final String lower = word.toLowerCase(Locale.ROOT);
         final int formId = lexicon.ord(lower);
         final int posId = lexicon.uniquePos(formId);
@@ -417,8 +415,10 @@ public class PosTaggingFilter extends TokenFilter
                 allowedTags[index] = null;
                 return word;
             }
-            return lower;
+            // Constrain POS without hiding internal capitalization from the model.
+            return atSentenceStart ? lower : word;
         }
+        if (!atSentenceStart) return word;
         // Preserve the established case policy for open-class homographs.
         final Upos lexical = posId > 0 ? Upos.get(posId) : null;
         final Upos base = lexical == null ? null : lexical.base();

@@ -57,8 +57,8 @@ import com.github.oeuvres.alix.util.LemmaLexicon;
 /**
  * Looks up lexical lemmas after POS tagging and establishes lexical recognition.
  * Existing annotations, numerical candidate resolution, sparse lemmas and
- * recognition flags are preserved. Lowercase lookup of capitalized words is
- * limited to sentence starts and attested closed-class readings. Exact-case
+ * recognition flags are preserved. Lowercase lookup inside sentences requires a POS-specific reading
+ * and excludes common nouns and protected names. Exact-case
  * entries and protected uppercase words take precedence. The surface term is
  * never changed by lexical lookup. Statistical POS predictions are not changed.
  */
@@ -162,7 +162,8 @@ public final class LemmaFilter extends TokenFilter
             return true;
         }
         recognize();
-        final int lemmaId = lookup(termId, pos, fallback);
+        // Use the same fallback policy as lexicalOrd() for lowercase lookup.
+        final int lemmaId = lookup(termId, pos, fallback && (termId == surfaceId || atSentenceStart));
         if (lemmaId >= 0 && lemmaId != surfaceId) copyLemma(lemmaId);
         return true;
     }
@@ -192,19 +193,6 @@ public final class LemmaFilter extends TokenFilter
     }
 
     /**
-     * Identifies closed-class categories eligible for internal case normalization.
-     * Adverbs and interjections are excluded because they can carry lexical meaning.
-     * @param pos base grammatical category, possibly null
-     * @return true for a closed-class category
-     */
-    private static boolean isCaseNeutral(final Upos pos)
-    {
-        return pos == Upos.ADP || pos == Upos.AUX || pos == Upos.CCONJ
-            || pos == Upos.DET || pos == Upos.PART || pos == Upos.PRON
-            || pos == Upos.SCONJ;
-    }
-
-    /**
      * Resolves the surface ordinal for ordinary lemmatization.
      * @param pos upstream grammatical tag
      * @param atSentenceStart whether the token begins a sentence
@@ -219,8 +207,9 @@ public final class LemmaFilter extends TokenFilter
         if (!Char.isUpperOrTitleCase(termAtt.charAt(0))) return exact;
         if (lookup(exact, pos, fallback) >= 0) return exact;
         if (ucwords != null && ucwords.contains(termAtt)) return -1;
-        if (!atSentenceStart && (!isCaseNeutral(pos.base())
-                || (propn != null && propn.contains(termAtt)))) return -1;
+        // Preserve internal capitalization of common nouns and protected names.
+        if (!atSentenceStart && (pos.base() == Upos.NOUN || pos.base() == null
+                || pos.isOther() || (propn != null && propn.contains(termAtt)))) return -1;
         probe.copyFrom(termAtt).toLowerCase();
         final int ord = lexicon.ord(probe);
         if (lookup(ord, pos, atSentenceStart && fallback) < 0) return -1;
