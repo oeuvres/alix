@@ -35,8 +35,10 @@ import static com.github.oeuvres.alix.web.Pars.*;
 
 /**
  * Projects the selected cooccurrence terms and query pivots into a vector plane.
- * The term statistics are the same as in terms.json. One matrix over the
- * original union contexts gives shared-context counts and signed G² for edges.
+ * Each top-level lexical node defines one focus, with all its pivots joined
+ * by union. Contexts around any pivot are collected and ranked using the
+ * same statistical machinery as terms.json. One matrix over the same union
+ * contexts gives shared-context counts and signed G² for edges.
  * The model gives coordinates and distance to the nearest query pivot.
  * Without a text query or document filter, projects the ranked theme terms
  * of the whole field instead, with positional pair edges, lexical dispersion
@@ -241,7 +243,14 @@ public class OpMap extends Op
     ) throws IOException, ServletException {
         final HttpPars pars = (HttpPars) request.getAttribute(ALIX_PARS);
         final MetaUtil meta = (MetaUtil) request.getAttribute(ALIX_META);
-        final FocusPivots terms = OpTerms.focusTerms(lucene, pars, meta);
+        final FocusPivots terms;
+        try {
+            terms = OpTerms.focusTerms(lucene, pars, meta, true);
+        }
+        catch (IllegalArgumentException e) {
+            badRequest(request, response, meta, "[" + e.getMessage() + "]");
+            return;
+        }
         final TopTerms themes;
         if (terms == null) {
             final String q = pars.getString(Q, null);

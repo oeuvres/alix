@@ -90,14 +90,42 @@ public final class OpTerms extends Op
      */
     protected static FocusPivots focusTerms(final LuceneIndex index, final HttpPars pars, final MetaUtil meta) throws IOException
     {
+        return focusTerms(index, pars, meta, false);
+    }
+
+    /**
+     * Collects and ranks query contexts using either ordinary search or
+     * independent root-level focuses. Both interpretations share the same
+     * context collection, filters, population statistics and ranking.
+     * @param index Lucene index
+     * @param pars request parameters
+     * @param meta response metadata
+     * @param independentFocuses whether to collect the union of all root-level
+     *        focuses instead of ordinary positional search matches
+     * @return cooccurrence terms, or null without a usable query
+     * @throws IOException if index or rail access fails
+     * @throws IllegalArgumentException if independent comparison exceeds the
+     *         supported number of focuses
+     */
+    protected static FocusPivots focusTerms(final LuceneIndex index, final HttpPars pars,
+            final MetaUtil meta, final boolean independentFocuses) throws IOException
+    {
         final String q = pars.getString(Q, null);
         if (q == null || q.isBlank()) return null;
         final FlucText contentFluc = contentFluc(index, pars, meta);
         if (contentFluc == null) return null;
         final int slop = pars.getInt(SLOP, SLOP_RANGE, SLOP_DEFAULT, SLOP);
         final LexicalQuery parsed = lexicalQuery(contentFluc, pars, meta);
-        final SpanQuery span = spanQuery(parsed, pars, meta);
+        final List<LexicalQuery.Node> focuses = independentFocuses
+            ? SpanQueryBuilder.rootFocuses(parsed) : SpanQueryBuilder.focuses(parsed);
+        if (independentFocuses && focuses.size() > FocusPivots.MAX_FOCUSES) {
+            throw new IllegalArgumentException("at most " + FocusPivots.MAX_FOCUSES
+                + " focuses are supported (" + focuses.size() + " requested)");
+        }
+        final SpanQuery span = independentFocuses
+            ? SpanQueryBuilder.buildUnion(parsed) : spanQuery(parsed, pars, meta);
         if (span == null) return null;
+        if (independentFocuses) meta.put("spanQuery", span.toString(parsed.field()));
 
         final int terms = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT, TERMS);
         final int left = pars.getInt(LEFT, LEFT_RANGE, slop);
@@ -121,7 +149,6 @@ public final class OpTerms extends Op
             corpus = contentFluc.topTerms().select(index.reader(), corpusDocs);
         }
 
-        final List<LexicalQuery.Node> focuses = SpanQueryBuilder.focuses(parsed);
         final List<String> labels = new ArrayList<>();
         int[][] focusIds = new int[0][];
         if (!focuses.isEmpty() && focuses.size() <= FocusPivots.MAX_FOCUSES) {

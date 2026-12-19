@@ -20,10 +20,10 @@ import com.github.oeuvres.alix.lucene.query.LexicalQuery.Node;
 import com.github.oeuvres.alix.lucene.terms.TermLexicon;
 
 /**
- * Positional interpretation of a resolved {@link LexicalQuery}. Root children
- * are unordered proximity clauses; each explicit group is a lexical union.
- * A sole surviving top-level group may define co-occurrence focuses through its
- * direct children. No lexical analysis, dictionary expansion or scoring occurs
+ * Positional interpretations of a resolved {@link LexicalQuery}. Search uses
+ * unordered proximity between root children; each explicit group is a lexical
+ * union. Comparison uses the union of all pivots, with one independent focus
+ * per root child. No lexical analysis, dictionary expansion or scoring occurs
  * here. The original tree is not modified by execution-specific deduplication.
  */
 public final class SpanQueryBuilder
@@ -53,6 +53,19 @@ public final class SpanQueryBuilder
     }
 
     /**
+     * Builds a positional union of all resolved pivots, without requiring
+     * proximity between focuses. Each distinct indexed term occurs only once
+     * in the span query, even if it belongs to several focuses.
+     * @param query resolved query bound to its dictionary
+     * @return span union, or null when no usable clause remains
+     */
+    public static SpanQuery buildUnion(final LexicalQuery query)
+    {
+        Objects.requireNonNull(query);
+        return union(query.lexicon(), query.root());
+    }
+
+    /**
      * Returns the distinct lexical focuses of a sole top-level union, retaining
      * one focus per direct child, including nested groups as single unions.
      * @param query resolved lexical expression
@@ -64,6 +77,19 @@ public final class SpanQueryBuilder
         if (clauses.size() != 1 || !(clauses.get(0) instanceof Group group)) return List.of();
         final List<Node> children = distinct(group.children());
         return children.size() >= 2 ? children : List.of();
+    }
+
+    /**
+     * Returns one independent focus per distinct direct child of the lexical
+     * root. An explicit group remains one focus, with the union of its
+     * descendant term ids; a resolved atom may also contain several pivots.
+     * @param query resolved lexical expression
+     * @return immutable focus nodes in query order
+     */
+    public static List<Node> rootFocuses(final LexicalQuery query)
+    {
+        Objects.requireNonNull(query);
+        return distinct(query.root().children());
     }
 
     /**
