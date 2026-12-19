@@ -612,6 +612,7 @@ public class AlixServlet extends HttpServlet
      */
     private void registerOps()
     {
+        ops.put("biblio", new OpBiblio());
         ops.put("chronosnips", new OpChronosnips());
         ops.put("chronoterms", new OpChronoterms());
         ops.put("cooc-profile", new OpCoocProfile());

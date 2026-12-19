@@ -228,7 +228,9 @@
     <xsl:if test="/*/@cert">
       <alix:field name="cert" type="category" value="{normalize-space(/*/@cert)}"/>
     </xsl:if>
-    <alix:field name="title" type="store" value="{normalize-space($doctitle)}"/>
+    <alix:field name="title" type="store">
+      <xsl:copy-of select="$doctitle"/>
+    </alix:field>
     <xsl:variable name="year" select="substring($docdate, 1, 4)"/>
     <xsl:call-template name="alix:docline">
       <xsl:with-param name="hit" select="/tei:TEI/tei:teiHeader/tei:fileDesc/tei:notesStmt/tei:note[@type = 'bibl']/tei:bibl[@type = 'hit']
@@ -249,7 +251,7 @@
     <xsl:if test="@type">
       <alix:field name="type" type="category" value="{@type}"/>
     </xsl:if>
-    <alix:field name="toc" type="text">
+    <alix:field name="toc" type="store">
       <xsl:call-template name="toc">
         <xsl:with-param name="class"/>
       </xsl:call-template>
@@ -416,26 +418,6 @@
 
   <xsl:template name="chapter">
     <xsl:variable name="bibl" select="(tei:note[@type = 'bibl']/tei:biblStruct)[1]"/>
-    <xsl:variable name="booktitle">
-      <xsl:choose>
-        <xsl:when test="$bibl/tei:monogr/tei:title[normalize-space(.) != '']">
-          <xsl:apply-templates select="$bibl/tei:monogr/tei:title[normalize-space(.) != ''][1]/node()"/>
-        </xsl:when>
-        <xsl:otherwise>
-          <xsl:copy-of select="$doctitle"/>
-        </xsl:otherwise>
-      </xsl:choose>
-    </xsl:variable>
-    <xsl:variable name="chapter-title">
-      <xsl:choose>
-        <xsl:when test="$bibl/tei:analytic/tei:title[normalize-space(.) != '']">
-          <xsl:apply-templates select="$bibl/tei:analytic/tei:title[normalize-space(.) != ''][1]/node()"/>
-        </xsl:when>
-        <xsl:otherwise>
-          <xsl:apply-templates select="tei:head[1]" mode="title"/>
-        </xsl:otherwise>
-      </xsl:choose>
-    </xsl:variable>
     <alix:chapter>
       <!-- id is here supposed to be unique ; maybe dangerous… -->
       <xsl:if test="@xml:id">
@@ -443,6 +425,22 @@
           <xsl:value-of select="@xml:id"/>
         </xsl:attribute>
       </xsl:if>
+      <xsl:choose>
+        <xsl:when test="@cert and normalize-space(@cert) != ''">
+          <alix:field name="cert" type="category" value="{normalize-space(@cert)}"/>
+        </xsl:when>
+        <xsl:when test="/*/@cert and normalize-space(/*/@cert) != ''">
+          <alix:field name="cert" type="category" value="{normalize-space(/*/@cert)}"/>
+        </xsl:when>
+      </xsl:choose>
+      <xsl:choose>
+        <xsl:when test="@type and normalize-space(@type) != ''">
+          <alix:field name="type" type="category" value="{normalize-space(@type)}"/>
+        </xsl:when>
+        <xsl:when test="/*/@type and normalize-space(/*/@type) != ''">
+          <alix:field name="type" type="category" value="{normalize-space(/*/@type)}"/>
+        </xsl:when>
+      </xsl:choose>
       <xsl:variable name="local-byline">
         <xsl:apply-templates select="$bibl" mode="byline"/>
       </xsl:variable>
@@ -461,25 +459,8 @@
           <xsl:value-of select="normalize-space($byline)"/>
         </alix:field>
       </xsl:if>
-      <xsl:if test="/*/@type and normalize-space(/*/@xml:id) != ''">
-        <alix:field name="bookid" type="category" value="{normalize-space(/*/@xml:id)}"/>
-      </xsl:if>
-      <xsl:choose>
-        <xsl:when test="@cert and normalize-space(@cert) != ''">
-          <alix:field name="cert" type="category" value="{normalize-space(@cert)}"/>
-        </xsl:when>
-        <xsl:when test="/*/@cert and normalize-space(/*/@cert) != ''">
-          <alix:field name="cert" type="category" value="{normalize-space(/*/@cert)}"/>
-        </xsl:when>
-      </xsl:choose>
-      <xsl:choose>
-        <xsl:when test="@type and normalize-space(@type) != ''">
-          <alix:field name="type" type="category" value="{normalize-space(@type)}"/>
-        </xsl:when>
-        <xsl:when test="/*/@type and normalize-space(/*/@type) != ''">
-          <alix:field name="type" type="category" value="{normalize-space(/*/@type)}"/>
-        </xsl:when>
-      </xsl:choose>
+      <!-- TODO, handle better local authors -->
+      <xsl:copy-of select="$author-fields"/>
       <!-- local date or replicate book date ? -->
       <xsl:variable name="chapyear" select="substring(@when, 1, 4)"/>
       <xsl:variable name="bookyear" select="substring($docdate, 1, 4)"/>
@@ -496,6 +477,35 @@
       <xsl:if test="$year != ''">
         <alix:field name="year" type="int" value="{$year}"/>
       </xsl:if>
+      <xsl:if test="/*/@type and normalize-space(/*/@xml:id) != ''">
+        <alix:field name="bookid" type="category" value="{normalize-space(/*/@xml:id)}"/>
+      </xsl:if>
+      <xsl:variable name="booktitle">
+        <xsl:choose>
+          <xsl:when test="$bibl/tei:monogr/tei:title[normalize-space(.) != '']">
+            <xsl:apply-templates select="$bibl/tei:monogr/tei:title[normalize-space(.) != ''][1]/node()"/>
+          </xsl:when>
+          <xsl:otherwise>
+            <xsl:copy-of select="$doctitle"/>
+          </xsl:otherwise>
+        </xsl:choose>
+      </xsl:variable>
+      <alix:field name="booktitle" type="store">
+        <xsl:copy-of select="$booktitle"/>
+      </alix:field>
+      <xsl:variable name="chapter-title">
+        <xsl:choose>
+          <xsl:when test="$bibl/tei:analytic/tei:title[normalize-space(.) != '']">
+            <xsl:apply-templates select="$bibl/tei:analytic/tei:title[normalize-space(.) != ''][1]/node()"/>
+          </xsl:when>
+          <xsl:otherwise>
+            <xsl:apply-templates select="tei:head[1]" mode="title"/>
+          </xsl:otherwise>
+        </xsl:choose>
+      </xsl:variable>
+      <alix:field name="title" type="store">
+        <xsl:copy-of select="$chapter-title"/>
+      </alix:field>
       <xsl:call-template name="alix:docline">
         <xsl:with-param name="hit" select="tei:note[@type = 'bibl']/tei:bibl[@type = 'hit']"/>
         <xsl:with-param name="byline" select="$byline"/>
@@ -503,7 +513,6 @@
         <xsl:with-param name="title" select="$booktitle"/>
         <xsl:with-param name="subtitle" select="$chapter-title"/>
       </xsl:call-template>
-      <xsl:copy-of select="$author-fields"/>
       <!-- If source -->
       <xsl:for-each select="(tei:head/tei:note/tei:bibl[@type = 'source'])[1]">
         <alix:field name="source" type="store">
@@ -530,7 +539,6 @@
         <xsl:with-param name="year" select="$year"/>
         <xsl:with-param name="stop" select="$first-div"/>
       </xsl:call-template>
-      <alix:field name="word2vec" type="text" source="content"/>
       <!-- get the internal links -->
       <xsl:call-template name="links"/>
     </alix:chapter>
