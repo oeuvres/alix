@@ -394,19 +394,22 @@ public final class Dir
     }
 
     /**
-     * Expand a glob and return the matching files as a new list.
+     * Expand a glob and return the matching files as a sorted new list.
      *
-     * <p>Equivalent to {@code include(new ArrayList<>(), glob, true)}.</p>
+     * <p>Uses {@code include(new ArrayList<>(), glob, true)}, then sorts
+     * paths lexicographically by their string representation.</p>
      *
      * @param glob glob pattern (absolute or relative)
-     * @return mutable list of absolute normalized file paths, possibly empty
+     * @return mutable sorted list of absolute normalized file paths, possibly empty
      * @throws IOException on traversal errors
      * @throws IllegalArgumentException if {@code ..} follows a wildcard segment
      * @see #include(List, String, boolean)
      */
     public static List<Path> ls(String glob) throws IOException
     {
-        return include(new ArrayList<>(), glob, true);
+        final List<Path> files = include(new ArrayList<>(), glob, true);
+        files.sort(Comparator.comparing(Path::toString));
+        return files;
     }
 
     /**

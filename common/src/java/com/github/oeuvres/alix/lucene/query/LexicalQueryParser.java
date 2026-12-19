@@ -356,8 +356,14 @@ public final class LexicalQueryParser
         if ((surface > 0 && isCompound(text)) || hunspell == null || text.indexOf(' ') >= 0) {
             return literal(label, text, surface, false);
         }
+        // keep capitalized word like État
+        if (surface > 0 && Character.isUpperCase(text.codePointAt(0))) {
+            return literal(label, text, surface, false);
+        }
         final LinkedHashSet<String> roots = new LinkedHashSet<>(hunspell.getRoots(text));
-        if (surface > 0 && roots.contains(text)) return literal(label, text, surface, false);
+        if (surface > 0 && roots.contains(text)) {
+            return literal(label, text, surface, false);
+        }
         final int[] ids = roots.stream().mapToInt(lexicon::id).filter(id -> id > 0).distinct().toArray();
         if (ids.length == 0) return literal(label, text, surface, false);
         if (ids.length == 1) return literal(label, lexicon.form(ids[0]), ids[0], false);

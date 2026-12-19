@@ -80,10 +80,8 @@ public class CleanupFilter extends TokenFilter
     private final CharTermAttribute termAtt = addAttribute(CharTermAttribute.class);
     /** Whether the field is a Word2Vec training field. */
     private final boolean word2vec;
-    /** Generic numerical notation marker for Word2Vec training. */
-    protected static final String NUMBER_MARKER = "[chiffre]";
     /** Inclusive lower bound of the calendar-year projection heuristic. */
-    private static final int YEAR_MIN = 1800;
+    private static final int YEAR_MIN = 1000;
     /** Inclusive upper bound of the calendar-year projection heuristic. */
     private static final int YEAR_MAX = 2099;
 
@@ -184,17 +182,6 @@ public class CleanupFilter extends TokenFilter
     }
 
     /**
-     * Selects the lemma or surface representation for Word2Vec training.
-     * Canonical indexing always uses the available lemma.
-     * @param pos upstream POS ordinal
-     * @return true to project the lemma
-     */
-    protected boolean useLemma(final int pos)
-    {
-        return true;
-    }
-
-    /**
      * Tests a lexical exclusion set against the canonical lexical form.
      * @param set optional exclusion set
      * @return true if the resolved lemma or fallback term is in the set
@@ -235,27 +222,31 @@ public class CleanupFilter extends TokenFilter
      */
     private void rewriteTerm(final Upos pos)
     {
+        // distinct number in words, and in digits
+        if (pos == Upos.NUMword) {
+            termAtt.setEmpty().append("[nombre]");
+            return;
+        }
+        if (pos.base() == Upos.NUM && pos != Upos.NUMdate) {
+            // keep years explicit
+            if (probableYear(termAtt)) {
+                return;
+            }
+            termAtt.setEmpty().append("[chiffre]");
+            return;
+        }
+        if (pos == Upos.NOUNqty) {
+            if (lemmaAtt.length() == 0) termAtt.setEmpty().append("[chiffre]");
+            else termAtt.copyBuffer(lemmaAtt.buffer(), 0, lemmaAtt.length());
+            return;
+        }
         if (word2vec) {
-            if (pos == Upos.NUMword) {
-                termAtt.setEmpty().append("[nombre]");
-                return;
-            }
-            if (pos.base() == Upos.NUM && pos != Upos.NUMdate) {
-                final String marker = probableYear(termAtt) ? "[année]" : NUMBER_MARKER;
-                termAtt.setEmpty().append(marker);
-                return;
-            }
             if (pos == Upos.NOUNtaxon) {
                 termAtt.setEmpty().append("[taxon]");
                 return;
             }
-            if (pos == Upos.NOUNqty) {
-                if (lemmaAtt.length() == 0) termAtt.setEmpty().append(NUMBER_MARKER);
-                else termAtt.copyBuffer(lemmaAtt.buffer(), 0, lemmaAtt.length());
-                return;
-            }
         }
-        if (lemmaAtt.length() != 0 && (!word2vec || useLemma(pos.ordinal()))) {
+        if (lemmaAtt.length() != 0) {
             termAtt.copyBuffer(lemmaAtt.buffer(), 0, lemmaAtt.length());
         }
     }

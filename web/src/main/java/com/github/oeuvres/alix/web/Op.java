@@ -1,6 +1,7 @@
 package com.github.oeuvres.alix.web;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
@@ -31,6 +32,7 @@ import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.query.SpanQueryBuilder;
 import com.github.oeuvres.alix.lucene.terms.KeynessScorer;
 import com.github.oeuvres.alix.lucene.vecs.VecModel;
+import com.github.oeuvres.alix.util.Dir;
 import com.github.oeuvres.alix.web.util.HttpPars;
 
 import static com.github.oeuvres.alix.web.Pars.*;
@@ -74,7 +76,7 @@ import static com.github.oeuvres.alix.common.Names.*;
 public abstract class Op
 {
     protected static final Logger LOG = Logger.getLogger(Op.class.getName());
-    /** Optional init parameter: directory holding one model directory per corpus. */
+    /** Optional init parameter: directory containing corpus-prefixed vector models. */
     static final String ALIX_MODELS_ROOT = "alix.models.root";
 
     /**
@@ -345,7 +347,7 @@ public abstract class Op
     static Path modelPath(final LuceneIndex index, final HttpServletRequest request,
             final HttpPars pars, final MetaUtil meta) throws IOException
     {
-        final List<Path> models = modelPaths(request.getServletContext(), index);
+        final List<Path> models = modelPaths(request.getServletContext(), index.name());
         final String fallback = models.isEmpty() ? null : models.getFirst().getFileName().toString();
         final String name = pars.getString("model", fallback);
         for (final Path model : models) {
@@ -360,13 +362,15 @@ public abstract class Op
     }
 
     /**
-     * Discovers models for a corpus. A missing models root disables vector tools.
+     * Discovers corpus-prefixed .bin files in the configured models directory.
+     * The exact corpus filename is preferred, otherwise alphabetical order applies.
+     * A missing models root disables vector tools.
      * @param context servlet context
-     * @param index target Lucene index
+     * @param base corpus name
      * @return model paths, default first
      * @throws IOException if model discovery fails or the root path is invalid
      */
-    static List<Path> modelPaths(final ServletContext context, final LuceneIndex index)
+    static List<Path> modelPaths(final ServletContext context, final String base)
             throws IOException
     {
         String value = System.getProperty(ALIX_MODELS_ROOT);
@@ -375,7 +379,18 @@ public abstract class Op
         }
         if (value == null || value.isBlank()) return List.of();
         try {
-            return ModelFiles.list(Path.of(value.trim()), index.name());
+            final Path root = Path.of(value.trim()).toAbsolutePath().normalize();
+            if (!Files.isDirectory(root)) return List.of();
+            if (base == null || base.isBlank() || base.equals(".") || base.equals("..")
+                    || base.chars().anyMatch(c -> "/\\*?[]{}".indexOf(c) >= 0)) {
+                return List.of();
+            }
+            final List<Path> models = Dir.ls(Dir.globNorm(base + "*.bin", root));
+            models.removeIf(path -> !root.equals(path.getParent())
+                || !Files.isRegularFile(path));
+            final Path preferred = root.resolve(base + ".bin");
+            if (models.remove(preferred)) models.add(0, preferred);
+            return models;
         }
         catch (InvalidPathException e) {
             throw new IOException("Invalid " + ALIX_MODELS_ROOT, e);

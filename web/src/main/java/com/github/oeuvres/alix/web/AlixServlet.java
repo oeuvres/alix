@@ -509,7 +509,7 @@ public class AlixServlet extends HttpServlet
         }
         List<Path> models = List.of();
         try {
-            models = Op.modelPaths(getServletContext(), index);
+            models = Op.modelPaths(getServletContext(), index.name());
         }
         catch (IOException e) {
             LOG.warning("Cannot discover models for " + index.name() + ": " + e.getMessage());
