@@ -114,8 +114,27 @@ public final class OpTerms extends Op
         if (q == null || q.isBlank()) return null;
         final FlucText contentFluc = contentFluc(index, pars, meta);
         if (contentFluc == null) return null;
+        return focusTerms(index, pars, meta, independentFocuses, contentFluc,
+            lexicalQuery(contentFluc, pars, meta));
+    }
+
+    /**
+     * Collects contexts from an already resolved query.
+     * @param index Lucene index
+     * @param pars request parameters
+     * @param meta response metadata
+     * @param independentFocuses whether root focuses are independent
+     * @param contentFluc resolved text field
+     * @param parsed resolved lexical query
+     * @return ranked contexts, or null without a usable positional query
+     * @throws IOException if index or rail access fails
+     */
+    private static FocusPivots focusTerms(final LuceneIndex index, final HttpPars pars,
+            final MetaUtil meta, final boolean independentFocuses, final FlucText contentFluc,
+            final LexicalQuery parsed) throws IOException
+    {
+        if (parsed == null) return null;
         final int slop = pars.getInt(SLOP, SLOP_RANGE, SLOP_DEFAULT, SLOP);
-        final LexicalQuery parsed = lexicalQuery(contentFluc, pars, meta);
         final List<LexicalQuery.Node> focuses = independentFocuses
             ? SpanQueryBuilder.rootFocuses(parsed) : SpanQueryBuilder.focuses(parsed);
         if (independentFocuses && focuses.size() > FocusPivots.MAX_FOCUSES) {
@@ -166,6 +185,7 @@ public final class OpTerms extends Op
         walker.walk(result);
         final boolean common = labels.size() >= 2 && "common".equals(pars.getString("focusrank", "common"));
         result.complete(scorer, terms, incIds, excIds, common, tflags);
+        meta.put("freqScope", "contexts");
         meta.put("focusrank", common ? "common" : "rrf");
         meta.put("pivotCount", result.spanCount());
         return result;
@@ -183,9 +203,25 @@ public final class OpTerms extends Op
      */
     protected static TopTerms topTerms(final LuceneIndex index, final HttpPars pars, final MetaUtil meta) throws IOException
     {
-        final int terms = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT, TERMS);
-        FlucText contentFluc = contentFluc(index, pars, meta);
+        final FlucText contentFluc = contentFluc(index, pars, meta);
         if (contentFluc == null) return null;
+        return topTerms(index, pars, meta, contentFluc, lexicalQuery(contentFluc, pars, meta));
+    }
+
+    /**
+     * Ranks terms using an already resolved field and lexical query.
+     * @param index Lucene index
+     * @param pars request parameters
+     * @param meta response metadata
+     * @param contentFluc resolved text field
+     * @param parsed resolved lexical query, or null
+     * @return ranked terms
+     * @throws IOException if index access fails
+     */
+    private static TopTerms topTerms(final LuceneIndex index, final HttpPars pars,
+            final MetaUtil meta, final FlucText contentFluc, final LexicalQuery parsed) throws IOException
+    {
+        final int terms = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT, TERMS);
         TermLexicon contentLexicon = contentFluc.termLexicon();
         TopTerms topTerms = contentFluc.topTerms();
         String include = pars.getString("include", null);
@@ -206,8 +242,8 @@ public final class OpTerms extends Op
 
         // Build a filter query from years and tags
         final Query filterQuery = filterQuery(index, pars, meta);
-        final LexicalQuery parsed = lexicalQuery(contentFluc, pars, meta);
         final SpanQuery spanQuery = spanQuery(parsed, pars, meta);
+        meta.put("freqScope", spanQuery != null ? "contexts" : filterQuery != null ? "documents" : "field");
         
         // no queries, theme terms
         if (filterQuery == null && spanQuery == null) {
@@ -339,7 +375,6 @@ public final class OpTerms extends Op
             consumer.complete(); // update TopTerms population
             topTerms.include(incIds);
             topTerms.exclude(pivotIds);
-            meta.put("pivotIds", pivotIds);
             meta.put("focusDocs", consumer.documentCount());
             meta.put("focusTokens", consumer.tokenCount());
             meta.put("focusSnippets", consumer.contextCount());
@@ -390,13 +425,19 @@ public final class OpTerms extends Op
     {
         final HttpPars pars = (HttpPars) request.getAttribute(ALIX_PARS);
         final MetaUtil meta = (MetaUtil) request.getAttribute(ALIX_META);
-        final FocusPivots focusTerms = focusTerms(index, pars, meta);
-        if (focusTerms != null) {
-            TermsUtil.json(request, response, focusTerms);
+        final FlucText content = contentFluc(index, pars, meta);
+        if (content == null) {
+            TermsUtil.json(request, response, (TopTerms) null, null);
             return;
         }
-        TopTerms topTerms = topTerms(index, pars, meta);
-        TermsUtil.json(request, response, topTerms);
+        final LexicalQuery query = lexicalQuery(content, pars, meta);
+        final FocusPivots focusTerms = focusTerms(index, pars, meta, false, content, query);
+        if (focusTerms != null) {
+            TermsUtil.json(request, response, focusTerms, query);
+            return;
+        }
+        final TopTerms topTerms = topTerms(index, pars, meta, content, query);
+        TermsUtil.json(request, response, topTerms, query);
     }
     
     @Override

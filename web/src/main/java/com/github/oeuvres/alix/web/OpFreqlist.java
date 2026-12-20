@@ -18,10 +18,19 @@ import static com.github.oeuvres.alix.web.Pars.*;
 
 
 
+/** Publishes a frequency-ranked list of capitalized indexed forms. */
 public final class OpFreqlist extends Op
 {
 
     
+    /**
+     * Selects capitalized terms by their whole-field frequency.
+     * @param index Lucene index
+     * @param pars request parameters
+     * @param meta response metadata
+     * @return ranked terms, or null when the field is unavailable
+     * @throws IOException if index access fails
+     */
     private TopTerms topTerms(final LuceneIndex index, final HttpPars pars, final MetaUtil meta) throws IOException
     {
         final int topK = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT, TERMS);
@@ -33,6 +42,7 @@ public final class OpFreqlist extends Op
             return null;
         }
         meta.put("textField", textName);
+        meta.put("freqScope", "field");
         // filter query is not yet used
         TermLexicon lexicon = textFluc.termLexicon();
         TermStats stats = textFluc.termStats();
@@ -80,6 +90,13 @@ public final class OpFreqlist extends Op
 
     }
 
+    /**
+     * Writes the frequency list using the common word-list JSON contract.
+     * @param index Lucene index
+     * @param request servlet request
+     * @param response servlet response
+     * @throws IOException if index access or response writing fails
+     */
     @Override
     protected void json(
         final LuceneIndex index,
@@ -87,9 +104,9 @@ public final class OpFreqlist extends Op
         final HttpServletResponse response
     ) throws IOException
     {
-        final HttpPars pars = new HttpPars(request, response);
-        final MetaUtil meta = new MetaUtil();
-        TopTerms topTerms = topTerms(index, pars, meta);
-        TermsUtil.json(request, response, topTerms);
+        final HttpPars pars = (HttpPars) request.getAttribute(ALIX_PARS);
+        final MetaUtil meta = (MetaUtil) request.getAttribute(ALIX_META);
+        final TopTerms topTerms = topTerms(index, pars, meta);
+        TermsUtil.json(request, response, topTerms, null);
     }
 }

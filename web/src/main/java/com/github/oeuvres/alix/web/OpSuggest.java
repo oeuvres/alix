@@ -11,6 +11,7 @@ import org.apache.lucene.util.FixedBitSet;
 
 import com.github.oeuvres.alix.lucene.LuceneIndex;
 import com.github.oeuvres.alix.lucene.fluc.FlucText;
+import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.snippets.DocSnippets;
 import com.github.oeuvres.alix.lucene.snippets.SpanWalker;
 import com.github.oeuvres.alix.lucene.snippets.TopCoocSnippets;
@@ -51,17 +52,19 @@ public final class OpSuggest extends Op
     {
         final HttpPars pars = (HttpPars)request.getAttribute(ALIX_PARS);
         final MetaUtil meta = (MetaUtil)request.getAttribute(ALIX_META);
-        final TopTerms topTerms = topTerms(index, pars, meta);
-        if (topTerms != null) {
-            final String textField = pars.getString(FTEXT, index.content());
-            final FlucText textFluc = index.flucText(textField);
-            final String infix = normalizeInfix(pars.getString(INFIX, ""));
-            final int topK = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT, TERMS);
-            meta.put("infix", infix);
-            meta.put("limit", topK);
-            textFluc.termSuggest().suggest(topTerms, infix, topK);
+        final FlucText textFluc = contentFluc(index, pars, meta);
+        if (textFluc == null) {
+            TermsUtil.json(request, response, (TopTerms) null, null);
+            return;
         }
-        TermsUtil.json(request, response, topTerms);
+        final LexicalQuery query = lexicalQuery(textFluc, pars, meta);
+        final TopTerms topTerms = topTerms(index, pars, meta, textFluc, query);
+        final String infix = normalizeInfix(pars.getString(INFIX, ""));
+        final int topK = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT, TERMS);
+        meta.put("infix", infix);
+        meta.put("limit", topK);
+        textFluc.termSuggest().suggest(topTerms, infix, topK);
+        TermsUtil.json(request, response, topTerms, query);
     }
 
     /**
@@ -93,26 +96,22 @@ public final class OpSuggest extends Op
      * @param index Lucene index used to build the population
      * @param pars parsed HTTP parameters
      * @param meta response metadata populated by this operation
-     * @return term population, or {@code null} when the requested field is invalid
+     * @param contentFluc resolved text field
+     * @param query resolved lexical expression, or null
+     * @return term population
      * @throws IOException if index data cannot be read
      */
     private TopTerms topTerms(
         final LuceneIndex index,
         final HttpPars pars,
-        final MetaUtil meta
+        final MetaUtil meta,
+        final FlucText contentFluc,
+        final LexicalQuery query
     ) throws IOException
     {
-        final String ftext = pars.getString(FTEXT, index.content());
-        final FlucText contentFluc = index.flucText(ftext);
-        if (contentFluc == null) {
-            pars.response().setStatus(404);
-            meta.put("error", FTEXT + '=' + ftext + "', field not found or not a text field");
-            return null;
-        }
-        meta.put("textField", ftext);
-
         final Query filterQuery = filterQuery(index, pars, meta);
-        final SpanQuery spanQuery = spanQuery(index, pars, meta);
+        final SpanQuery spanQuery = spanQuery(query, pars, meta);
+        meta.put("freqScope", spanQuery != null ? "contexts" : filterQuery != null ? "documents" : "field");
         final TopTerms topTerms = contentFluc.topTerms();
 
         if (filterQuery == null && spanQuery == null) {

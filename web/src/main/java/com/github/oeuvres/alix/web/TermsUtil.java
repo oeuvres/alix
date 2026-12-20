@@ -2,9 +2,13 @@ package com.github.oeuvres.alix.web;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
+import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.snippets.FocusPivots;
+import com.github.oeuvres.alix.lucene.terms.TermLexicon;
 import com.github.oeuvres.alix.lucene.terms.TopTerms;
 import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
 import com.github.oeuvres.alix.web.util.GsonUtil;
@@ -19,6 +23,15 @@ import static com.github.oeuvres.alix.web.util.GsonUtil.number;
 
 /**
  * Serializes ranked terms and query populations for the web operations.
+ *
+ * <p>Lexical focuses describe the resolved groups of the query, whereas pivots
+ * are their constituent indexed forms. A form may belong to several focuses.
+ * Word lists identify forms by name, never by a reader-local lexicon id.</p>
+ *
+ * <p>A statistical partition is independent of the lexical root groups:
+ * {@code populationFocuses} gives the labels in mask bit order;
+ * {@code populations} gives the exact-membership populations in row order.
+ * Map retains its existing graph-oriented property names and endpoint ids.</p>
  */
 public class TermsUtil
 {
@@ -110,10 +123,11 @@ public class TermsUtil
      * @param request servlet request carrying metadata
      * @param response servlet response
      * @param terms partitioned cooccurrence terms
+     * @param query resolved lexical expression, or null
      * @throws IOException if writing fails
      */
     static void json(final HttpServletRequest request, final HttpServletResponse response,
-            final FocusPivots terms) throws IOException
+            final FocusPivots terms, final LexicalQuery query) throws IOException
     {
         final JsonWriter jw = GsonUtil.GSON.newJsonWriter(response.getWriter());
         jw.beginObject();
@@ -123,7 +137,8 @@ public class TermsUtil
         jw.endObject();
         jw.name("data");
         jw.beginObject();
-        populations(jw, terms);
+        focuses(jw, query);
+        populations(jw, terms, "populationFocuses");
         jw.name("pivots").beginArray();
         for (final int id : terms.pivotIds()) {
             jw.beginObject();
@@ -147,12 +162,13 @@ public class TermsUtil
      * @param request servlet request carrying metadata
      * @param response servlet response
      * @param terms ranked terms, or null when unavailable
+     * @param query resolved lexical expression, or null
      * @throws IOException if writing fails
      */
     static void json(
         final HttpServletRequest request,
         final HttpServletResponse response,
-        TopTerms terms
+        final TopTerms terms, final LexicalQuery query
     ) throws IOException {
         JsonWriter jw = GsonUtil.GSON.newJsonWriter(response.getWriter());
         MetaUtil meta = (MetaUtil)request.getAttribute(ALIX_META);
@@ -165,28 +181,22 @@ public class TermsUtil
         meta.toJson(jw, (HttpPars)request.getAttribute(ALIX_PARS));
         jw.endObject(); // meta
 
-        // data: { pivots, terms }, pivots only when the population has some
+        // Always publish the same list keys, including empty arrays.
         if (terms != null) {
             jw.name("data");
             jw.beginObject();
-            if (!terms.excludedTerms().isEmpty()) {
-                jw.name("pivots");
-                jw.beginArray();
-            }
+            focuses(jw, query);
+            jw.name("pivots").beginArray();
             for (final TopTerms.ExcludedTerm pivot : terms.excludedTerms()) {
                 jw.beginObject();
                 jw.name("form").value(pivot.form());
                 jw.name("docs").value(pivot.docs());
                 if (hasContexts) jw.name("contexts").value(pivot.contexts());
                 jw.name("freq").value(pivot.freq());
-                jw.name("fieldDocs").value(pivot.fieldDocs());
-                jw.name("fieldFreq").value(pivot.fieldFreq());
-                jw.name("id").value(pivot.termId());
+                fieldCounts(jw, pivot.fieldFreq(), pivot.fieldDocs());
                 jw.endObject();
             }
-            if (!terms.excludedTerms().isEmpty()) {
-                jw.endArray(); // pivots
-            }
+            jw.endArray(); // pivots
 
             jw.name("terms");
             jw.beginArray();
@@ -201,6 +211,69 @@ public class TermsUtil
         }
 
         jw.endObject();
+    }
+
+    /**
+     * Writes whole-field statistics, independent of the selected population.
+     * @param jw JSON writer inside an object
+     * @param freq occurrences in the entire field
+     * @param docs documents in the entire field
+     * @throws IOException if writing fails
+     */
+    static void fieldCounts(final JsonWriter jw, final long freq, final long docs) throws IOException
+    {
+        jw.name("fieldFreq").value(freq);
+        jw.name("fieldDocs").value(docs);
+    }
+
+    /**
+     * Writes a focus descriptor. Pivot forms, not internal ids, identify its members.
+     * @param jw JSON writer inside a focus object
+     * @param label readable query expression
+     * @param pivots resolved forms in this focus
+     * @throws IOException if writing fails
+     */
+    static void focusFields(final JsonWriter jw, final String label, final List<String> pivots) throws IOException
+    {
+        jw.name("label").value(label);
+        jw.name("pivots").beginArray();
+        for (final String form : pivots) jw.value(form);
+        jw.endArray();
+    }
+
+    /**
+     * Writes a resolved lexical focus, preserving its original label.
+     * @param jw JSON writer inside a focus object
+     * @param lexicon dictionary used to resolve the expression
+     * @param node resolved lexical node
+     * @throws IOException if writing fails
+     */
+    static void focusFields(final JsonWriter jw, final TermLexicon lexicon, final LexicalQuery.Node node)
+            throws IOException
+    {
+        final List<String> pivots = new ArrayList<>();
+        for (final int id : node.termIds()) pivots.add(lexicon.form(id));
+        focusFields(jw, node.label(), pivots);
+    }
+
+    /**
+     * Writes lexical root focuses in query order, independently of any
+     * statistical partition used to rank the terms.
+     * @param jw JSON writer inside a data object
+     * @param query resolved lexical expression, or null
+     * @throws IOException if writing fails
+     */
+    static void focuses(final JsonWriter jw, final LexicalQuery query) throws IOException
+    {
+        jw.name("focuses").beginArray();
+        if (query != null) {
+            for (final LexicalQuery.Node node : query.root().children()) {
+                jw.beginObject();
+                focusFields(jw, query.lexicon(), node);
+                jw.endObject();
+            }
+        }
+        jw.endArray();
     }
 
     /**
@@ -235,15 +308,16 @@ public class TermsUtil
      * Writes union totals and, only for a comparison, population definitions in mask order.
      * @param jw JSON writer inside data object
      * @param terms partitioned cooccurrence terms
+     * @param focusKey property holding the labels in population-mask bit order
      * @throws IOException if writing fails
      */
-    static void populations(final JsonWriter jw, final FocusPivots terms) throws IOException
+    static void populations(final JsonWriter jw, final FocusPivots terms, final String focusKey) throws IOException
     {
         jw.name("docs").value(terms.docs());
         jw.name("contexts").value(terms.contexts());
         jw.name("tokens").value(terms.tokens());
         if (terms.populations().size() <= 1) return;
-        jw.name("focuses").beginArray();
+        jw.name(focusKey).beginArray();
         for (final String label : terms.focuses()) jw.value(label);
         jw.endArray();
         jw.name("populations").beginArray();
@@ -268,11 +342,29 @@ public class TermsUtil
      */
     static void pivotFields(final JsonWriter jw, final FocusPivots terms, final int id) throws IOException
     {
-        identity(jw, terms, id);
+        pivotFields(jw, terms.aggregate(), id, true);
         if (terms.populations().size() > 1) {
             jw.name("mask").value(terms.pivotMask(id));
             termPopulations(jw, terms, id, false);
         }
+    }
+
+    /**
+     * Writes a pivot from a term population without a rank or score.
+     * @param jw JSON writer inside a pivot object
+     * @param terms population holding the counts
+     * @param id dense term id
+     * @param hasContexts whether contexts are meaningful in this response
+     * @throws IOException if writing fails
+     */
+    static void pivotFields(final JsonWriter jw, final TopTerms terms, final int id,
+            final boolean hasContexts) throws IOException
+    {
+        jw.name("form").value(terms.lexicon().form(id));
+        jw.name("freq").value(terms.termFreq(id));
+        jw.name("docs").value(terms.docs(id));
+        if (hasContexts) jw.name("contexts").value(terms.contexts(id));
+        fieldCounts(jw, terms.termStats().termFreq(id), terms.termStats().termDocs(id));
     }
 
     /**
@@ -289,13 +381,11 @@ public class TermsUtil
     {
         jw.name("rank").value(rank + 1);
         jw.name("form").value(term.form());
-        jw.name("id").value(term.termId());
-        jw.name("html").value(term.hilite()); // for suggest
+        if (term.hilite() != null) jw.name("html").value(term.hilite());
+        jw.name("freq").value(term.freq());
         jw.name("docs").value(term.docs());
         if (hasContexts) jw.name("contexts").value(term.contexts());
-        jw.name("fieldDocs").value(term.fieldDocs());
-        jw.name("freq").value(term.freq());
-        jw.name("fieldFreq").value(term.fieldFreq());
+        fieldCounts(jw, term.fieldFreq(), term.fieldDocs());
         number(jw.name("score"), term.score()); // for terms
     }
 
@@ -308,34 +398,13 @@ public class TermsUtil
      */
     static void termFields(final JsonWriter jw, final FocusPivots terms, final int rank) throws IOException
     {
-        final int id = terms.termId(rank);
-        jw.name("rank").value(rank + 1);
-        identity(jw, terms, id);
+        final TopTerms aggregate = terms.aggregate();
+        final TermEntry entry = aggregate.entry(rank);
+        termFields(jw, entry, rank, true);
         if (terms.populations().size() > 1) {
-            number(jw.name("rrf"), terms.rrf(id));
-            termPopulations(jw, terms, id, true);
+            number(jw.name("rrf"), terms.rrf(entry.termId()));
+            termPopulations(jw, terms, entry.termId(), true);
         }
-        else {
-            number(jw.name("score"), terms.populations().isEmpty() ? Double.NaN : terms.score(0, id));
-        }
-    }
-
-    /**
-     * Writes lexicon identity, selected-context counts and whole-field counts.
-     * @param jw JSON writer inside an object
-     * @param terms partitioned cooccurrence terms
-     * @param id dense term id
-     * @throws IOException if writing fails
-     */
-    private static void identity(final JsonWriter jw, final FocusPivots terms, final int id) throws IOException
-    {
-        jw.name("id").value(id);
-        jw.name("form").value(terms.lexicon().form(id));
-        jw.name("freq").value(terms.freq(id));
-        jw.name("docs").value(terms.docs(id));
-        jw.name("contexts").value(terms.contexts(id));
-        jw.name("fieldFreq").value(terms.stats().termFreq(id));
-        jw.name("fieldDocs").value(terms.stats().termDocs(id));
     }
 
     /**

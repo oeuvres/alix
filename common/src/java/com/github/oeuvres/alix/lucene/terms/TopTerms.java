@@ -101,8 +101,8 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
     /** Ranked term ids; {@code null} means no ranking has been produced. */
     private int[] rank2termId;
 
-    /** Score vector indexed by dense term id; {@code null} means score == frequency. */
-    private double[] scores;
+    /** Scores in rank order; {@code null} means score == frequency. */
+    private double[] rankScores;
 
     /** Current population context counts, indexed by dense term id. */
     private int[] termContexts;
@@ -216,6 +216,17 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
     }
     
     /**
+     * Returns the ranked entry at a zero-based position.
+     * @param rank position in the ranking
+     * @return entry backed by the current population
+     * @throws IllegalStateException if no ranking exists
+     */
+    public TermEntry entry(final int rank)
+    {
+        return new TermEntry(rank, termId(rank));
+    }
+
+    /**
      * Excludes terms from subsequent rankings without changing the analytical
      * population.
      *
@@ -253,6 +264,31 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
     public String field()
     {
         return field;
+    }
+
+    /**
+     * Creates an independent ranking over this completed population.
+     *
+     * <p>Counts are shared read-only until either instance collects or edits a
+     * population, at which point its count arrays detach. Do not retain or
+     * modify writable population arrays after publishing the population.
+     * Ranking preferences and the ranking itself are not inherited.</p>
+     * @return an unranked view of the same population
+     */
+    public TopTerms forkPopulation()
+    {
+        final TopTerms fork = new TopTerms(termStats, lexicon);
+        fork.termFreq = termFreq;
+        fork.termDocs = termDocs;
+        fork.termContexts = termContexts;
+        fork.tokens = tokens;
+        fork.docs = docs;
+        fork.contexts = contexts;
+        fork.corpus = corpus;
+        fork.pivotCount = pivotCount;
+        fork.excludedTerms = excludedTerms;
+        mutable = false;
+        return fork;
     }
 
     /**
@@ -754,11 +790,43 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
     }
 
     /**
+     * Installs an authoritative ranking without sorting or selecting again.
+     * The caller has already enforced all candidate restrictions. Identifiers
+     * must be unique; optional score and highlight arrays are in rank order.
+     * Negative, zero and nonmonotone scores are valid.
+     * @param ids ordered distinct term ids
+     * @param values scores in rank order, or null for frequency scores
+     * @param marks highlight strings in rank order, or null
+     * @return this instance
+     * @throws IllegalArgumentException if ids or array lengths are invalid
+     */
+    public TopTerms setOrderedRanking(final int[] ids, final double[] values, final String[] marks)
+    {
+        Objects.requireNonNull(ids, "ids");
+        if ((values != null && values.length != ids.length)
+                || (marks != null && marks.length != ids.length)) {
+            throw new IllegalArgumentException("Rank arrays have different lengths");
+        }
+        final BitSet seen = new BitSet(termStats.vocabSize());
+        for (final int id : ids) {
+            checkTermId(id, "rank id");
+            if (seen.get(id)) throw new IllegalArgumentException("Duplicate ranked term: " + id);
+            seen.set(id);
+        }
+        rank2termId = ids.clone();
+        rankScores = values == null ? null : values.clone();
+        hilites = marks == null ? null : marks.clone();
+        return this;
+    }
+
+    /**
      * Sets a ranking produced by an external component.
      *
      * <p>
-     * The current population is not changed. {@link TermEntry#freq()} continues
-     * to report counts from the current population.
+     * The population is not changed. With no mandatory inclusions, the supplied
+     * order is preserved, after removing duplicates and stored exclusions.
+     * Mandatory inclusions may require rebuilding the constrained ranking.
+     * {@link TermEntry#freq()} continues to report population counts.
      * </p>
      *
      * @param rank2termId ranked dense term ids
@@ -814,11 +882,24 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
                     "hilites.length=" + hilites.length
                             + ", expected " + ranks.length);
         }
-        if (ranks.length == 0) {
-            this.rank2termId = ranks;
-            this.scores = scores;
-            this.hilites = hilites;
-            return this;
+        if (ranks.length == 0 || rankingInclude.isEmpty()) {
+            final int[] ordered = new int[ranks.length];
+            final double[] values = scores == null ? null : new double[ranks.length];
+            final String[] marks = hilites == null ? null : new String[ranks.length];
+            final BitSet seen = new BitSet(termStats.vocabSize());
+            int count = 0;
+            for (int i = 0; i < ranks.length; i++) {
+                final int id = ranks[i];
+                if (seen.get(id) || rankingExclude.get(id)) continue;
+                seen.set(id);
+                ordered[count] = id;
+                if (values != null) values[count] = scores[id];
+                if (marks != null) marks[count] = hilites[i];
+                count++;
+            }
+            return setOrderedRanking(Arrays.copyOf(ordered, count),
+                values == null ? null : Arrays.copyOf(values, count),
+                marks == null ? null : Arrays.copyOf(marks, count));
         }
 
         final double[] scoreVec = normalizeIncludedScores(scores);
@@ -948,6 +1029,8 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
         final long[] frequencies = Objects.requireNonNull(termFreq, "termFreq");
         checkVectorLength(frequencies.length, "termFreq.length");
         this.termFreq = frequencies;
+        mutable = false;
+        clearRanking();
         return this;
     }
 
@@ -963,6 +1046,18 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
     public long[] termFreqRef()
     {
         return termFreq;
+    }
+
+    /**
+     * Returns the term identifier at a zero-based rank.
+     * @param rank position in the ranking
+     * @return dense term id
+     * @throws IllegalStateException if no ranking exists
+     */
+    public int termId(final int rank)
+    {
+        if (rank2termId == null) throw new IllegalStateException("No ranking");
+        return rank2termId[rank];
     }
 
     /**
@@ -1003,7 +1098,7 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
         final int size = included.size() + ordinarySize;
         if (size == 0) {
             rank2termId = new int[0];
-            this.scores = scores;
+            this.rankScores = scores == null ? null : new double[0];
             this.hilites = hilites;
             return;
         }
@@ -1040,7 +1135,10 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
         }
 
         this.rank2termId = ranks;
-        this.scores = scores;
+        this.rankScores = scores == null ? null : new double[size];
+        if (rankScores != null) {
+            for (int rank = 0; rank < size; rank++) rankScores[rank] = scores[ranks[rank]];
+        }
         this.hilites = hilites;
     }
 
@@ -1159,7 +1257,7 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
     private void clearRanking()
     {
         rank2termId = null;
-        scores = null;
+        rankScores = null;
         hilites = null;
     }
 
@@ -1705,7 +1803,7 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
          * Returns the ranking score.
          *
          * <p>
-         * If no score vector is attached, the current population frequency is
+         * If no rank score array is attached, the current population frequency is
          * used as score.
          * </p>
          *
@@ -1713,7 +1811,7 @@ public final class TopTerms implements Iterable<TopTerms.TermEntry>
          */
         public double score()
         {
-            return scores != null ? scores[termId] : (double) termFreq[termId];
+            return rankScores != null ? rankScores[rank] : (double) termFreq[termId];
         }
 
         /**

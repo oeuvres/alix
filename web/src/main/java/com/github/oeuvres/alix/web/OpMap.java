@@ -499,12 +499,13 @@ public class OpMap extends Op
                 json.name("populations").beginArray().endArray();
             }
             else {
-                TermsUtil.populations(json, terms);
+                TermsUtil.populations(json, terms, "focuses");
             }
 
             json.name("pivots").beginArray();
             for (int k = 0; k < pivotCount; k++) {
                 json.beginObject();
+                json.name("id").value(pivots[k]); // graph endpoint key
                 TermsUtil.pivotFields(json, terms, pivots[k]);
                 point(json, points[k]);
                 if (points[k] != null) {
@@ -520,10 +521,12 @@ public class OpMap extends Op
                 final int node = pivotCount + rank;
                 json.beginObject();
                 if (theme) {
+                    json.name("id").value(themeEntries.get(rank).termId()); // graph endpoint key
                     TermsUtil.termFields(json, themeEntries.get(rank), rank, false);
                     number(json.name("dispersion"), dispersion[rank], 4);
                 }
                 else {
+                    json.name("id").value(terms.termId(rank)); // graph endpoint key
                     TermsUtil.termFields(json, terms, rank);
                 }
                 point(json, points[node]);

@@ -56,7 +56,7 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
     private final List<Map<Integer, Integer>> ranks = new ArrayList<>();
     private final Map<Integer, Double> fusion = new HashMap<>();
     private double[] commonScores;
-    private int[] selected = new int[0];
+    private TopTerms aggregate;
     /** Distinct documents containing at least one selected context. */
     private int documentCount;
     /** Terms seen across all populations of the current document. */
@@ -106,6 +106,18 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
         unionTermDocs = partition ? new int[stats.vocabSize()] : null;
         collectors = new TopCoocSnippets[1 << this.focuses.size()];
         termsByMask = new TopTerms[collectors.length];
+    }
+
+    /**
+     * Returns the aggregate population with its final ranking.
+     * Documents are deduplicated across exact-membership populations.
+     * @return completed aggregate ranked terms
+     * @throws IllegalStateException if collection is not complete
+     */
+    public TopTerms aggregate()
+    {
+        if (!completed) throw new IllegalStateException("not completed");
+        return aggregate;
     }
 
     /**
@@ -198,6 +210,7 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
                 }
             }
         }
+        final int[] selected;
         if (shared) {
             commonScores = new double[vocabSize];
             for (int id = 1; id < vocabSize; id++) {
@@ -225,6 +238,40 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
                 if (cmp == 0) cmp = Double.compare(fusion.get(b), fusion.get(a));
                 return cmp == 0 ? Integer.compare(a, b) : cmp;
             }).limit(top).mapToInt(Integer::intValue).toArray();
+        }
+        // The unpartitioned ranking is already a TopTerms. Otherwise publish
+        // an aggregate population with exact union document frequencies.
+        if (populations.size() == 1 && !shared) {
+            aggregate = populations.get(0).terms();
+        }
+        else {
+            aggregate = new TopTerms(stats, lexicon);
+            final TopTerms.Population population = aggregate.beginPopulation();
+            final long[] frequencies = population.termFreq();
+            final int[] contexts = population.termContexts();
+            final int[] docs = population.termDocs();
+            for (final Population pop : populations) {
+                final TopTerms terms = pop.terms();
+                final long[] localFreq = terms.termFreqRef();
+                final int[] localContexts = terms.termContextsRef();
+                for (int id = 1; id < vocabSize; id++) {
+                    frequencies[id] += localFreq[id];
+                    contexts[id] += localContexts[id];
+                }
+            }
+            if (unionTermDocs != null) {
+                System.arraycopy(unionTermDocs, 0, docs, 0, vocabSize);
+            }
+            else if (!populations.isEmpty()) {
+                System.arraycopy(populations.get(0).terms().termDocsRef(), 0, docs, 0, vocabSize);
+            }
+            population.complete(tokens(), documentCount, contexts(), corpus, spanCount);
+            final double[] scores = new double[selected.length];
+            for (int rank = 0; rank < selected.length; rank++) {
+                final int id = selected[rank];
+                scores[rank] = shared ? commonScores[id] : fusion.getOrDefault(id, 0d);
+            }
+            aggregate.setOrderedRanking(selected, scores, null);
         }
         completed = true;
     }
@@ -380,7 +427,7 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
     /** Returns the final ranking size.
      * @return number of selected terms
      */
-    public int size() { return selected.length; }
+    public int size() { return aggregate == null ? 0 : aggregate.size(); }
 
     /** Returns the raw query-match count.
      * @return number of raw union-query spans, before merging
@@ -397,7 +444,7 @@ public final class FocusPivots implements SpanWalker.SnippetsConsumer
      * @param rank zero-based position in the final ranking
      * @return dense term id
      */
-    public int termId(final int rank) { return selected[rank]; }
+    public int termId(final int rank) { return aggregate().termId(rank); }
 
     /**
      * Returns the total number of tokens counted in all selected context windows.

@@ -1,7 +1,6 @@
 package com.github.oeuvres.alix.web;
 
 import static com.github.oeuvres.alix.web.Pars.*;
-import static com.github.oeuvres.alix.web.util.GsonUtil.number;
 
 import java.io.IOException;
 import java.util.List;
@@ -15,7 +14,8 @@ import com.github.oeuvres.alix.lucene.fluc.FlucText;
 import com.github.oeuvres.alix.lucene.output.SeriesData;
 import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.terms.HistoNeighbors;
-import com.github.oeuvres.alix.lucene.terms.TermLexicon;
+import com.github.oeuvres.alix.lucene.terms.TopTerms;
+import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
 import com.github.oeuvres.alix.lucene.util.BitsCollectorManager;
 import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
@@ -29,6 +29,14 @@ import jakarta.servlet.http.HttpServletResponse;
  * synchronous or inverse annual relative-frequency profiles. Uses the same
  * text, numeric axis and type/tag filters as Chronoterms; year bounds are
  * intentionally ignored. Each query focus is ranked independently.
+ *
+ * <p>The data object carries distinct pivot forms and resolved focuses.
+ * Each focus has separate ranked {@code positive} and {@code negative}
+ * term lists. Frequencies refer to eligible dated documents, while
+ * {@code fieldFreq} and {@code fieldDocs} refer to the full text field.
+ * The dated population is shared by all rankings and supplies exact
+ * occurrence and document counts for individual pivots and candidates.
+ * The score of a ranked term is its signed Pearson correlation.</p>
  */
 public final class OpChroneighbors extends Op
 {
@@ -68,17 +76,18 @@ public final class OpChroneighbors extends Op
         final LexicalQuery query = lexicalQuery(flucText, pars, meta);
         final int limit = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT_CHRONO);
         meta.put("metric", "pearson");
+        meta.put("freqScope", "dated");
         meta.put("minFreq", MIN_FREQ);
         meta.put("minYears", MIN_YEARS);
-        final List<HistoNeighbors.Focus> results;
-        if (query == null) results = List.of();
+        final HistoNeighbors.Result result;
+        if (query == null) result = null;
         else {
             final Query filterQuery = filterQuery(index, pars, meta, false);
             final FixedBitSet filter = filterQuery == null ? null : index.searcher().search(
                     filterQuery, new BitsCollectorManager(index.searcher()));
             final SeriesData data = flucYear.seriesData();
             data.distribute(flucText.termStats(), filter);
-            results = HistoNeighbors.find(index.reader(), query, flucText.termStats(),
+            result = HistoNeighbors.find(index.reader(), query, flucText.termStats(),
                     data, filter, limit, MIN_FREQ, MIN_YEARS);
         }
 
@@ -88,24 +97,32 @@ public final class OpChroneighbors extends Op
             meta.toJson(json, pars);
             json.endObject();
             json.name("data").beginObject();
-            json.name("series").beginArray();
-            if (query != null) {
+            json.name("pivots").beginArray();
+            if (result != null) {
+                for (final int id : query.termIds()) {
+                    json.beginObject();
+                    TermsUtil.pivotFields(json, result.population(), id, false);
+                    json.name("years").value(result.years(id));
+                    json.endObject();
+                }
+            }
+            json.endArray();
+            json.name("focuses").beginArray();
+            if (result != null) {
                 final List<LexicalQuery.Node> nodes = query.root().children();
-                for (int i = 0; i < results.size(); i++) {
-                    final HistoNeighbors.Focus focus = results.get(i);
+                for (int i = 0; i < result.focuses().size(); i++) {
+                    final HistoNeighbors.Focus focus = result.focuses().get(i);
                     final LexicalQuery.Node node = nodes.get(i);
                     json.beginObject();
-                    json.name("label").value(node.label());
-                    json.name("terms").beginArray();
-                    for (int id : node.termIds()) json.value(query.lexicon().form(id));
-                    json.endArray();
+                    TermsUtil.focusFields(json, query.lexicon(), node);
                     json.name("freq").value(focus.freq());
+                    json.name("docs").value(focus.docs());
                     json.name("years").value(focus.years());
                     json.name("eligible").value(focus.eligible());
                     json.name("positive");
-                    writeNeighbors(json, query.lexicon(), focus.positive());
+                    writeNeighbors(json, result, focus.positive());
                     json.name("negative");
-                    writeNeighbors(json, query.lexicon(), focus.negative());
+                    writeNeighbors(json, result, focus.negative());
                     json.endObject();
                 }
             }
@@ -118,21 +135,19 @@ public final class OpChroneighbors extends Op
     /**
      * Writes one direction of the ranked chronological neighborhood.
      * @param json target JSON writer
-     * @param lexicon term lexicon from the same reader
+     * @param result shared dated population and coverage
      * @param neighbors ordered candidates
      * @throws IOException if response writing fails
      */
-    private static void writeNeighbors(final JsonWriter json, final TermLexicon lexicon,
-            final List<HistoNeighbors.Neighbor> neighbors) throws IOException
+    private static void writeNeighbors(final JsonWriter json, final HistoNeighbors.Result result,
+            final TopTerms neighbors) throws IOException
     {
         json.beginArray();
-        for (final HistoNeighbors.Neighbor neighbor : neighbors) {
+        int rank = 0;
+        for (final TermEntry term : neighbors) {
             json.beginObject();
-            json.name("id").value(neighbor.termId());
-            json.name("form").value(lexicon.form(neighbor.termId()));
-            json.name("freq").value(neighbor.freq());
-            json.name("years").value(neighbor.years());
-            number(json.name("correlation"), neighbor.correlation());
+            TermsUtil.termFields(json, term, rank++, false);
+            json.name("years").value(result.years(term.termId()));
             json.endObject();
         }
         json.endArray();

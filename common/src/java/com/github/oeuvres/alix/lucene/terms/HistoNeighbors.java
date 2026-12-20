@@ -33,12 +33,36 @@ import com.github.oeuvres.alix.lucene.terms.TermLexicon.TermFlag;
  */
 public final class HistoNeighbors
 {
-    /** A ranked candidate in the selected reference population. */
-    public record Neighbor(int termId, long freq, int years, double correlation) {}
+    /**
+     * Neighbors of one focus, with independently ordered positive and negative lists.
+     * @param freq focus occurrences in dated documents
+     * @param docs distinct dated documents containing the focus
+     * @param years occupied bins of the focus
+     * @param eligible whether the focus has enough support and a varying profile
+     * @param positive positively correlated ranked terms
+     * @param negative negatively correlated ranked terms
+     */
+    public record Focus(long freq, int docs, int years, boolean eligible,
+            TopTerms positive, TopTerms negative) {}
 
-    /** Neighbors of one focus, with separate positively and negatively correlated lists. */
-    public record Focus(long freq, int years, boolean eligible,
-            List<Neighbor> positive, List<Neighbor> negative) {}
+    /**
+     * Shared dated population, term coverage and its focus rankings.
+     * @param population dated term counts, including pivots and non-candidates
+     * @param years occupied bin counts by dense term id
+     * @param focuses independent rankings in query order
+     */
+    public record Result(TopTerms population, int[] years, List<Focus> focuses)
+    {
+        /**
+         * Returns the number of occupied bins of a term.
+         * @param termId dense field term id
+         * @return occupied bin count
+         */
+        public int years(final int termId) { return years[termId]; }
+    }
+
+    /** Internal priority-queue entry, not a second public term-list format. */
+    private record Neighbor(int termId, double correlation) {}
 
     /** Greater absolute correlation first, then lower term id. */
     private static final Comparator<Neighbor> BEST = Comparator
@@ -61,11 +85,11 @@ public final class HistoNeighbors
      * @param limit maximum candidates per direction and focus
      * @param minFreq minimum occurrences in eligible dated documents
      * @param minYears minimum occupied chronological bins
-     * @return one result per query focus, in query order
+     * @return shared dated statistics and one ranking pair per query focus
      * @throws IOException if postings cannot be read
      * @throws IllegalArgumentException if the arguments or fields are incompatible
      */
-    public static List<Focus> find(final IndexReader reader, final LexicalQuery query,
+    public static Result find(final IndexReader reader, final LexicalQuery query,
             final TermStats stats, final SeriesData data, final FixedBitSet filter,
             final int limit, final int minFreq, final int minYears) throws IOException
     {
@@ -81,11 +105,19 @@ public final class HistoNeighbors
         boolean any = false;
         for (final SeriesData.Series item : series) {
             final long[] counts = item.tokens();
-            final Accumulator focus = new Accumulator(counts, population, minFreq, minYears);
+            final Accumulator focus = new Accumulator(counts, population,
+                Arrays.stream(item.docs()).sum(), minFreq, minYears);
             focuses.add(focus);
             any |= focus.eligible;
         }
-        if (!any) return results(focuses);
+        // Collect the entire dated vocabulary once, independently of candidate
+        // eligibility, so the frequency population can be shared by all lists.
+        final TopTerms dated = new TopTerms(stats, lexicon);
+        final TopTerms.Population datedCounts = dated.beginPopulation();
+        final long[] frequencies = datedCounts.termFreq();
+        final int[] documents = datedCounts.termDocs();
+        final int[] contexts = datedCounts.termContexts();
+        final int[] coverage = new int[lexicon.vocabSize()];
 
         final BitSet excluded = new BitSet(lexicon.vocabSize());
         for (final int termId : query.termIds()) excluded.set(termId);
@@ -101,11 +133,12 @@ public final class HistoNeighbors
         while (iterator.next() != null) {
             // TermStats and TermLexicon use this same merged lexicographic order.
             termId++;
-            if (excluded.get(termId) || lexicon.has(termId, TermFlag.STOPWORD)
-                    || stats.termFreq(termId) < minFreq) continue;
+            // Stopwords, pivots and low-frequency terms still contribute real
+            // population counts, although they are never ranked.
             Arrays.fill(counts, 0L);
             postings = iterator.postings(postings, PostingsEnum.FREQS);
             long freq = 0;
+            int docs = 0;
             int years = 0;
             for (int docId = postings.nextDoc(); docId != DocIdSetIterator.NO_MORE_DOCS;
                     docId = postings.nextDoc()) {
@@ -116,8 +149,14 @@ public final class HistoNeighbors
                 if (counts[bin] == 0) years++;
                 counts[bin] += n;
                 freq += n;
+                docs++;
             }
-            if (freq < minFreq || years < minYears || !normalize(counts, population, vector)) continue;
+            frequencies[termId] = freq;
+            documents[termId] = docs;
+            contexts[termId] = docs; // one document is one context internally
+            coverage[termId] = years;
+            if (!any || excluded.get(termId) || lexicon.has(termId, TermFlag.STOPWORD)
+                    || freq < minFreq || years < minYears || !normalize(counts, population, vector)) continue;
             for (final Accumulator focus : focuses) {
                 if (!focus.eligible) continue;
                 double correlation = 0;
@@ -125,7 +164,7 @@ public final class HistoNeighbors
                 correlation = Math.max(-1d, Math.min(1d, correlation));
                 if (correlation == 0d) continue;
                 final PriorityQueue<Neighbor> queue = correlation > 0 ? focus.positive : focus.negative;
-                final Neighbor candidate = new Neighbor(termId, freq, years, correlation);
+                final Neighbor candidate = new Neighbor(termId, correlation);
                 if (queue.size() < limit) queue.add(candidate);
                 else if (BEST.compare(candidate, queue.peek()) < 0) {
                     queue.poll();
@@ -133,7 +172,9 @@ public final class HistoNeighbors
                 }
             }
         }
-        return results(focuses);
+        final int docs = Arrays.stream(data.docs()).sum();
+        datedCounts.complete(Arrays.stream(population).sum(), docs, docs);
+        return new Result(dated, coverage, results(dated, focuses));
     }
 
     /**
@@ -175,21 +216,40 @@ public final class HistoNeighbors
     }
 
     /**
-     * Converts bounded queues into immutable lists ordered by correlation magnitude.
+     * Creates a ranking without duplicating the dated population arrays.
+     * @param population dated counts
+     * @param queue bounded candidate queue
+     * @return ordered ranked terms with signed correlation scores
+     */
+    private static TopTerms ranking(final TopTerms population, final PriorityQueue<Neighbor> queue)
+    {
+        final List<Neighbor> ordered = queue.stream().sorted(BEST).toList();
+        final int[] ids = new int[ordered.size()];
+        final double[] scores = new double[ordered.size()];
+        for (int rank = 0; rank < ids.length; rank++) {
+            ids[rank] = ordered.get(rank).termId();
+            scores[rank] = ordered.get(rank).correlation();
+        }
+        return population.forkPopulation().setOrderedRanking(ids, scores, null);
+    }
+
+    /**
+     * Converts bounded queues to ranked views in query order.
+     * @param population shared dated population
      * @param focuses accumulators in query order
      * @return ranked results in query order
      */
-    private static List<Focus> results(final List<Accumulator> focuses)
+    private static List<Focus> results(final TopTerms population, final List<Accumulator> focuses)
     {
-        return focuses.stream().map(f -> new Focus(f.freq, f.years, f.eligible,
-                f.positive.stream().sorted(BEST).toList(),
-                f.negative.stream().sorted(BEST).toList())).toList();
+        return focuses.stream().map(f -> new Focus(f.freq, f.docs, f.years, f.eligible,
+                ranking(population, f.positive), ranking(population, f.negative))).toList();
     }
 
     /** Request-local focus profile and its bounded ranking queues. */
     private static final class Accumulator
     {
         final long freq;
+        final int docs;
         final int years;
         final boolean eligible;
         final double[] vector;
@@ -200,11 +260,14 @@ public final class HistoNeighbors
          * Builds a normalized focus profile and evaluates its lexical support.
          * @param counts focus occurrences per bin
          * @param population reference token counts per bin
+         * @param docs distinct documents containing the focus
          * @param minFreq minimum frequency
          * @param minYears minimum occupied bins
          */
-        Accumulator(final long[] counts, final long[] population, final int minFreq, final int minYears)
+        Accumulator(final long[] counts, final long[] population, final int docs,
+                final int minFreq, final int minYears)
         {
+            this.docs = docs;
             long sum = 0;
             int occupied = 0;
             for (int i = 0; i < population.length; i++) {

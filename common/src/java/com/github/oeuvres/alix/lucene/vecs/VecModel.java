@@ -25,7 +25,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
+
+import com.github.oeuvres.alix.lucene.terms.TopTerms;
 
 /**
  * Immutable in-memory word2vec binary model for cosine comparison.
@@ -500,6 +503,18 @@ public final class VecModel
         final int[] pivotIds,
         final int limit
     ) {
+        return nearest(pivotIds, limit, id -> true);
+    }
+
+    /**
+     * Selects nearest model words subject to a candidate predicate.
+     * @param pivotIds query vector ids
+     * @param limit maximum retained candidates
+     * @param accept candidate vector-id predicate
+     * @return model neighbors in distance order
+     */
+    private List<Neighbor> nearest(final int[] pivotIds, final int limit, final IntPredicate accept)
+    {
         Objects.requireNonNull(pivotIds, "pivotIds");
         if (pivotIds.length == 0) {
             throw new IllegalArgumentException("at least one pivot is required");
@@ -541,7 +556,7 @@ public final class VecModel
             new PriorityQueue<>(capacity, order.reversed());
 
         for (int candidate = 0; candidate < words.length; candidate++) {
-            if (excluded[candidate]) {
+            if (excluded[candidate] || !accept.test(candidate)) {
                 continue;
             }
             final int base = candidate * dim;
@@ -566,6 +581,43 @@ public final class VecModel
         final List<Neighbor> result = new ArrayList<>(heap);
         result.sort(order);
         return List.copyOf(result);
+    }
+
+    /**
+     * Ranks vector neighbors that also exist in the supplied indexed population.
+     * The vocabulary correspondence is by lexical form, never by identifier.
+     * Model-only forms and terms without positive indexed frequency are
+     * filtered before selecting the top K, while all model pivots may contribute
+     * to the query vector. The rank score is cosine, optionally shrunk.
+     * @param pivotIds query vector ids
+     * @param limit maximum ranked candidates
+     * @param terms indexed term population to rank
+     * @param shrink optional shrinkage factor, or null for cosine
+     * @return the supplied population with its vector ranking
+     */
+    public TopTerms nearest(final int[] pivotIds, final int limit, final TopTerms terms,
+            final Shrink shrink)
+    {
+        Objects.requireNonNull(terms, "terms");
+        final int[] termIds = new int[words.length];
+        for (int id = 0; id < words.length; id++) {
+            final int termId = terms.lexicon().id(words[id]);
+            if (termId > 0 && terms.termFreq(termId) > 0) termIds[id] = termId;
+        }
+        final IntPredicate accept = id -> termIds[id] > 0;
+        final List<Neighbor> neighbors = shrink == null
+            ? nearest(pivotIds, limit, accept)
+            : nearestShrunk(pivotIds, limit, shrink, accept);
+        final float[] factor = shrink == null ? null : shrink == Shrink.TAU ? shrinkTau : shrinkQuality;
+        final int[] ids = new int[neighbors.size()];
+        final double[] scores = new double[ids.length];
+        for (int rank = 0; rank < ids.length; rank++) {
+            final Neighbor neighbor = neighbors.get(rank);
+            ids[rank] = termIds[neighbor.id()];
+            final double cosine = 1d - neighbor.distance();
+            scores[rank] = factor == null ? cosine : cosine * factor[neighbor.id()];
+        }
+        return terms.setOrderedRanking(ids, scores, null);
     }
 
     /**
@@ -622,6 +674,20 @@ public final class VecModel
         final int limit,
         final Shrink shrink
     ) {
+        return nearestShrunk(pivotIds, limit, shrink, id -> true);
+    }
+
+    /**
+     * Selects evidence-shrunk neighbors subject to a vocabulary predicate.
+     * @param pivotIds query vector ids
+     * @param limit maximum retained candidates
+     * @param shrink factor used to rank candidates
+     * @param accept candidate vector-id predicate
+     * @return neighbors in shrunk similarity order
+     */
+    private List<Neighbor> nearestShrunk(final int[] pivotIds, final int limit,
+            final Shrink shrink, final IntPredicate accept)
+    {
         Objects.requireNonNull(pivotIds, "pivotIds");
         Objects.requireNonNull(shrink, "shrink");
         if (pivotIds.length == 0) {
@@ -670,7 +736,7 @@ public final class VecModel
         final PriorityQueue<Integer> heap = new PriorityQueue<>(capacity, order.reversed());
 
         for (int candidate = 0; candidate < words.length; candidate++) {
-            if (excluded[candidate]) {
+            if (excluded[candidate] || !accept.test(candidate)) {
                 continue;
             }
             final int base = candidate * dim;

@@ -13,7 +13,8 @@ import com.github.oeuvres.alix.lucene.LuceneIndex;
 import com.github.oeuvres.alix.lucene.fluc.FlucText;
 import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.terms.TermLexicon;
-import com.github.oeuvres.alix.lucene.terms.TermStats;
+import com.github.oeuvres.alix.lucene.terms.TopTerms;
+import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
 import com.github.oeuvres.alix.lucene.vecs.VecModel;
 import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
@@ -32,9 +33,9 @@ import static com.github.oeuvres.alix.web.util.GsonUtil.number;
  * {@code /{index}/neighbors} — the words of a vector model nearest to one or
  * more query words.
  *
- * <p>The rows are read from the model, not from a search field: a word of the
- * model is listed even when the default search field does not index it, for
- * example a grammatical word.</p>
+ * <p>The vector model supplies the ranking. Only forms with positive indexed
+ * frequency in the selected text field are published. Model-only query words
+ * can contribute to the query vector but cannot appear in the word list.</p>
  *
  * <h2>Parameters</h2>
  * <ul>
@@ -45,6 +46,8 @@ import static com.github.oeuvres.alix.web.util.GsonUtil.number;
  * looked up.</li>
  * <li>{@code model}: file name of a model of the models root, see
  * {@link Op#modelPath}.</li>
+ * <li>{@code ftext}: indexed field providing counts; defaults to the model's
+ * recorded field when available, otherwise the corpus content field.</li>
  * <li>{@code terms}: number of neighbours.</li>
  * <li>{@code rank}: {@code tau} or {@code quality} ranks the neighbours by
  * cosine shrunk by the evidence of each candidate, see
@@ -57,9 +60,9 @@ import static com.github.oeuvres.alix.web.util.GsonUtil.number;
  * <h2>Response</h2>
  * <p>The {@code meta} describes the model ({@code model}, {@code model dim},
  * {@code model words}) and names the field it was built from
- * ({@code model field}). The {@code data} is one flat array: the query words
- * found in the model, with {@code type: "pivot"}, then the neighbours, nearest
- * first, with their {@code rank}. Each row has:</p>
+ * ({@code model field}). The {@code data} object contains one collective
+ * focus, its resolved {@code pivots}, and ranked neighbor {@code terms}.
+ * Each row has:</p>
  * <ul>
  * <li>{@code form}: the word;</li>
  * <li>{@code distance}: {@code 1 - mean(cosine)} to the query words, see
@@ -67,14 +70,14 @@ import static com.github.oeuvres.alix.web.util.GsonUtil.number;
  * itself; with several, each one is at its distance to the whole query.
  * With a shrunk {@code rank} it is still the cosine distance, so it does not
  * always grow down the list;</li>
- * <li>{@code fieldDocs}, {@code fieldFreq}: documents and occurrences of the
- * form in the field the model was built from, so the counts the model was
- * computed on. They are absent when that field is unknown.</li>
+ * <li>{@code docs}, {@code freq} (also {@code fieldDocs}, {@code fieldFreq}):
+ * documents and occurrences in the selected indexed field. The ranked
+ * {@code score} is cosine, optionally shrunk; the vector distance is
+ * retained for diagnosis.</li>
  * </ul>
  *
- * <p>No term id is given: a Lucene term id belongs to one field, and the field
- * of the model is not the search field of the other operations. The form is
- * the key between them.</p>
+ * <p>Model and Lucene identifiers are different namespaces. Only lexical
+ * forms are published.</p>
  */
 public class OpNeighbors extends Op
 {
@@ -127,28 +130,6 @@ public class OpNeighbors extends Op
     }
 
     /**
-     * Writes the counts of a form in the field the model was built from.
-     * Nothing is written without a field, or for a form the field does not index.
-     * @param json writer, positioned inside the object of a row
-     * @param lexicon lexicon of the field, or null
-     * @param stats statistics of the field, or null
-     * @param form word of the model
-     * @throws IOException if response writing fails
-     */
-    private static void counts(
-        final JsonWriter json,
-        final TermLexicon lexicon,
-        final TermStats stats,
-        final String form
-    ) throws IOException {
-        if (lexicon == null || stats == null) return;
-        final int termId = lexicon.id(form);
-        if (termId < 1) return;
-        json.name("fieldDocs").value(stats.termDocs(termId));
-        json.name("fieldFreq").value(stats.termFreq(termId));
-    }
-
-    /**
      * Writes the query words found in the model, then their nearest neighbours.
      * @param index Lucene index
      * @param request HTTP request
@@ -172,22 +153,24 @@ public class OpNeighbors extends Op
         }
         final VecModel model = vecModel(modelPath, meta);
 
-        // The field the model was built from gives the counts and the analysis.
-        final String field = modelField(modelPath);
-        final FlucText fluc = (field == null) ? null : index.flucText(field);
-        final TermLexicon lexicon;
-        final TermStats stats;
+        // A model's training vocabulary and the indexed vocabulary need not match.
+        final String trainingField = modelField(modelPath);
+        if (trainingField != null) meta.put("model field", trainingField);
+        final String fallback = trainingField != null && index.flucText(trainingField) != null
+            ? trainingField : index.content();
+        final String field = pars.getString(FTEXT, fallback);
+        final FlucText fluc = index.flucText(field);
         if (fluc == null) {
-            lexicon = null;
-            stats = null;
-            meta.log("[field of the model unknown" + (field == null ? "" : ": " + field)
-                + ", rows without counts]");
+            response.setStatus(404);
+            meta.put("error", "field '" + field + "' not found or not a text field");
+            AlixServlet.jsonError(request, response);
+            return;
         }
-        else {
-            lexicon = fluc.termLexicon();
-            stats = fluc.termStats();
-            meta.put("model field", field);
-        }
+        meta.put("textField", field);
+        if (trainingField == null) meta.log("[model field unknown; counts from " + field + "]");
+        else if (!trainingField.equals(field)) meta.log("[counts from " + field + ", not model field " + trainingField + "]");
+        final TermLexicon lexicon = fluc.termLexicon();
+        final TopTerms terms = fluc.topTerms();
 
         final String q = pars.getString(Q, null);
         if (q == null || q.isBlank()) {
@@ -218,6 +201,15 @@ public class OpNeighbors extends Op
             return;
         }
         final int[] pivotIds = pivotSet.stream().mapToInt(Integer::intValue).toArray();
+        final List<String> pivotForms = pivotSet.stream().map(model::word)
+            .filter(form -> {
+                final int termId = lexicon.id(form);
+                return termId > 0 && terms.termFreq(termId) > 0;
+            }).toList();
+        if (pivotForms.size() < pivotIds.length) {
+            meta.log("[vector-only pivots participate in ranking but have no indexed counts]");
+        }
+        meta.put("freqScope", "field");
 
         final int limit = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT);
         final String rankName = pars.getString(RANK, null);
@@ -230,9 +222,8 @@ public class OpNeighbors extends Op
             shrink = null;
         }
         if (shrink != null) meta.put("rank", shrink.name().toLowerCase());
-        final List<VecModel.Neighbor> neighbors = (shrink == null)
-            ? model.nearest(pivotIds, limit)
-            : model.nearestShrunk(pivotIds, limit, shrink);
+        meta.put("metric", shrink == null ? "cosine" : "cosine-" + shrink.name().toLowerCase(java.util.Locale.ROOT));
+        model.nearest(pivotIds, limit, terms, shrink);
 
         try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
@@ -241,27 +232,30 @@ public class OpNeighbors extends Op
             meta.toJson(json, pars);
             json.endObject();
 
-            json.name("data");
-            json.beginArray();
-            for (final int pivotId : pivotIds) {
-                final String form = model.word(pivotId);
+            json.name("data").beginObject();
+            json.name("focuses").beginArray();
+            json.beginObject();
+            TermsUtil.focusFields(json, q, pivotForms);
+            json.endObject();
+            json.endArray();
+            json.name("pivots").beginArray();
+            for (final String form : pivotForms) {
                 json.beginObject();
-                json.name("form").value(form);
-                json.name("type").value("pivot");
-                counts(json, lexicon, stats, form);
-                number(json.name("distance"), pivotDistance(model, pivotIds, pivotId), 4);
-                json.endObject();
-            }
-            int rank = 1;
-            for (final VecModel.Neighbor neighbor : neighbors) {
-                json.beginObject();
-                json.name("rank").value(rank++);
-                json.name("form").value(neighbor.word());
-                counts(json, lexicon, stats, neighbor.word());
-                number(json.name("distance"), neighbor.distance(), 4);
+                TermsUtil.pivotFields(json, terms, lexicon.id(form), false);
+                number(json.name("distance"), meanDistance(model, pivotIds, model.id(form)), 4);
                 json.endObject();
             }
             json.endArray();
+            json.name("terms").beginArray();
+            int rank = 0;
+            for (final TermEntry term : terms) {
+                json.beginObject();
+                TermsUtil.termFields(json, term, rank++, false);
+                number(json.name("distance"), meanDistance(model, pivotIds, model.id(term.form())), 4);
+                json.endObject();
+            }
+            json.endArray();
+            json.endObject(); // data
             json.endObject();
         }
     }
@@ -304,19 +298,18 @@ public class OpNeighbors extends Op
     }
 
     /**
-     * Returns the distance of one query word to the whole query, with the
-     * measure of {@link VecModel#nearest(int[], int)}: {@code 1 - mean(cosine)}
-     * over the query words, the word itself included.
+     * Returns the cosine distance of a word to the query pivots, using
+     * {@code 1 - mean(cosine)}. A query word is compared with itself as well.
      * @param model vector model
      * @param pivotIds vector ids of the query words
-     * @param pivotId vector id of one of them
-     * @return distance, 0 for a single query word
+     * @param candidateId vector id of the word being compared
+     * @return mean cosine distance
      */
-    private static double pivotDistance(final VecModel model, final int[] pivotIds,
-            final int pivotId)
+    private static double meanDistance(final VecModel model, final int[] pivotIds,
+            final int candidateId)
     {
         double sum = 0d;
-        for (final int other : pivotIds) sum += model.cosine(pivotId, other);
+        for (final int other : pivotIds) sum += model.cosine(candidateId, other);
         return 1d - sum / pivotIds.length;
     }
 }
