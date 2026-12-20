@@ -15,6 +15,7 @@ import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.terms.TermLexicon;
 import com.github.oeuvres.alix.lucene.terms.TermStats;
 import com.github.oeuvres.alix.lucene.vecs.VecModel;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
@@ -25,6 +26,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import static com.github.oeuvres.alix.web.Pars.*;
+import static com.github.oeuvres.alix.web.util.GsonUtil.number;
 
 /**
  * {@code /{index}/neighbors} — the words of a vector model nearest to one or
@@ -232,8 +234,7 @@ public class OpNeighbors extends Op
             ? model.nearest(pivotIds, limit)
             : model.nearestShrunk(pivotIds, limit, shrink);
 
-        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
-            json.setIndent("  ");
+        try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
             json.name("meta");
             json.beginObject();
@@ -248,7 +249,7 @@ public class OpNeighbors extends Op
                 json.name("form").value(form);
                 json.name("type").value("pivot");
                 counts(json, lexicon, stats, form);
-                json.name("distance").value(round(pivotDistance(model, pivotIds, pivotId), 4));
+                number(json.name("distance"), pivotDistance(model, pivotIds, pivotId), 4);
                 json.endObject();
             }
             int rank = 1;
@@ -257,7 +258,7 @@ public class OpNeighbors extends Op
                 json.name("rank").value(rank++);
                 json.name("form").value(neighbor.word());
                 counts(json, lexicon, stats, neighbor.word());
-                json.name("distance").value(round(neighbor.distance(), 4));
+                number(json.name("distance"), neighbor.distance(), 4);
                 json.endObject();
             }
             json.endArray();

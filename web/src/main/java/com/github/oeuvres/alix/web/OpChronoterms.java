@@ -1,6 +1,7 @@
 package com.github.oeuvres.alix.web;
 
 import static com.github.oeuvres.alix.web.Pars.*;
+import static com.github.oeuvres.alix.web.util.GsonUtil.array;
 
 import java.io.IOException;
 import java.util.List;
@@ -16,6 +17,7 @@ import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.terms.HistoTerms;
 import com.github.oeuvres.alix.lucene.terms.KeynessScorer;
 import com.github.oeuvres.alix.lucene.util.BitsCollectorManager;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 import com.google.gson.stream.JsonWriter;
 
@@ -83,7 +85,7 @@ public final class OpChronoterms extends Op
             meta.put("scoreNeutral", scorer.neutral());
         }
 
-        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
+        try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
             json.name("meta").beginObject();
             meta.toJson(json, pars);
@@ -92,51 +94,6 @@ public final class OpChronoterms extends Op
             writeData(json, data, query);
             json.endObject();
         }
-    }
-
-    /**
-     * Writes an integer vector as a JSON array.
-     *
-     * @param json target JSON writer
-     * @param values integer values
-     * @throws IOException if writing fails
-     */
-    private static void writeArray(final JsonWriter json, final int[] values) throws IOException
-    {
-        json.beginArray();
-        for (final int value : values) json.value(value);
-        json.endArray();
-    }
-
-    /**
-     * Writes a long vector as a JSON array, without rounding frequencies.
-     *
-     * @param json target JSON writer
-     * @param values long integer values
-     * @throws IOException if writing fails
-     */
-    private static void writeArray(final JsonWriter json, final long[] values) throws IOException
-    {
-        json.beginArray();
-        for (final long value : values) json.value(value);
-        json.endArray();
-    }
-
-    /**
-     * Writes a score vector, representing non-finite values as JSON null.
-     *
-     * @param json target JSON writer
-     * @param values floating-point scores
-     * @throws IOException if writing fails
-     */
-    private static void writeArray(final JsonWriter json, final double[] values) throws IOException
-    {
-        json.beginArray();
-        for (final double value : values) {
-            if (Double.isFinite(value)) json.value(value);
-            else json.nullValue();
-        }
-        json.endArray();
     }
 
     /**
@@ -158,14 +115,10 @@ public final class OpChronoterms extends Op
         json.name("values").beginArray();
         for (int bin = 0; bin < data.length(); bin++) json.value(data.min() + bin);
         json.endArray();
-        json.name("docsAll");
-        writeArray(json, data.docsAll());
-        json.name("docs");
-        writeArray(json, data.docs());
-        json.name("tokens");
-        writeArray(json, data.tokens());
-        json.name("width");
-        writeArray(json, data.width());
+        array(json.name("docsAll"), data.docsAll());
+        array(json.name("docs"), data.docs());
+        array(json.name("tokens"), data.tokens());
+        array(json.name("width"), data.width());
         json.name("series").beginArray();
         final List<SeriesData.Series> seriesList = data.series();
         if (query != null) {
@@ -178,13 +131,10 @@ public final class OpChronoterms extends Op
                 json.name("terms").beginArray();
                 for (final int termId : node.termIds()) json.value(query.lexicon().form(termId));
                 json.endArray();
-                json.name("docs");
-                writeArray(json, series.docs());
-                json.name("tokens");
-                writeArray(json, series.tokens());
+                array(json.name("docs"), series.docs());
+                array(json.name("tokens"), series.tokens());
                 if (series.scores() != null) {
-                    json.name("scores");
-                    writeArray(json, series.scores());
+                    array(json.name("scores"), series.scores());
                 }
                 json.endObject();
             }

@@ -7,6 +7,7 @@ import java.util.Locale;
 import com.github.oeuvres.alix.lucene.snippets.FocusPivots;
 import com.github.oeuvres.alix.lucene.terms.TopTerms;
 import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 import com.google.gson.stream.JsonWriter;
 
@@ -14,6 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import static com.github.oeuvres.alix.web.Pars.*;
+import static com.github.oeuvres.alix.web.util.GsonUtil.number;
 
 /**
  * Serializes ranked terms and query populations for the web operations.
@@ -113,8 +115,7 @@ public class TermsUtil
     static void json(final HttpServletRequest request, final HttpServletResponse response,
             final FocusPivots terms) throws IOException
     {
-        final JsonWriter jw = new JsonWriter(response.getWriter());
-        jw.setIndent("  ");
+        final JsonWriter jw = GsonUtil.GSON.newJsonWriter(response.getWriter());
         jw.beginObject();
         jw.name("meta");
         jw.beginObject();
@@ -153,8 +154,7 @@ public class TermsUtil
         final HttpServletResponse response,
         TopTerms terms
     ) throws IOException {
-        JsonWriter jw = new JsonWriter(response.getWriter());
-        jw.setIndent("  ");
+        JsonWriter jw = GsonUtil.GSON.newJsonWriter(response.getWriter());
         MetaUtil meta = (MetaUtil)request.getAttribute(ALIX_META);
         boolean hasContexts = meta.get("spanQuery") != null;
         jw.beginObject();
@@ -296,7 +296,7 @@ public class TermsUtil
         jw.name("fieldDocs").value(term.fieldDocs());
         jw.name("freq").value(term.freq());
         jw.name("fieldFreq").value(term.fieldFreq());
-        jw.name("score").value(term.score()); // for terms
+        number(jw.name("score"), term.score()); // for terms
     }
 
     /**
@@ -312,12 +312,11 @@ public class TermsUtil
         jw.name("rank").value(rank + 1);
         identity(jw, terms, id);
         if (terms.populations().size() > 1) {
-            jw.name("rrf").value(terms.rrf(id));
+            number(jw.name("rrf"), terms.rrf(id));
             termPopulations(jw, terms, id, true);
         }
         else {
-            jw.name("score");
-            number(jw, terms.populations().isEmpty() ? Double.NaN : terms.score(0, id));
+            number(jw.name("score"), terms.populations().isEmpty() ? Double.NaN : terms.score(0, id));
         }
     }
 
@@ -359,27 +358,12 @@ public class TermsUtil
             jw.name("contexts").value(pop.terms().contexts(id));
             if (ranked) {
                 rank(jw, terms.rank(p, id));
-                jw.name("score");
-                number(jw, terms.score(p, id));
+                number(jw.name("score"), terms.score(p, id));
             }
             jw.endObject();
             p++;
         }
         jw.endArray();
-    }
-
-    /**
-     * Writes a number, or {@code null} when it is not finite, which JSON
-     * cannot represent.
-     *
-     * @param jw JSON writer positioned after a name
-     * @param value number to write
-     * @throws IOException if writing fails
-     */
-    static void number(final JsonWriter jw, final double value) throws IOException
-    {
-        if (Double.isFinite(value)) jw.value(value);
-        else jw.nullValue();
     }
 
     /**

@@ -17,6 +17,7 @@ import com.github.oeuvres.alix.lucene.snippets.SpanWalker;
 import com.github.oeuvres.alix.lucene.terms.ThemeTerms;
 import com.github.oeuvres.alix.lucene.terms.TermRail;
 import com.github.oeuvres.alix.lucene.terms.TermStats;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 import com.google.gson.stream.JsonWriter;
 
@@ -152,7 +153,7 @@ public class OpSnippets extends Op
             walker.visit(docId);
         }
 
-        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
+        try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
 
             json.name("meta");

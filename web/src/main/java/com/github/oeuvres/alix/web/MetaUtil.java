@@ -1,5 +1,8 @@
 package com.github.oeuvres.alix.web;
 
+import static com.github.oeuvres.alix.web.util.GsonUtil.array;
+import static com.github.oeuvres.alix.web.util.GsonUtil.number;
+
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
@@ -261,7 +264,8 @@ public class MetaUtil
      * {@code Enum} (written as its {@code name()}), {@code int[]} and
      * {@code String[]} (written as JSON arrays). {@code null} is written
      * as JSON {@code null}. Any other type falls through to
-     * {@code toString()}.
+     * {@code toString()}. NaN is kept as the string {@code "NaN"} for parameter
+     * metadata; infinite doubles are written as JSON null.
      *
      * @param jw target Gson writer
      * @param v  value to emit, or {@code null}
@@ -279,7 +283,7 @@ public class MetaUtil
         }
         if (v instanceof Double d) {
             if (Double.isNaN(d)) jw.value("NaN");
-            else jw.value(d);
+            else number(jw, d);
             return;
         }
         if (v instanceof Boolean b) {
@@ -299,10 +303,7 @@ public class MetaUtil
             return;
         }
         if (v instanceof int[] arr) {
-            jw.beginArray();
-            for (int x : arr)
-                jw.value(x);
-            jw.endArray();
+            array(jw, arr);
             return;
         }
         if (v instanceof Object[] arr) {

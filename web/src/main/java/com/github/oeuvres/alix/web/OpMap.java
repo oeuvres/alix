@@ -24,6 +24,7 @@ import com.github.oeuvres.alix.lucene.vecs.CoocClusters;
 import com.github.oeuvres.alix.lucene.vecs.VecModel;
 import com.github.oeuvres.alix.util.AssociationMeasure;
 import com.github.oeuvres.alix.util.IntMatrixById;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 import com.google.gson.stream.JsonWriter;
 
@@ -32,6 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import static com.github.oeuvres.alix.web.Pars.*;
+import static com.github.oeuvres.alix.web.util.GsonUtil.number;
 
 /**
  * Projects the selected cooccurrence terms and query pivots into a vector plane.
@@ -172,7 +174,7 @@ public class OpMap extends Op
                         json.name("expected").value((double) rowMargin * colMargin / total);
                         json.name("score");
                         final double score = scorer.score(count, rowMargin, colMargin, total);
-                        rounded(json, score);
+                        number(json, score, 4);
                         if (weights != null && Double.isFinite(score) && score > 0) {
                             weights[a][b] = weights[b][a] = score;
                         }
@@ -200,10 +202,9 @@ public class OpMap extends Op
         json.name("requested").value(requested == CoocClusters.AUTO ? "auto" : Integer.toString(requested));
         if (weights != null) {
             final CoocClusters.Result result = CoocClusters.analyse(weights, requested);
-            json.name("modularity");
-            rounded(json, result.modularity());
+            number(json.name("modularity"), result.modularity(), 4);
             json.name("eigenvalues").beginArray();
-            for (final double value : result.eigenvalues()) rounded(json, value);
+            for (final double value : result.eigenvalues()) number(json, value, 4);
             json.endArray();
             json.name("groups").beginArray();
             for (final int representative : result.representatives()) json.value(mat.rowId(representative));
@@ -214,8 +215,7 @@ public class OpMap extends Op
                 json.beginObject();
                 json.name("id").value(mat.rowId(i));
                 json.name("group").value(result.groups()[i]);
-                json.name("strength");
-                rounded(json, result.strengths()[i]);
+                number(json.name("strength"), result.strengths()[i], 4);
                 json.endObject();
             }
             json.endArray();
@@ -464,8 +464,7 @@ public class OpMap extends Op
             railCoocs = null;
         }
 
-        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
-            json.setIndent("  ");
+        try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
             json.name("meta");
             json.beginObject();
@@ -522,16 +521,14 @@ public class OpMap extends Op
                 json.beginObject();
                 if (theme) {
                     TermsUtil.termFields(json, themeEntries.get(rank), rank, false);
-                    json.name("dispersion");
-                    rounded(json, dispersion[rank]);
+                    number(json.name("dispersion"), dispersion[rank], 4);
                 }
                 else {
                     TermsUtil.termFields(json, terms, rank);
                 }
                 point(json, points[node]);
                 if (!theme) {
-                    json.name("pivotDistance");
-                    rounded(json, distances[node]);
+                    number(json.name("pivotDistance"), distances[node], 4);
                 }
                 json.endObject();
             }
@@ -585,7 +582,7 @@ public class OpMap extends Op
         for (final VecModel.Neighbor neighbor : model.nearest(new int[] { pivotId }, NEAREST)) {
             json.beginObject();
             json.name("form").value(neighbor.word());
-            json.name("distance").value(round(neighbor.distance(), 4));
+            number(json.name("distance"), neighbor.distance(), 4);
             json.endObject();
         }
         json.endArray();
@@ -604,22 +601,8 @@ public class OpMap extends Op
         if (point == null) {
             return;
         }
-        json.name("x").value(round(point.x(), 4));
-        json.name("y").value(round(point.y(), 4));
-        json.name("quality").value(round(point.quality(), 4));
-    }
-
-    /**
-     * Writes a number rounded to 4 decimals, or {@code null} when it is not
-     * finite.
-     *
-     * @param json writer positioned after a name
-     * @param value number to write
-     * @throws IOException if response writing fails
-     */
-    private static void rounded(final JsonWriter json, final double value) throws IOException
-    {
-        if (Double.isFinite(value)) json.value(round(value, 4));
-        else json.nullValue();
+        number(json.name("x"), point.x(), 4);
+        number(json.name("y"), point.y(), 4);
+        number(json.name("quality"), point.quality(), 4);
     }
 }

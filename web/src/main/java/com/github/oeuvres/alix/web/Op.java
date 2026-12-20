@@ -414,17 +414,6 @@ public abstract class Op
     }
 
     /**
-     * Rounds a serializable number to the requested fractional precision.
-     * @param v value
-     * @param decimals number of fractional digits
-     * @return rounded value
-     */
-    static double round(final double v, final int decimals) {
-        final double f = Math.pow(10, decimals);
-        return Math.round(v * f) / f;
-    }
-
-    /**
      * Parses the request's lexical expression and builds the positional query
      * with the same slop and metadata as the other span-based operations.
      * @param index target index

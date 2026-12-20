@@ -1,10 +1,13 @@
 package com.github.oeuvres.alix.web;
 
+import static com.github.oeuvres.alix.web.util.GsonUtil.number;
+
 import java.io.IOException;
 import java.io.Writer;
 
 import com.github.oeuvres.alix.lucene.snippets.CoocProfile;
 import com.github.oeuvres.alix.lucene.terms.KeynessScorer;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 import com.google.gson.stream.JsonWriter;
 
@@ -83,7 +86,7 @@ class CoocProfileUtil
         final CoocProfile profile,
         final KeynessScorer scorer
     ) throws IOException {
-        try (JsonWriter jw = AlixServlet.GSON.newJsonWriter(response.getWriter())) {
+        try (JsonWriter jw = GsonUtil.GSON.newJsonWriter(response.getWriter())) {
             jw.beginObject();
 
             jw.name("meta");
@@ -151,13 +154,7 @@ class CoocProfileUtil
         jw.name("score");
         jw.beginArray();
         for (int i = startTick; i < ticksCount; i++) {
-            final double score = profile.score(row, i, scorer);
-            if (Double.isFinite(score)) {
-                jw.value(score);
-            }
-            else {
-                jw.nullValue();
-            }
+            number(jw, profile.score(row, i, scorer));
         }
         jw.endArray();
     }

@@ -3,6 +3,7 @@ package com.github.oeuvres.alix.web;
 import static com.github.oeuvres.alix.common.Names.ALIX_BOOKID;
 import static com.github.oeuvres.alix.common.Names.ALIX_ID;
 import static com.github.oeuvres.alix.web.Pars.*;
+import static com.github.oeuvres.alix.web.util.GsonUtil.array;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import com.github.oeuvres.alix.lucene.fluc.FlucText;
 import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.terms.TermStats;
 import com.github.oeuvres.alix.lucene.util.BitsCollectorManager;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 import com.google.gson.stream.JsonWriter;
 
@@ -194,7 +196,7 @@ public final class OpBiblio extends Op
         final Set<String> fields = new HashSet<>(Set.of(ALIX_ID, ALIX_BOOKID, "title", "booktitle", "byline"));
         if (docline != null) fields.add(docline);
 
-        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
+        try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
             json.name("meta").beginObject();
             meta.toJson(json, pars);
@@ -203,9 +205,7 @@ public final class OpBiblio extends Op
             json.name("series");
             writeSeries(json, query);
             json.name("totalRows").value(hits.size());
-            json.name("totals").beginArray();
-            for (final long total : totals) json.value(total);
-            json.endArray();
+            array(json.name("totals"), totals);
             json.name("from").value(start);
             json.name("next");
             if (end < hits.size()) json.value(end);

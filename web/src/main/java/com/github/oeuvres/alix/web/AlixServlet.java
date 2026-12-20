@@ -21,8 +21,6 @@ import org.apache.lucene.search.ScoreDoc;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TopDocs;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonWriter;
 
@@ -34,6 +32,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import com.github.oeuvres.alix.lucene.LuceneIndex;
 import com.github.oeuvres.alix.lucene.fluc.Fluc;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 
 import static com.github.oeuvres.alix.common.Names.*;
@@ -70,11 +69,6 @@ import static com.github.oeuvres.alix.web.Pars.*;
  */
 public class AlixServlet extends HttpServlet
 {
-    protected static final Gson GSON = new GsonBuilder()
-        .disableHtmlEscaping()
-        .serializeNulls()
-        .setPrettyPrinting()
-        .create();
     private static final String CONTENT_TXT = "text/plain";
     private static final String CONTENT_CSV = "text/plain";
     private static final String CONTENT_HTML = "text/html";
@@ -294,7 +288,7 @@ public class AlixServlet extends HttpServlet
         response.setContentType(CONTENT_JSON);
         response.setCharacterEncoding("UTF-8");
     
-        try (JsonWriter jw = AlixServlet.GSON.newJsonWriter(response.getWriter())) {
+        try (JsonWriter jw = GsonUtil.GSON.newJsonWriter(response.getWriter())) {
             jw.beginObject();
             jw.name("meta");
             jw.beginObject();
@@ -353,8 +347,7 @@ public class AlixServlet extends HttpServlet
     ) throws IOException {
         prepareJson(response);
 
-        try (JsonWriter jw = AlixServlet.GSON.newJsonWriter(response.getWriter())) {
-            jw.setIndent("  ");
+        try (JsonWriter jw = GsonUtil.GSON.newJsonWriter(response.getWriter())) {
             jw.beginObject();
 
             jw.name("name").value(index.name());
@@ -364,7 +357,7 @@ public class AlixServlet extends HttpServlet
             jw.beginObject();
             for (Fluc field : index.flucs().values()) {
                 jw.name(field.name());
-                GSON.toJson(field.description, MAP_TYPE, jw);
+                GsonUtil.GSON.toJson(field.description, MAP_TYPE, jw);
             }
             jw.endObject();
 
@@ -435,8 +428,7 @@ public class AlixServlet extends HttpServlet
     {
         prepareJson(response);
 
-        try (JsonWriter jw = AlixServlet.GSON.newJsonWriter(response.getWriter())) {
-            jw.setIndent("  ");
+        try (JsonWriter jw = GsonUtil.GSON.newJsonWriter(response.getWriter())) {
             jw.beginObject();
 
             for (LuceneIndex index : registry.all()) {

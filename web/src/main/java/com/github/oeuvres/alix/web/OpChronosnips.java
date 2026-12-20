@@ -14,6 +14,7 @@ import com.github.oeuvres.alix.lucene.output.SeriesData;
 import com.github.oeuvres.alix.lucene.snippets.DocSnippets;
 import com.github.oeuvres.alix.lucene.snippets.HistoSnippets;
 import com.github.oeuvres.alix.lucene.snippets.SpanWalker;
+import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
 import com.google.gson.stream.JsonWriter;
 
@@ -44,7 +45,7 @@ public class OpChronosnips extends Op
         final HttpPars pars = (HttpPars) request.getAttribute(ALIX_PARS);
         final MetaUtil meta = (MetaUtil) request.getAttribute(ALIX_META);
         final SeriesData data = seriesData(index, pars, meta);
-        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
+        try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
             json.name("meta").beginObject();
             meta.toJson(json, pars);
