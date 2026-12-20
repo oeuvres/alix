@@ -14,7 +14,6 @@ import com.github.oeuvres.alix.lucene.fluc.FlucText;
 import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.terms.TermLexicon;
 import com.github.oeuvres.alix.lucene.terms.TopTerms;
-import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
 import com.github.oeuvres.alix.lucene.vecs.VecModel;
 import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
@@ -233,28 +232,14 @@ public class OpNeighbors extends Op
             json.endObject();
 
             json.name("data").beginObject();
-            json.name("focuses").beginArray();
-            json.beginObject();
-            TermsUtil.focusFields(json, q, pivotForms);
-            json.endObject();
-            json.endArray();
             json.name("pivots").beginArray();
             for (final String form : pivotForms) {
                 json.beginObject();
                 TermsUtil.pivotFields(json, terms, lexicon.id(form), false);
-                number(json.name("distance"), meanDistance(model, pivotIds, model.id(form)), 4);
                 json.endObject();
             }
             json.endArray();
-            json.name("terms").beginArray();
-            int rank = 0;
-            for (final TermEntry term : terms) {
-                json.beginObject();
-                TermsUtil.termFields(json, term, rank++, false);
-                number(json.name("distance"), meanDistance(model, pivotIds, model.id(term.form())), 4);
-                json.endObject();
-            }
-            json.endArray();
+            TermsUtil.rankedList(json, "terms", terms, false, null);
             json.endObject(); // data
             json.endObject();
         }

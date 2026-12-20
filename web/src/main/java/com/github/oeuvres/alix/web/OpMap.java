@@ -506,7 +506,7 @@ public class OpMap extends Op
             for (int k = 0; k < pivotCount; k++) {
                 json.beginObject();
                 json.name("id").value(pivots[k]); // graph endpoint key
-                TermsUtil.pivotFields(json, terms, pivots[k]);
+                TermsUtil.graphPivotFields(json, terms, pivots[k]);
                 point(json, points[k]);
                 if (points[k] != null) {
                     json.name("neighbors");
@@ -527,7 +527,7 @@ public class OpMap extends Op
                 }
                 else {
                     json.name("id").value(terms.termId(rank)); // graph endpoint key
-                    TermsUtil.termFields(json, terms, rank);
+                    TermsUtil.graphTermFields(json, terms, rank);
                 }
                 point(json, points[node]);
                 if (!theme) {

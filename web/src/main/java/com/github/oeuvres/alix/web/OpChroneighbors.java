@@ -3,7 +3,6 @@ package com.github.oeuvres.alix.web;
 import static com.github.oeuvres.alix.web.Pars.*;
 
 import java.io.IOException;
-import java.util.List;
 
 import org.apache.lucene.search.Query;
 import org.apache.lucene.util.FixedBitSet;
@@ -14,8 +13,6 @@ import com.github.oeuvres.alix.lucene.fluc.FlucText;
 import com.github.oeuvres.alix.lucene.output.SeriesData;
 import com.github.oeuvres.alix.lucene.query.LexicalQuery;
 import com.github.oeuvres.alix.lucene.terms.HistoNeighbors;
-import com.github.oeuvres.alix.lucene.terms.TopTerms;
-import com.github.oeuvres.alix.lucene.terms.TopTerms.TermEntry;
 import com.github.oeuvres.alix.lucene.util.BitsCollectorManager;
 import com.github.oeuvres.alix.web.util.GsonUtil;
 import com.github.oeuvres.alix.web.util.HttpPars;
@@ -28,15 +25,11 @@ import jakarta.servlet.http.HttpServletResponse;
  * {@code /{index}/chrononeighbors.json}: finds lexical populations with
  * synchronous or inverse annual relative-frequency profiles. Uses the same
  * text, numeric axis and type/tag filters as Chronoterms; year bounds are
- * intentionally ignored. Each query focus is ranked independently.
+ * intentionally ignored. Exactly one query focus is accepted.
  *
- * <p>The data object carries distinct pivot forms and resolved focuses.
- * Each focus has separate ranked {@code positive} and {@code negative}
- * term lists. Frequencies refer to eligible dated documents, while
- * {@code fieldFreq} and {@code fieldDocs} refer to the full text field.
- * The dated population is shared by all rankings and supplies exact
- * occurrence and document counts for individual pivots and candidates.
- * The score of a ranked term is its signed Pearson correlation.</p>
+ * <p>Data contains pivots, terms (positive correlations), and negative.
+ * Counts refer to dated documents; field counts refer to the whole field.
+ * Scores are signed Pearson correlations.</p>
  */
 public final class OpChroneighbors extends Op
 {
@@ -46,8 +39,7 @@ public final class OpChroneighbors extends Op
     private static final int TERMS_DEFAULT_CHRONO = 20;
 
     /**
-     * Resolves lexical focuses, collects chronological neighbors and serializes
-     * separate lists of positive and negative correlations per focus.
+     * Resolves one lexical focus and writes positive and negative correlations.
      * @param index target index
      * @param request servlet request
      * @param response servlet response
@@ -74,6 +66,12 @@ public final class OpChroneighbors extends Op
             return;
         }
         final LexicalQuery query = lexicalQuery(flucText, pars, meta);
+        if (query != null && query.root().children().size() != 1) {
+            response.setStatus(400);
+            meta.put("error", "Exactly one chronological focus is required");
+            AlixServlet.jsonError(request, response);
+            return;
+        }
         final int limit = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT_CHRONO);
         meta.put("metric", "pearson");
         meta.put("freqScope", "dated");
@@ -107,49 +105,18 @@ public final class OpChroneighbors extends Op
                 }
             }
             json.endArray();
-            json.name("focuses").beginArray();
             if (result != null) {
-                final List<LexicalQuery.Node> nodes = query.root().children();
-                for (int i = 0; i < result.focuses().size(); i++) {
-                    final HistoNeighbors.Focus focus = result.focuses().get(i);
-                    final LexicalQuery.Node node = nodes.get(i);
-                    json.beginObject();
-                    TermsUtil.focusFields(json, query.lexicon(), node);
-                    json.name("freq").value(focus.freq());
-                    json.name("docs").value(focus.docs());
-                    json.name("years").value(focus.years());
-                    json.name("eligible").value(focus.eligible());
-                    json.name("positive");
-                    writeNeighbors(json, result, focus.positive());
-                    json.name("negative");
-                    writeNeighbors(json, result, focus.negative());
-                    json.endObject();
-                }
+                json.name("freq").value(result.freq());
+                json.name("docs").value(result.docs());
+                json.name("years").value(result.occupiedYears());
+                json.name("eligible").value(result.eligible());
             }
-            json.endArray();
+            TermsUtil.rankedList(json, "terms", result == null ? null : result.positive(), false,
+                    result == null ? null : result.years());
+            TermsUtil.rankedList(json, "negative", result == null ? null : result.negative(), false,
+                    result == null ? null : result.years());
             json.endObject();
             json.endObject();
         }
-    }
-
-    /**
-     * Writes one direction of the ranked chronological neighborhood.
-     * @param json target JSON writer
-     * @param result shared dated population and coverage
-     * @param neighbors ordered candidates
-     * @throws IOException if response writing fails
-     */
-    private static void writeNeighbors(final JsonWriter json, final HistoNeighbors.Result result,
-            final TopTerms neighbors) throws IOException
-    {
-        json.beginArray();
-        int rank = 0;
-        for (final TermEntry term : neighbors) {
-            json.beginObject();
-            TermsUtil.termFields(json, term, rank++, false);
-            json.name("years").value(result.years(term.termId()));
-            json.endObject();
-        }
-        json.endArray();
     }
 }

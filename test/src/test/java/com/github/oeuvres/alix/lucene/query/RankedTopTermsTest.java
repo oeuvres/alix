@@ -70,17 +70,16 @@ public class RankedTopTermsTest
 
                 final HistoNeighbors.Result result = HistoNeighbors.find(reader, query,
                     terms.termStats(), data, null, 10, 1, 3);
-                final HistoNeighbors.Focus focus = result.focuses().get(0);
-                assertTrue(focus.eligible());
-                assertEquals(6L, focus.freq());
-                assertEquals(3, focus.docs());
+                assertTrue(result.eligible());
+                assertEquals(6L, result.freq());
+                assertEquals(3, result.docs());
                 assertEquals(6L, result.population().termFreq(pivot));
                 assertEquals(3, result.population().docs(pivot));
                 assertEquals(7L, terms.termFreq(pivot));
 
-                assertSame(focus.positive().termFreqRef(), focus.negative().termFreqRef());
-                final TermEntry positive = find(focus.positive(), "positive");
-                final TermEntry negative = find(focus.negative(), "negative");
+                assertSame(result.positive().termFreqRef(), result.negative().termFreqRef());
+                final TermEntry positive = find(result.positive(), "positive");
+                final TermEntry negative = find(result.negative(), "negative");
                 assertEquals(6L, positive.freq());
                 assertEquals(3L, positive.docs());
                 assertEquals(8L, positive.fieldFreq());

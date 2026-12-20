@@ -34,24 +34,18 @@ import com.github.oeuvres.alix.lucene.terms.TermLexicon.TermFlag;
 public final class HistoNeighbors
 {
     /**
-     * Neighbors of one focus, with independently ordered positive and negative lists.
-     * @param freq focus occurrences in dated documents
-     * @param docs distinct dated documents containing the focus
-     * @param years occupied bins of the focus
-     * @param eligible whether the focus has enough support and a varying profile
-     * @param positive positively correlated ranked terms
-     * @param negative negatively correlated ranked terms
+     * Dated population and the two rankings of one focus.
+     * @param population dated term counts
+     * @param years occupied bins by term id
+     * @param freq focus occurrences
+     * @param docs distinct focus documents
+     * @param occupiedYears occupied focus bins
+     * @param eligible whether the focus can be correlated
+     * @param positive positive correlations
+     * @param negative negative correlations
      */
-    public record Focus(long freq, int docs, int years, boolean eligible,
-            TopTerms positive, TopTerms negative) {}
-
-    /**
-     * Shared dated population, term coverage and its focus rankings.
-     * @param population dated term counts, including pivots and non-candidates
-     * @param years occupied bin counts by dense term id
-     * @param focuses independent rankings in query order
-     */
-    public record Result(TopTerms population, int[] years, List<Focus> focuses)
+    public record Result(TopTerms population, int[] years, long freq, int docs,
+            int occupiedYears, boolean eligible, TopTerms positive, TopTerms negative)
     {
         /**
          * Returns the number of occupied bins of a term.
@@ -85,7 +79,7 @@ public final class HistoNeighbors
      * @param limit maximum candidates per direction and focus
      * @param minFreq minimum occurrences in eligible dated documents
      * @param minYears minimum occupied chronological bins
-     * @return shared dated statistics and one ranking pair per query focus
+     * @return shared dated statistics and one ranking pair
      * @throws IOException if postings cannot be read
      * @throws IllegalArgumentException if the arguments or fields are incompatible
      */
@@ -102,6 +96,9 @@ public final class HistoNeighbors
         final long[] population = data.tokens();
         final List<SeriesData.Series> series = data.series();
         final List<Accumulator> focuses = new ArrayList<>(series.size());
+        if (query.root().children().size() != 1 || series.size() != 1) {
+            throw new IllegalArgumentException("Exactly one chronological focus is required");
+        }
         boolean any = false;
         for (final SeriesData.Series item : series) {
             final long[] counts = item.tokens();
@@ -174,7 +171,9 @@ public final class HistoNeighbors
         }
         final int docs = Arrays.stream(data.docs()).sum();
         datedCounts.complete(Arrays.stream(population).sum(), docs, docs);
-        return new Result(dated, coverage, results(dated, focuses));
+        final Accumulator focus = focuses.get(0);
+        return new Result(dated, coverage, focus.freq, focus.docs, focus.years, focus.eligible,
+            ranking(dated, focus.positive), ranking(dated, focus.negative));
     }
 
     /**
@@ -231,18 +230,6 @@ public final class HistoNeighbors
             scores[rank] = ordered.get(rank).correlation();
         }
         return population.forkPopulation().setOrderedRanking(ids, scores, null);
-    }
-
-    /**
-     * Converts bounded queues to ranked views in query order.
-     * @param population shared dated population
-     * @param focuses accumulators in query order
-     * @return ranked results in query order
-     */
-    private static List<Focus> results(final TopTerms population, final List<Accumulator> focuses)
-    {
-        return focuses.stream().map(f -> new Focus(f.freq, f.docs, f.years, f.eligible,
-                ranking(population, f.positive), ranking(population, f.negative))).toList();
     }
 
     /** Request-local focus profile and its bounded ranking queues. */

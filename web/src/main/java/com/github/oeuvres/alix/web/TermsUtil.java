@@ -138,7 +138,9 @@ public class TermsUtil
         jw.name("data");
         jw.beginObject();
         focuses(jw, query);
-        populations(jw, terms, "populationFocuses");
+        jw.name("docs").value(terms.docs());
+        jw.name("contexts").value(terms.contexts());
+        jw.name("tokens").value(terms.tokens());
         jw.name("pivots").beginArray();
         for (final int id : terms.pivotIds()) {
             jw.beginObject();
@@ -211,6 +213,31 @@ public class TermsUtil
         }
 
         jw.endObject();
+    }
+
+    /**
+     * Writes an ordered term list, with optional chronological coverage.
+     * @param jw JSON writer inside the data object
+     * @param name list property
+     * @param terms ranked terms, or null for an empty list
+     * @param hasContexts whether context counts are meaningful
+     * @param years optional occupied bins by term id
+     * @throws IOException if writing fails
+     */
+    static void rankedList(final JsonWriter jw, final String name, final TopTerms terms,
+            final boolean hasContexts, final int[] years) throws IOException
+    {
+        jw.name(name).beginArray();
+        if (terms != null) {
+            int rank = 0;
+            for (final TermEntry term : terms) {
+                jw.beginObject();
+                termFields(jw, term, rank++, hasContexts);
+                if (years != null) jw.name("years").value(years[term.termId()]);
+                jw.endObject();
+            }
+        }
+        jw.endArray();
     }
 
     /**
@@ -343,6 +370,18 @@ public class TermsUtil
     static void pivotFields(final JsonWriter jw, final FocusPivots terms, final int id) throws IOException
     {
         pivotFields(jw, terms.aggregate(), id, true);
+    }
+
+    /**
+     * Writes a graph pivot with its population membership.
+     * @param jw JSON writer inside a graph node
+     * @param terms partitioned terms
+     * @param id dense term id
+     * @throws IOException if writing fails
+     */
+    static void graphPivotFields(final JsonWriter jw, final FocusPivots terms, final int id) throws IOException
+    {
+        pivotFields(jw, terms, id);
         if (terms.populations().size() > 1) {
             jw.name("mask").value(terms.pivotMask(id));
             termPopulations(jw, terms, id, false);
@@ -397,6 +436,18 @@ public class TermsUtil
      * @throws IOException if writing fails
      */
     static void termFields(final JsonWriter jw, final FocusPivots terms, final int rank) throws IOException
+    {
+        termFields(jw, terms.aggregate().entry(rank), rank, true);
+    }
+
+    /**
+     * Writes a graph term with its population statistics.
+     * @param jw JSON writer inside a graph node
+     * @param terms partitioned terms
+     * @param rank zero-based rank
+     * @throws IOException if writing fails
+     */
+    static void graphTermFields(final JsonWriter jw, final FocusPivots terms, final int rank) throws IOException
     {
         final TopTerms aggregate = terms.aggregate();
         final TermEntry entry = aggregate.entry(rank);
