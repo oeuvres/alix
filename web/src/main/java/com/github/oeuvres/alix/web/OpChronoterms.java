@@ -83,7 +83,7 @@ public final class OpChronoterms extends Op
             meta.put("scoreNeutral", scorer.neutral());
         }
 
-        try (JsonWriter json = new JsonWriter(response.getWriter())) {
+        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
             json.name("meta").beginObject();
             meta.toJson(json, pars);

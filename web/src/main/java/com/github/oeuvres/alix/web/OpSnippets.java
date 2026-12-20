@@ -152,7 +152,7 @@ public class OpSnippets extends Op
             walker.visit(docId);
         }
 
-        try (JsonWriter json = new JsonWriter(response.getWriter())) {
+        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
 
             json.name("meta");

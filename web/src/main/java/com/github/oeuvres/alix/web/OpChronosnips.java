@@ -44,7 +44,7 @@ public class OpChronosnips extends Op
         final HttpPars pars = (HttpPars) request.getAttribute(ALIX_PARS);
         final MetaUtil meta = (MetaUtil) request.getAttribute(ALIX_META);
         final SeriesData data = seriesData(index, pars, meta);
-        try (JsonWriter json = new JsonWriter(response.getWriter())) {
+        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
             json.name("meta").beginObject();
             meta.toJson(json, pars);

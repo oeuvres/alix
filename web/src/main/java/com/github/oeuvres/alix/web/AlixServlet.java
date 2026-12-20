@@ -22,6 +22,7 @@ import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.search.TopDocs;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
 import com.google.gson.stream.JsonWriter;
 
@@ -69,6 +70,11 @@ import static com.github.oeuvres.alix.web.Pars.*;
  */
 public class AlixServlet extends HttpServlet
 {
+    protected static final Gson GSON = new GsonBuilder()
+        .disableHtmlEscaping()
+        .serializeNulls()
+        .setPrettyPrinting()
+        .create();
     private static final String CONTENT_TXT = "text/plain";
     private static final String CONTENT_CSV = "text/plain";
     private static final String CONTENT_HTML = "text/html";
@@ -77,7 +83,6 @@ public class AlixServlet extends HttpServlet
     private static final String ALIX_LUCENE_ROOT = "alix.lucene.root";
     private static final long POLL_MILLIS = 10_000L;
     private static final long GRACE_MILLIS = 120_000L;
-    private static final Gson GSON = new Gson();
     private static final Logger LOG = Logger.getLogger(AlixServlet.class.getName());
     private static final Type MAP_TYPE = new TypeToken<Map<String, Object>>(){}.getType();
     private static final long serialVersionUID = 1L;
@@ -289,7 +294,7 @@ public class AlixServlet extends HttpServlet
         response.setContentType(CONTENT_JSON);
         response.setCharacterEncoding("UTF-8");
     
-        try (JsonWriter jw = new JsonWriter(response.getWriter())) {
+        try (JsonWriter jw = AlixServlet.GSON.newJsonWriter(response.getWriter())) {
             jw.beginObject();
             jw.name("meta");
             jw.beginObject();
@@ -348,7 +353,7 @@ public class AlixServlet extends HttpServlet
     ) throws IOException {
         prepareJson(response);
 
-        try (JsonWriter jw = new JsonWriter(response.getWriter())) {
+        try (JsonWriter jw = AlixServlet.GSON.newJsonWriter(response.getWriter())) {
             jw.setIndent("  ");
             jw.beginObject();
 
@@ -430,7 +435,7 @@ public class AlixServlet extends HttpServlet
     {
         prepareJson(response);
 
-        try (JsonWriter jw = new JsonWriter(response.getWriter())) {
+        try (JsonWriter jw = AlixServlet.GSON.newJsonWriter(response.getWriter())) {
             jw.setIndent("  ");
             jw.beginObject();
 

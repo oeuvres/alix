@@ -83,7 +83,7 @@ class CoocProfileUtil
         final CoocProfile profile,
         final KeynessScorer scorer
     ) throws IOException {
-        try (JsonWriter jw = new JsonWriter(response.getWriter())) {
+        try (JsonWriter jw = AlixServlet.GSON.newJsonWriter(response.getWriter())) {
             jw.beginObject();
 
             jw.name("meta");

@@ -464,7 +464,7 @@ public class OpMap extends Op
             railCoocs = null;
         }
 
-        try (JsonWriter json = new JsonWriter(response.getWriter())) {
+        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
             json.setIndent("  ");
             json.beginObject();
             json.name("meta");

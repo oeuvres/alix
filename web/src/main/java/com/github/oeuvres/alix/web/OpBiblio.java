@@ -194,7 +194,7 @@ public final class OpBiblio extends Op
         final Set<String> fields = new HashSet<>(Set.of(ALIX_ID, ALIX_BOOKID, "title", "booktitle", "byline"));
         if (docline != null) fields.add(docline);
 
-        try (JsonWriter json = new JsonWriter(response.getWriter())) {
+        try (JsonWriter json = AlixServlet.GSON.newJsonWriter(response.getWriter()) ) {
             json.beginObject();
             json.name("meta").beginObject();
             meta.toJson(json, pars);
