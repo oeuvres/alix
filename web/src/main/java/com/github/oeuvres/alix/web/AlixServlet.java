@@ -615,7 +615,6 @@ public class AlixServlet extends HttpServlet
         ops.put("chronoterms", new OpChronoterms());
         ops.put("cooc-profile", new OpCoocProfile());
         ops.put("doc", new OpDoc());
-        ops.put("freqlist", new OpFreqlist());
         ops.put("map", new OpMap());
         ops.put("neighbors", new OpNeighbors());
         ops.put("results", new OpResults());
