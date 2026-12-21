@@ -27,7 +27,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * numeric axis and type/tag filters as Chronoterms; year bounds are
  * intentionally ignored. Exactly one query focus is accepted.
  *
- * <p>Data contains pivots and ranked terms. Counts refer to dated documents;
+ * <p>Data contains lexical focuses, pivots and ranked terms excluding pivots.
+ * Counts refer to dated documents;
  * field counts refer to the whole field. Scores are similarities in [0, 1].</p>
  */
 public final class OpChroneighbors extends Op
@@ -91,6 +92,7 @@ public final class OpChroneighbors extends Op
             meta.toJson(json, pars);
             json.endObject();
             json.name("data").beginObject();
+            TermsUtil.focuses(json, query);
             json.name("pivots").beginArray();
             if (result != null) {
                 for (final int id : query.termIds()) {

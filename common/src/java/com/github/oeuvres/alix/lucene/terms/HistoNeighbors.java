@@ -2,6 +2,7 @@ package com.github.oeuvres.alix.lucene.terms;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
@@ -28,7 +29,8 @@ import com.github.oeuvres.alix.lucene.terms.KeynessScorer.SimpleMaths;
  * once and each matching document once. The dated vocabulary is traversed
  * once, with one reusable candidate profile and a bounded ranking queue.
  * No term-by-year matrix, frequency threshold or minimum year coverage is
- * required. Pivots participate in the ranking like other terms.</p>
+ * required. Pivot counts are retained in the dated population, but pivots
+ * are excluded from the ranking.</p>
  */
 public final class HistoNeighbors
 {
@@ -117,6 +119,8 @@ public final class HistoNeighbors
         final int[] documents = datedCounts.termDocs();
         final int[] contexts = datedCounts.termContexts();
         final int[] coverage = new int[lexicon.vocabSize()];
+        final BitSet pivots = new BitSet(lexicon.vocabSize());
+        for (final int id : query.termIds()) pivots.set(id);
         final PriorityQueue<Neighbor> queue = new PriorityQueue<>(BEST.reversed());
         final Terms terms = MultiTerms.getTerms(reader, query.field());
         if (terms == null || !terms.hasFreqs()) {
@@ -150,7 +154,7 @@ public final class HistoNeighbors
             documents[termId] = docs;
             contexts[termId] = docs; // one document is one context internally
             coverage[termId] = years;
-            if (!eligible || freq == 0) continue;
+            if (!eligible || freq == 0 || pivots.get(termId)) continue;
 
             final double mass = profile(counts, freq, docs, population, corpusTokens, scorers, vector);
             if (!(mass > 0d)) continue;
