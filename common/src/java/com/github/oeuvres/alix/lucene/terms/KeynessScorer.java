@@ -901,6 +901,12 @@ public abstract class KeynessScorer
         /** Smoothing constant added to per-million rates, set by focus(); NaN until then. */
         protected double k = Double.NaN;
 
+        /** Cached multiplier converting focus occurrences to per-million rates. */
+        protected double focusRate;
+
+        /** Cached multiplier converting background occurrences to per-million rates. */
+        protected double restRate;
+
         /**
          * Creates a scorer with the default centre, a pseudo-count of
          * {@link #PSEUDO_COUNT}, see {@link #k0(double)}.
@@ -973,6 +979,8 @@ public abstract class KeynessScorer
         public void focus(final double focusTokens, final double pivotCount)
         {
             super.focus(focusTokens, pivotCount);
+            focusRate = 1_000_000d / this.focusTokens;
+            restRate = 1_000_000d / (corpusTokens - this.focusTokens);
             if (!kSet) {
                 // the focus of the rates, pivot occurrences included
                 k0 = k0(this.focusTokens);
@@ -1065,8 +1073,8 @@ public abstract class KeynessScorer
         {
             if (specif == 0d || specif == 1d) return super.score(tf, cf, df);
             if (!table(tf, cf)) return Double.NaN;
-            final double rfFocus = tf * 1_000_000d / focusTokens + k;
-            final double rfRest = (cf - tf) * 1_000_000d / (corpusTokens - focusTokens) + k;
+            final double rfFocus = tf * focusRate + k;
+            final double rfRest = (cf - tf) * restRate + k;
             return rfFocus / rfRest;
         }
 
@@ -1207,8 +1215,8 @@ public abstract class KeynessScorer
             if (!table(tf, cf) || df <= 0 || df > corpusDocs) return Double.NaN;
             final double ridf = Math.log(-Math.expm1(-cf / corpusDocs) * corpusDocs / df);
             if (!(ridf > 0d)) return 0d;
-            final double rfFocus = tf * 1_000_000d / focusTokens;
-            final double rfRest = (cf - tf) * 1_000_000d / (corpusTokens - focusTokens);
+            final double rfFocus = tf * focusRate;
+            final double rfRest = (cf - tf) * restRate;
             return Math.log1p(ridf * (rfFocus - rfRest) / (k + ridf * rfRest));
         }
     }

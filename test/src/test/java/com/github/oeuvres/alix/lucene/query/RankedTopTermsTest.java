@@ -1,6 +1,7 @@
 package com.github.oeuvres.alix.lucene.query;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -8,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 
 import org.apache.lucene.analysis.core.WhitespaceAnalyzer;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.github.oeuvres.alix.lucene.output.SeriesData;
 import com.github.oeuvres.alix.lucene.terms.HistoNeighbors;
+import com.github.oeuvres.alix.lucene.terms.KeynessScorer.SimpleMaths;
 import com.github.oeuvres.alix.lucene.terms.TermLexicon;
 import com.github.oeuvres.alix.lucene.terms.TermStats;
 import com.github.oeuvres.alix.lucene.terms.TopTerms;
@@ -41,8 +44,8 @@ public class RankedTopTermsTest
     Path temp;
 
     /**
-     * Tests that dated counts include documents only once per term and that
-     * positive and inverse rankings retain signed scores and share counts.
+     * Tests pooling before keyness, exact Jensen–Shannon similarity,
+     * filtered and undated counts, rare terms, and inclusion of pivots.
      * @throws IOException if fixture creation or collection fails
      */
     @Test
@@ -50,42 +53,82 @@ public class RankedTopTermsTest
     {
         try (Directory directory = new ByteBuffersDirectory()) {
             index(directory,
-                "pivot positive negative negative negative filler filler filler",
-                "pivot pivot positive positive negative negative filler filler",
-                "pivot pivot pivot positive positive positive negative filler",
-                "pivot positive positive");
+                "pivot ".repeat(2) + "twin ".repeat(2) + "inverse ".repeat(8) + "filler ".repeat(8),
+                "partner ".repeat(5) + "twin ".repeat(5) + "rare " + "filler ".repeat(9),
+                "pivot ".repeat(6) + "partner " + "twin ".repeat(7) + "filler ".repeat(6),
+                "inverse ".repeat(8) + "filler ".repeat(12),
+                "pivot partner twin", // undated
+                "pivot partner twin"); // excluded by filter
             try (DirectoryReader reader = DirectoryReader.open(directory)) {
                 final TopTerms terms = terms(reader);
                 final TermLexicon lexicon = terms.lexicon();
                 final int pivot = lexicon.id("pivot");
-                final LexicalQuery.Atom atom = new LexicalQuery.Atom(
-                    "pivot", "pivot", new int[] {pivot}, false, false, false);
+                final int partner = lexicon.id("partner");
+                final LexicalQuery.Group group = new LexicalQuery.Group(
+                    "(pivot partner)", "(pivot partner)", List.of(
+                        new LexicalQuery.Atom("pivot", "pivot",
+                            new int[] {pivot}, false, false, false),
+                        new LexicalQuery.Atom("partner", "partner",
+                            new int[] {partner}, false, false, false)));
                 final LexicalQuery query = new LexicalQuery(lexicon,
-                    new LexicalQuery.Group("pivot", "pivot", List.of(atom)));
+                    new LexicalQuery.Group("(pivot partner)", "(pivot partner)", List.of(group)));
                 final FixedBitSet dated = new FixedBitSet(reader.maxDoc());
-                dated.set(0, 3);
-                final SeriesData data = new SeriesData(2000, 2002,
-                    new int[] {2000, 2001, 2002, 0}, dated, new int[] {1, 1, 1});
-                data.distribute(terms.termStats(), null);
+                dated.set(0, 4);
+                dated.set(5);
+                final FixedBitSet filter = new FixedBitSet(reader.maxDoc());
+                filter.set(0, 5);
+                final SeriesData data = new SeriesData(2000, 2004,
+                    new int[] {2000, 2001, 2002, 2004, 0, 2001}, dated,
+                    new int[] {1, 2, 1, 0, 1});
+                data.distribute(terms.termStats(), filter);
 
                 final HistoNeighbors.Result result = HistoNeighbors.find(reader, query,
-                    terms.termStats(), data, null, 10, 1, 3);
+                    terms.termStats(), data, filter, 10);
                 assertTrue(result.eligible());
-                assertEquals(6L, result.freq());
+                assertEquals(14L, result.freq());
                 assertEquals(3, result.docs());
-                assertEquals(6L, result.population().termFreq(pivot));
-                assertEquals(3, result.population().docs(pivot));
-                assertEquals(7L, terms.termFreq(pivot));
+                assertEquals(3, result.occupiedYears());
+                assertEquals(8L, result.terms().termFreq(pivot));
+                assertEquals(2, result.terms().docs(pivot));
+                assertEquals(6L, result.terms().termFreq(partner));
+                assertEquals(10L, terms.termFreq(pivot));
 
-                assertSame(result.positive().termFreqRef(), result.negative().termFreqRef());
-                final TermEntry positive = find(result.positive(), "positive");
-                final TermEntry negative = find(result.negative(), "negative");
-                assertEquals(6L, positive.freq());
-                assertEquals(3L, positive.docs());
-                assertEquals(8L, positive.fieldFreq());
-                assertEquals(3, result.years(positive.termId()));
-                assertEquals(1d, positive.score(), 1e-10);
-                assertEquals(-1d, negative.score(), 1e-10);
+                final long[] pooled = {2, 5, 7, 0, 0};
+                final TermEntry twin = find(result.terms(), "twin");
+                assertEquals("twin", result.terms().entry(0).form());
+                assertEquals(14L, twin.freq());
+                assertEquals(3L, twin.docs());
+                assertEquals(16L, twin.fieldFreq());
+                assertEquals(3, result.years(twin.termId()));
+                assertEquals(1d, twin.score(), 1e-12);
+                final TermEntry pivotEntry = find(result.terms(), "pivot");
+                assertEquals(expectedSimilarity(pooled, new long[] {2, 0, 6, 0, 0},
+                    data.tokens(), 4), pivotEntry.score(), 1e-12);
+                final TermEntry partnerEntry = find(result.terms(), "partner");
+                assertEquals(expectedSimilarity(pooled, new long[] {0, 5, 1, 0, 0},
+                    data.tokens(), 4), partnerEntry.score(), 1e-12);
+                final TermEntry rare = find(result.terms(), "rare");
+                assertEquals(1L, rare.freq());
+                assertEquals(1, result.years(rare.termId()));
+                assertEquals(expectedSimilarity(pooled, new long[] {0, 1, 0, 0, 0},
+                    data.tokens(), 4), rare.score(), 1e-12);
+                for (final TermEntry term : result.terms()) {
+                    assertFalse("inverse".equals(term.form()));
+                    assertTrue(term.score() > 0d && term.score() <= 1d);
+                }
+                assertEquals(16L, result.terms().termFreq(lexicon.id("inverse")));
+
+                final SeriesData singleYear = new SeriesData(2000, 2004,
+                    new int[] {2000, 2001, 2002, 2004, 0, 2001}, dated,
+                    new int[] {1, 2, 1, 0, 1});
+                final FixedBitSet oneDoc = new FixedBitSet(reader.maxDoc());
+                oneDoc.set(0);
+                singleYear.distribute(terms.termStats(), oneDoc);
+                final HistoNeighbors.Result undefined = HistoNeighbors.find(reader, query,
+                    terms.termStats(), singleYear, oneDoc, 10);
+                assertFalse(undefined.eligible());
+                assertEquals(0, undefined.terms().size());
+                assertEquals(2L, undefined.freq());
             }
         }
     }
@@ -214,6 +257,55 @@ public class RankedTopTermsTest
                 writer.addDocument(doc);
             }
         }
+    }
+
+    /**
+     * Reference calculation using the direct Jensen–Shannon definition.
+     * @param focus pooled focus occurrences by year
+     * @param candidate candidate occurrences by year
+     * @param population dated reference tokens by year
+     * @param docs total dated reference documents
+     * @return Jensen–Shannon similarity
+     */
+    private static double expectedSimilarity(final long[] focus, final long[] candidate,
+            final long[] population, final int docs)
+    {
+        final double[] p = referenceProfile(focus, population, docs);
+        final double[] q = referenceProfile(candidate, population, docs);
+        double divergence = 0d;
+        for (int i = 0; i < p.length; i++) {
+            final double m = (p[i] + q[i]) / 2d;
+            if (p[i] > 0d) divergence += p[i] * Math.log(p[i] / m);
+            if (q[i] > 0d) divergence += q[i] * Math.log(q[i] / m);
+        }
+        return 1d - divergence / (2d * Math.log(2d));
+    }
+
+    /**
+     * Independently builds a probability distribution of positive keyness.
+     * @param counts lexical occurrences by year
+     * @param population reference tokens by year
+     * @param docs total dated reference documents
+     * @return normalized keyness profile
+     */
+    private static double[] referenceProfile(final long[] counts, final long[] population,
+            final int docs)
+    {
+        final long total = Arrays.stream(population).sum();
+        final long cf = Arrays.stream(counts).sum();
+        final SimpleMaths scorer = new SimpleMaths();
+        scorer.corpus(total, docs);
+        final double[] values = new double[counts.length];
+        double sum = 0d;
+        for (int i = 0; i < values.length; i++) {
+            if (population[i] == 0 || counts[i] == 0) continue;
+            scorer.focus(population[i], 0);
+            final double score = scorer.score(counts[i], cf, 0);
+            if (score > 1d) values[i] = Math.log(score);
+            sum += values[i];
+        }
+        for (int i = 0; i < values.length; i++) values[i] /= sum;
+        return values;
     }
 
     /**

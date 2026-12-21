@@ -1,9 +1,7 @@
 package com.github.oeuvres.alix.lucene.terms;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
 import java.util.PriorityQueue;
@@ -18,34 +16,36 @@ import org.apache.lucene.util.FixedBitSet;
 
 import com.github.oeuvres.alix.lucene.output.SeriesData;
 import com.github.oeuvres.alix.lucene.query.LexicalQuery;
-import com.github.oeuvres.alix.lucene.terms.TermLexicon.TermFlag;
+import com.github.oeuvres.alix.lucene.terms.KeynessScorer.SimpleMaths;
 
 /**
- * Finds positive and negative chronological neighbors of lexical populations.
- * Similarity is Pearson correlation of annual relative frequencies over bins
- * with a nonzero reference token population. Actual zeros are observations;
- * empty reference bins are excluded. Both candidates and focuses require
- * minimum lexical support and a nonconstant profile.
+ * Ranks terms by Jensen–Shannon similarity of their chronological keyness
+ * profiles. Each populated bin is a Simple Maths focus against the remaining
+ * dated reference population. Positive log ratios are L1-normalized to obtain
+ * probability distributions; underrepresentation has zero mass.
  *
- * <p>All focuses share one traversal of the candidate vocabulary and its
- * frequency postings. Only the current candidate profile and bounded result
- * queues are retained; no term-by-year matrix is constructed.</p>
+ * <p>Query pivots are pooled before scoring, counting each indexed occurrence
+ * once and each matching document once. The dated vocabulary is traversed
+ * once, with one reusable candidate profile and a bounded ranking queue.
+ * No term-by-year matrix, frequency threshold or minimum year coverage is
+ * required. Pivots participate in the ranking like other terms.</p>
  */
 public final class HistoNeighbors
 {
+    /** Converts the overlapping entropy sum to similarity in [0, 1]. */
+    private static final double INV_TWO_LOG_2 = 1d / (2d * Math.log(2d));
+
     /**
-     * Dated population and the two rankings of one focus.
-     * @param population dated term counts
-     * @param years occupied bins by term id
+     * Dated population and its single chronological ranking.
+     * @param terms ranked terms, also holding counts for the entire dated vocabulary
+     * @param years occupied bins by dense term id
      * @param freq focus occurrences
      * @param docs distinct focus documents
      * @param occupiedYears occupied focus bins
-     * @param eligible whether the focus can be correlated
-     * @param positive positive correlations
-     * @param negative negative correlations
+     * @param eligible whether the focus has positive keyness mass
      */
-    public record Result(TopTerms population, int[] years, long freq, int docs,
-            int occupiedYears, boolean eligible, TopTerms positive, TopTerms negative)
+    public record Result(TopTerms terms, int[] years, long freq, int docs,
+            int occupiedYears, boolean eligible)
     {
         /**
          * Returns the number of occupied bins of a term.
@@ -55,83 +55,81 @@ public final class HistoNeighbors
         public int years(final int termId) { return years[termId]; }
     }
 
-    /** Internal priority-queue entry, not a second public term-list format. */
-    private record Neighbor(int termId, double correlation) {}
+    /**
+     * Entry of the bounded ranking queue.
+     * @param termId dense field term id
+     * @param score Jensen–Shannon similarity
+     */
+    private record Neighbor(int termId, double score) {}
 
-    /** Greater absolute correlation first, then lower term id. */
+    /** Higher similarity first, then lower term id. */
     private static final Comparator<Neighbor> BEST = Comparator
-            .comparingDouble((Neighbor n) -> Math.abs(n.correlation())).reversed()
-            .thenComparingInt(Neighbor::termId);
+        .comparingDouble(Neighbor::score).reversed().thenComparingInt(Neighbor::termId);
 
     /** Prevents instantiation of this utility class. */
     private HistoNeighbors() {}
 
     /**
-     * Collects query series and finds their chronological neighbors.
+     * Collects a single lexical focus and ranks its chronological neighbors.
      * The reference data must already have been distributed with the supplied
      * filter and must not contain previously collected series.
      *
      * @param reader frozen index reader
-     * @param query resolved lexical populations
+     * @param query resolved lexical expression with exactly one top-level focus
      * @param stats statistics of the same text field and reader
      * @param data distributed reference population on the integer axis
      * @param filter eligible global document ids, or null
-     * @param limit maximum candidates per direction and focus
-     * @param minFreq minimum occurrences in eligible dated documents
-     * @param minYears minimum occupied chronological bins
-     * @return shared dated statistics and one ranking pair
+     * @param limit maximum number of ranked terms
+     * @return dated vocabulary counts and one ranked list
      * @throws IOException if postings cannot be read
      * @throws IllegalArgumentException if the arguments or fields are incompatible
      */
     public static Result find(final IndexReader reader, final LexicalQuery query,
             final TermStats stats, final SeriesData data, final FixedBitSet filter,
-            final int limit, final int minFreq, final int minYears) throws IOException
+            final int limit) throws IOException
     {
-        if (limit < 1 || minFreq < 1 || minYears < 1 || !data.series().isEmpty()
+        if (limit < 1 || !data.series().isEmpty() || query.root().children().size() != 1
                 || !query.field().equals(stats.field()) || stats.maxDoc() != reader.maxDoc()) {
             throw new IllegalArgumentException("Invalid chronological neighbor arguments");
         }
         HistoTerms.collect(reader, query, data, filter);
         final TermLexicon lexicon = query.lexicon();
         final long[] population = data.tokens();
-        final List<SeriesData.Series> series = data.series();
-        final List<Accumulator> focuses = new ArrayList<>(series.size());
-        if (query.root().children().size() != 1 || series.size() != 1) {
-            throw new IllegalArgumentException("Exactly one chronological focus is required");
-        }
-        boolean any = false;
-        for (final SeriesData.Series item : series) {
-            final long[] counts = item.tokens();
-            final Accumulator focus = new Accumulator(counts, population,
-                Arrays.stream(item.docs()).sum(), minFreq, minYears);
-            focuses.add(focus);
-            any |= focus.eligible;
-        }
-        // Collect the entire dated vocabulary once, independently of candidate
-        // eligibility, so the frequency population can be shared by all lists.
+        final long corpusTokens = Arrays.stream(population).sum();
+        final int corpusDocs = Arrays.stream(data.docs()).sum();
+        final SimpleMaths[] scorers = scorers(population, corpusTokens, corpusDocs);
+
+        // HistoTerms has already pooled distinct pivots in the single series.
+        final SeriesData.Series series = data.series().get(0);
+        final long[] focusCounts = series.tokens();
+        final long focusFreq = Arrays.stream(focusCounts).sum();
+        final int focusDocs = Arrays.stream(series.docs()).sum();
+        int focusYears = 0;
+        for (final long count : focusCounts) if (count > 0) focusYears++;
+        final double[] focusVector = new double[population.length];
+        final double focusMass = profile(focusCounts, focusFreq, focusDocs, population, corpusTokens, scorers, focusVector);
+        final boolean eligible = focusMass > 0d;
+        final Similarity similarity = eligible ? new Similarity(focusVector, focusMass) : null;
+
         final TopTerms dated = new TopTerms(stats, lexicon);
         final TopTerms.Population datedCounts = dated.beginPopulation();
         final long[] frequencies = datedCounts.termFreq();
         final int[] documents = datedCounts.termDocs();
         final int[] contexts = datedCounts.termContexts();
         final int[] coverage = new int[lexicon.vocabSize()];
-
-        final BitSet excluded = new BitSet(lexicon.vocabSize());
-        for (final int termId : query.termIds()) excluded.set(termId);
+        final PriorityQueue<Neighbor> queue = new PriorityQueue<>(BEST.reversed());
         final Terms terms = MultiTerms.getTerms(reader, query.field());
         if (terms == null || !terms.hasFreqs()) {
             throw new IllegalArgumentException("No indexed frequencies for field " + query.field());
         }
         final TermsEnum iterator = terms.iterator();
         PostingsEnum postings = null;
-        final long[] counts = new long[data.length()];
-        final double[] vector = new double[data.length()];
+        final long[] counts = new long[population.length];
+        final double[] vector = new double[population.length];
         int termId = 0;
         while (iterator.next() != null) {
-            // TermStats and TermLexicon use this same merged lexicographic order.
+            // TermStats and TermLexicon share this merged lexicographic order.
             termId++;
-            // Stopwords, pivots and low-frequency terms still contribute real
-            // population counts, although they are never ranked.
             Arrays.fill(counts, 0L);
             postings = iterator.postings(postings, PostingsEnum.FREQS);
             long freq = 0;
@@ -152,120 +150,142 @@ public final class HistoNeighbors
             documents[termId] = docs;
             contexts[termId] = docs; // one document is one context internally
             coverage[termId] = years;
-            if (!any || excluded.get(termId) || lexicon.has(termId, TermFlag.STOPWORD)
-                    || freq < minFreq || years < minYears || !normalize(counts, population, vector)) continue;
-            for (final Accumulator focus : focuses) {
-                if (!focus.eligible) continue;
-                double correlation = 0;
-                for (int i = 0; i < vector.length; i++) correlation += vector[i] * focus.vector[i];
-                correlation = Math.max(-1d, Math.min(1d, correlation));
-                if (correlation == 0d) continue;
-                final PriorityQueue<Neighbor> queue = correlation > 0 ? focus.positive : focus.negative;
-                final Neighbor candidate = new Neighbor(termId, correlation);
-                if (queue.size() < limit) queue.add(candidate);
-                else if (BEST.compare(candidate, queue.peek()) < 0) {
-                    queue.poll();
-                    queue.add(candidate);
-                }
+            if (!eligible || freq == 0) continue;
+
+            final double mass = profile(counts, freq, docs, population, corpusTokens, scorers, vector);
+            if (!(mass > 0d)) continue;
+            final double score = similarity.score(vector, mass);
+            if (!(score > 0d)) continue;
+
+            // Equal scores keep the earlier (lower) term id.
+            if (queue.size() < limit) queue.add(new Neighbor(termId, score));
+            else if (score > queue.peek().score()) {
+                queue.poll();
+                queue.add(new Neighbor(termId, score));
             }
         }
-        final int docs = Arrays.stream(data.docs()).sum();
-        datedCounts.complete(Arrays.stream(population).sum(), docs, docs);
-        final Accumulator focus = focuses.get(0);
-        return new Result(dated, coverage, focus.freq, focus.docs, focus.years, focus.eligible,
-            ranking(dated, focus.positive), ranking(dated, focus.negative));
-    }
-
-    /**
-     * Centers and L2-normalizes relative frequencies over populated bins.
-     * The inner product of two such vectors is their Pearson correlation.
-     *
-     * @param counts lexical occurrences per bin
-     * @param population reference token counts per bin
-     * @param vector destination vector
-     * @return true when there is a nonconstant profile over at least three bins
-     */
-    private static boolean normalize(final long[] counts, final long[] population, final double[] vector)
-    {
-        int n = 0;
-        double mean = 0;
-        double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < vector.length; i++) {
-            vector[i] = 0;
-            if (population[i] <= 0) continue;
-            final double value = (double) counts[i] / population[i];
-            vector[i] = value;
-            mean += value;
-            min = Math.min(min, value);
-            max = Math.max(max, value);
-            n++;
-        }
-        if (n < 3 || min == max) return false;
-        mean /= n;
-        double sumSquares = 0;
-        for (int i = 0; i < vector.length; i++) {
-            if (population[i] <= 0) continue;
-            vector[i] -= mean;
-            sumSquares += vector[i] * vector[i];
-        }
-        if (!(sumSquares > 0)) return false;
-        final double norm = Math.sqrt(sumSquares);
-        for (int i = 0; i < vector.length; i++) vector[i] /= norm;
-        return true;
-    }
-
-    /**
-     * Creates a ranking without duplicating the dated population arrays.
-     * @param population dated counts
-     * @param queue bounded candidate queue
-     * @return ordered ranked terms with signed correlation scores
-     */
-    private static TopTerms ranking(final TopTerms population, final PriorityQueue<Neighbor> queue)
-    {
+        datedCounts.complete(corpusTokens, corpusDocs, corpusDocs);
         final List<Neighbor> ordered = queue.stream().sorted(BEST).toList();
         final int[] ids = new int[ordered.size()];
         final double[] scores = new double[ordered.size()];
         for (int rank = 0; rank < ids.length; rank++) {
             ids[rank] = ordered.get(rank).termId();
-            scores[rank] = ordered.get(rank).correlation();
+            scores[rank] = ordered.get(rank).score();
         }
-        return population.forkPopulation().setOrderedRanking(ids, scores, null);
+        dated.setOrderedRanking(ids, scores, null);
+        return new Result(dated, coverage, focusFreq, focusDocs, focusYears, eligible);
     }
 
-    /** Request-local focus profile and its bounded ranking queues. */
-    private static final class Accumulator
+    /**
+     * Builds the unnormalized positive log Simple Maths profile. Every bin is
+     * overwritten so the destination can be reused between candidates.
+     *
+     * @param counts lexical occurrences per bin
+     * @param freq lexical occurrences in the dated reference population
+     * @param docs distinct documents containing the lexical population
+     * @param population dated reference tokens per bin
+     * @param corpusTokens total dated reference tokens
+     * @param scorers configured scorer by bin, null for degenerate comparisons
+     * @param vector destination for nonnegative log ratios
+     * @return total positive keyness mass, zero for an undefined profile
+     */
+    private static double profile(final long[] counts, final long freq, final int docs,
+            final long[] population, final long corpusTokens,
+            final SimpleMaths[] scorers, final double[] vector)
     {
-        final long freq;
-        final int docs;
-        final int years;
-        final boolean eligible;
-        final double[] vector;
-        final PriorityQueue<Neighbor> positive = new PriorityQueue<>(BEST.reversed());
-        final PriorityQueue<Neighbor> negative = new PriorityQueue<>(BEST.reversed());
+        double mass = 0d;
+        for (int i = 0; i < vector.length; i++) {
+            double value = 0d;
+            // Compare count margins first: exact independence must not
+            // acquire positive mass from floating-point rate multiplication.
+            if (counts[i] > 0 && scorers[i] != null
+                    && counts[i] * (double) corpusTokens > freq * (double) population[i]) {
+                final double ratio = scorers[i].score(counts[i], freq, docs);
+                if (ratio > 1d && Double.isFinite(ratio)) value = Math.log(ratio);
+            }
+            vector[i] = value;
+            mass += value;
+        }
+        return mass;
+    }
+
+    /**
+     * Configures exactly one Simple Maths scorer per nondegenerate bin.
+     * All use the same dated corpus and the default specificity and smoothing.
+     *
+     * @param population reference token counts per bin
+     * @param corpusTokens total dated reference tokens
+     * @param corpusDocs total dated reference documents
+     * @return scorers indexed by bin, null for empty or all-corpus bins
+     */
+    private static SimpleMaths[] scorers(final long[] population, final long corpusTokens,
+            final int corpusDocs)
+    {
+        final SimpleMaths[] scorers = new SimpleMaths[population.length];
+        if (corpusTokens <= 0 || corpusDocs <= 0) return scorers;
+        for (int i = 0; i < scorers.length; i++) {
+            if (population[i] <= 0 || population[i] >= corpusTokens) continue;
+            final SimpleMaths scorer = new SimpleMaths();
+            scorer.corpus(corpusTokens, corpusDocs);
+            scorer.focus(population[i], 0);
+            scorers[i] = scorer;
+        }
+        return scorers;
+    }
+
+    /**
+     * Prepared focus for exact Jensen–Shannon similarity, using only
+     * dimensions with positive mass in both profiles.
+     */
+    private static final class Similarity
+    {
+        private final int[] indices;
+        private final double[] p;
+        private final double[] pLogP;
 
         /**
-         * Builds a normalized focus profile and evaluates its lexical support.
-         * @param counts focus occurrences per bin
-         * @param population reference token counts per bin
-         * @param docs distinct documents containing the focus
-         * @param minFreq minimum frequency
-         * @param minYears minimum occupied bins
+         * Normalizes the focus and caches its positive coordinates and entropy
+         * contributions.
+         * @param vector nonnegative, unnormalized focus
+         * @param mass positive sum of the focus values
          */
-        Accumulator(final long[] counts, final long[] population, final int docs,
-                final int minFreq, final int minYears)
+        private Similarity(final double[] vector, final double mass)
         {
-            this.docs = docs;
-            long sum = 0;
-            int occupied = 0;
-            for (int i = 0; i < population.length; i++) {
-                if (population[i] <= 0 || counts[i] <= 0) continue;
-                sum += counts[i];
-                occupied++;
+            int size = 0;
+            for (final double value : vector) if (value > 0d) size++;
+            indices = new int[size];
+            p = new double[size];
+            pLogP = new double[size];
+            int pos = 0;
+            for (int i = 0; i < vector.length; i++) {
+                if (vector[i] <= 0d) continue;
+                final double value = vector[i] / mass;
+                indices[pos] = i;
+                p[pos] = value;
+                pLogP[pos] = value * Math.log(value);
+                pos++;
             }
-            freq = sum;
-            years = occupied;
-            vector = new double[population.length];
-            eligible = freq >= minFreq && years >= minYears && normalize(counts, population, vector);
+        }
+
+        /**
+         * Computes one minus Jensen–Shannon divergence divided by ln(2).
+         * Candidate values are normalized on demand only at shared positive
+         * coordinates; the denominator includes their entire positive profile.
+         * @param vector unnormalized candidate
+         * @param mass positive sum of all candidate values
+         * @return similarity in [0, 1], zero for disjoint supports
+         */
+        private double score(final double[] vector, final double mass)
+        {
+            double sum = 0d;
+            for (int i = 0; i < indices.length; i++) {
+                final double value = vector[indices[i]];
+                if (value <= 0d) continue;
+                final double q = value / mass;
+                final double pq = p[i] + q;
+                sum += pq * Math.log(pq) - pLogP[i] - q * Math.log(q);
+            }
+            return Math.max(0d, Math.min(1d, sum * INV_TWO_LOG_2));
         }
     }
 }

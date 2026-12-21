@@ -22,24 +22,21 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * {@code /{index}/chrononeighbors.json}: finds lexical populations with
- * synchronous or inverse annual relative-frequency profiles. Uses the same
- * text, numeric axis and type/tag filters as Chronoterms; year bounds are
+ * {@code /{index}/chroneighbors.json}: ranks terms by Jensen–Shannon
+ * similarity of chronological Simple Maths profiles. Uses the same text,
+ * numeric axis and type/tag filters as Chronoterms; year bounds are
  * intentionally ignored. Exactly one query focus is accepted.
  *
- * <p>Data contains pivots, terms (positive correlations), and negative.
- * Counts refer to dated documents; field counts refer to the whole field.
- * Scores are signed Pearson correlations.</p>
+ * <p>Data contains pivots and ranked terms. Counts refer to dated documents;
+ * field counts refer to the whole field. Scores are similarities in [0, 1].</p>
  */
 public final class OpChroneighbors extends Op
 {
-    /** Initial experimental minimum support in the selected corpus. */
-    private static final int MIN_FREQ = 20;
-    private static final int MIN_YEARS = 3;
+    /** Default number of ranked terms. */
     private static final int TERMS_DEFAULT_CHRONO = 20;
 
     /**
-     * Resolves one lexical focus and writes positive and negative correlations.
+     * Resolves one lexical focus and writes its chronological neighbors.
      * @param index target index
      * @param request servlet request
      * @param response servlet response
@@ -73,10 +70,9 @@ public final class OpChroneighbors extends Op
             return;
         }
         final int limit = pars.getInt(TERMS, TERMS_RANGE, TERMS_DEFAULT_CHRONO);
-        meta.put("metric", "pearson");
+        meta.put("metric", "jensen-shannon");
+        meta.put("keyness", "simple");
         meta.put("freqScope", "dated");
-        meta.put("minFreq", MIN_FREQ);
-        meta.put("minYears", MIN_YEARS);
         final HistoNeighbors.Result result;
         if (query == null) result = null;
         else {
@@ -86,7 +82,7 @@ public final class OpChroneighbors extends Op
             final SeriesData data = flucYear.seriesData();
             data.distribute(flucText.termStats(), filter);
             result = HistoNeighbors.find(index.reader(), query, flucText.termStats(),
-                    data, filter, limit, MIN_FREQ, MIN_YEARS);
+                    data, filter, limit);
         }
 
         try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter())) {
@@ -99,7 +95,7 @@ public final class OpChroneighbors extends Op
             if (result != null) {
                 for (final int id : query.termIds()) {
                     json.beginObject();
-                    TermsUtil.pivotFields(json, result.population(), id, false);
+                    TermsUtil.pivotFields(json, result.terms(), id, false);
                     json.name("years").value(result.years(id));
                     json.endObject();
                 }
@@ -111,9 +107,7 @@ public final class OpChroneighbors extends Op
                 json.name("years").value(result.occupiedYears());
                 json.name("eligible").value(result.eligible());
             }
-            TermsUtil.rankedList(json, "terms", result == null ? null : result.positive(), false,
-                    result == null ? null : result.years());
-            TermsUtil.rankedList(json, "negative", result == null ? null : result.negative(), false,
+            TermsUtil.rankedList(json, "terms", result == null ? null : result.terms(), false,
                     result == null ? null : result.years());
             json.endObject();
             json.endObject();
