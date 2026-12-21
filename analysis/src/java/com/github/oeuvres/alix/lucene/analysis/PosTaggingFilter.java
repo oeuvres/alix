@@ -70,11 +70,22 @@ import opennlp.tools.util.Sequence;
 /**
  * Completes unassigned POS annotations in sentence-sized chunks.
  * Existing grammatical tags constrain decoding without being overwritten.
- * Lowercase model input is limited to sentence starts; grammatical constraints
- * may also use lowercase lexical evidence inside sentences.
- * Exact-case lexical evidence and protected names take precedence. Internal
- * capitalization remains visible to the model, even for unknown proper names.
- * Attested grammatical readings constrain decoding, including ambiguous readings.
+ * <p>Never lowercase a sentence-initial word for the statistical model.
+ * Capitalization is a feature learned by OpenNLP, not noise to be removed:
+ * in a Rougemont concordance experiment, 83 of 85 occurrences of initial
+ * {@code Or} were tagged CCONJ as written, but none were tagged CCONJ after
+ * lowercasing. The opposite bias also exists: the model often predicts PROPN
+ * for capitalized ordinary verbs such as {@code Allons} and {@code Voyez}.
+ * Correct this bias with lexical POS constraints, not by changing the model
+ * input. Lowercase spelling is used for dictionary lookup only.</p>
+ *
+ * <p>Exact-case lexical evidence and protected names take precedence.
+ * Existing grammatical constraints are retained. For an ordinary title-case
+ * word at a genuine sentence start, exclusively verbal lexical evidence
+ * (VERB, or VERB and AUX) also constrains decoding. Ambiguous nominal/verbal
+ * readings do not acquire a new constraint. There is no assumption that an
+ * unknown capitalized word cannot be a proper name.</p>
+ *
  * Unresolved listed dotted abbreviations and personal initials retain
  * their spelling and remain unassigned (TOKEN). They may participate in model
  * context but no predicted POS is written back for them.
@@ -269,7 +280,7 @@ public class PosTaggingFilter extends TokenFilter
     }
 
     /**
-     * Identifies grammatical categories eligible for uppercase preparation.
+     * Identifies categories eligible for grammatical constraints.
      * @param pos unique lexical base POS, possibly null
      * @return true for the selected grammatical categories
      */
@@ -280,47 +291,43 @@ public class PosTaggingFilter extends TokenFilter
     }
 
     /**
-     * Tests for a POS-specific common lexical reading of an ambiguous form.
-     * @param formId interned lowercase form
-     * @return true if at least one ordinary lexical POS is attested
-     */
-    private boolean hasCommon(final int formId)
-    {
-        for (final Upos tag : STANDARD_POS) {
-            if (isCommon(tag) && lexicon.lemmaId(formId, tag.ordinal()) >= 0) return true;
-        }
-        return false;
-    }
-
-    /**
-     * Returns attested POS constraints for a grammatical candidate. A lexical
-     * homograph outside the grammatical resource is constrained only when all
-     * its attested readings are grammatical. No first-reading preference is used.
+     * Returns lexical POS constraints without selecting a dictionary's first reading.
+     * Grammatical words retain the existing policy; exclusively verbal readings
+     * are additionally eligible at capitalized sentence starts.
      * @param formId interned lexical form
-     * @param word lookup spelling
+     * @param spelling dictionary lookup spelling
+     * @param initialVerb whether exclusively verbal readings may constrain decoding
      * @return admissible labels, or null for unrestricted decoding
      */
-    private String[] grammaticalTags(final int formId, final String word)
+    private String[] allowedLexicalTags(final int formId, final String spelling,
+        final boolean initialVerb)
     {
         if (formId < 0 || lexicon.lemmaId(formId, PROPN.ordinal()) >= 0) return null;
         final int unique = lexicon.uniquePos(formId);
         if (unique > 0) {
             final Upos tag = Upos.get(unique);
-            return tag != null && isGrammatical(tag.base()) ? new String[] {tag.base().name()} : null;
+            if (tag == null || tag.base() == null) return null;
+            final Upos base = tag.base();
+            return isGrammatical(base) || (initialVerb && base == Upos.VERB)
+                ? new String[] {base.name()} : null;
         }
         if (unique != LemmaLexicon.AMBIGUOUS_POS) return null;
         final String[] labels = new String[STANDARD_POS.length];
         int count = 0;
         boolean grammatical = false;
         boolean other = false;
+        boolean verbal = true;
         for (final Upos tag : STANDARD_POS) {
             if (lexicon.lemmaId(formId, tag.ordinal()) < 0) continue;
             if (!isCommon(tag)) return null;
             labels[count++] = tag.name();
             if (isGrammatical(tag)) grammatical = true;
             else other = true;
+            if (tag != Upos.VERB && tag != Upos.AUX) verbal = false;
         }
-        if (!grammatical || (other && (gramwords == null || !gramwords.contains(word)))) return null;
+        if (count == 0) return null;
+        if (initialVerb && verbal) return Arrays.copyOf(labels, count);
+        if (!grammatical || (other && (gramwords == null || !gramwords.contains(spelling)))) return null;
         return Arrays.copyOf(labels, count);
     }
 
@@ -378,53 +385,32 @@ public class PosTaggingFilter extends TokenFilter
     }
 
     /**
-     * Prepares lexical model input without altering the surface token.
-     * @param word model input word
-     * @param allowedTags parallel admissible POS constraints
-     * @param index model token index
+     * Resolves lexical POS constraints without modifying the model input.
+     * Exact-case lexical evidence takes precedence over lowercase lookup.
+     * @param word original model input word
      * @param queueIndex original buffered token index
-     * @param atSentenceStart whether the token begins a sentence
-     * @return prepared model input
+     * @param atSentenceStart whether the token begins a real sentence
+     * @return admissible labels, or null for unrestricted decoding
      */
-    private String prepareWord(final String word, final String[][] allowedTags,
-        final int index, final int queueIndex, final boolean atSentenceStart)
+    private String[] lexicalTags(final String word, final int queueIndex,
+        final boolean atSentenceStart)
     {
-        if (lexicon == null || word.isEmpty()) return word;
+        if (lexicon == null || word.isEmpty()) return null;
         final boolean capitalized = Character.isUpperCase(word.charAt(0))
             || Character.isTitleCase(word.charAt(0));
         if ((capitalized && propn != null && propn.contains(word))
-                || (ucwords != null && ucwords.contains(word))) return word;
+                || (ucwords != null && ucwords.contains(word))) return null;
         final int exact = lexicon.ord(word);
-        if (lexicon.lemmaId(exact, PROPN.ordinal()) >= 0) return word;
-        if (!capitalized) {
-            allowedTags[index] = grammaticalTags(exact, word);
-            return word;
+        if (lexicon.lemmaId(exact, PROPN.ordinal()) >= 0) return null;
+        final boolean initialVerb = atSentenceStart && titlecaseAt(queueIndex);
+        String spelling = word;
+        int formId = exact;
+        if (capitalized && lexicon.uniquePos(exact) == LemmaLexicon.ANY_POS) {
+            spelling = word.toLowerCase(Locale.ROOT);
+            formId = lexicon.ord(spelling);
         }
-        if (lexicon.uniquePos(exact) != LemmaLexicon.ANY_POS) {
-            allowedTags[index] = grammaticalTags(exact, word);
-            if (nameParticle(allowedTags[index], queueIndex)) allowedTags[index] = null;
-            return word;
-        }
-        final String lower = word.toLowerCase(Locale.ROOT);
-        final int formId = lexicon.ord(lower);
-        final int posId = lexicon.uniquePos(formId);
-        if (posId == LemmaLexicon.ANY_POS || lexicon.lemmaId(formId, PROPN.ordinal()) >= 0) return word;
-        allowedTags[index] = grammaticalTags(formId, lower);
-        if (allowedTags[index] != null) {
-            if (nameParticle(allowedTags[index], queueIndex)) {
-                allowedTags[index] = null;
-                return word;
-            }
-            // Constrain POS without hiding internal capitalization from the model.
-            return atSentenceStart ? lower : word;
-        }
-        if (!atSentenceStart) return word;
-        // Preserve the established case policy for open-class homographs.
-        final Upos lexical = posId > 0 ? Upos.get(posId) : null;
-        final Upos base = lexical == null ? null : lexical.base();
-        if (base != null && !isCommon(base)) return word;
-        if (base == null && !hasCommon(formId)) return word;
-        return lower;
+        final String[] labels = allowedLexicalTags(formId, spelling, initialVerb);
+        return capitalized && nameParticle(labels, queueIndex) ? null : labels;
     }
 
     /**
@@ -523,11 +509,11 @@ public class PosTaggingFilter extends TokenFilter
                 && (isAbbreviation(term, i) || ((ucwords == null || !ucwords.contains(term)) && isInitial(term)));
             if (neutral) keywordAtt.setKeyword(true);
             final boolean keyword = keywordAtt.isKeyword();
-            String word = keyword && lemma.length() != 0 ? lemma.value() : term.toString();
+            final String word = keyword && lemma.length() != 0 ? lemma.value() : term.toString();
             allowedTags[count] = base == null ? null : new String[] {base.name()};
             if (tag == TOKEN && !keyword && (lemma.length() == 0
                     || NumberFilter.numericCandidate(lemma) != null)) {
-                word = prepareWord(word, allowedTags, count, i, atSentenceStart);
+                allowedTags[count] = lexicalTags(word, i, atSentenceStart);
             }
             if (tag == TOKEN && !neutral) {
                 queueToTagIndex[i] = count;

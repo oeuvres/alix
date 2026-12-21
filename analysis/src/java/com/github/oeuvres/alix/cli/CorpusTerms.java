@@ -43,7 +43,10 @@ import static com.github.oeuvres.alix.lucene.analysis.tokenattributes.TokenFlags
  * and excludes nonwords and configured noise tokens.
  * Frequencies count all canonical forms, preserving their case, and distinct input files.
  * A companion -forms.tsv aggregates forms independently of UPOS.
- * A companion -inflected.tsv counts analyzed surface forms by canonical term and UPOS.
+ * A companion -inflected.tsv counts case-folded noun forms by canonical term and UPOS.
+ * A companion -capitalized.tsv counts case-preserving capital-initial forms by
+ * canonical term, UPOS and sentence position. This diagnostic is independent
+ * of the noun experiment and includes grammatical words.
  * TSV strings use backslash escaping for controls and literal backslashes.
  */
 public final class CorpusTerms
@@ -53,6 +56,9 @@ public final class CorpusTerms
 
     /** Frequency key for an observed surface form and its canonical analysis. */
     private record Inflected(String form, String term, Upos pos) {}
+
+    /** Observed capitalized spelling, canonical analysis and sentence position. */
+    private record Capitalized(Inflected entry, boolean initial) {}
 
     /** Accumulates occurrences and distinct input files in traversal order. */
     private static final class Counts
@@ -95,7 +101,7 @@ public final class CorpusTerms
     /**
      * Analyzes the configured corpus and exports occurrence and file frequencies
      * by term and UPOS, and independently by canonical term in a companion file.
-     * Also exports analyzed inflected forms by canonical term and UPOS.
+     * Also exports noun forms and a separate capitalized-form diagnostic.
      * All exports are ordered by decreasing frequency, then their lexical keys.
      * @param args configuration XML path and optional frequency TSV path
      * @throws IOException if input, transformation, analysis or writing fails
@@ -116,12 +122,14 @@ public final class CorpusTerms
         final Map<TermPos, Counts> frequencies = new HashMap<>();
         final Map<String, Counts> forms = new HashMap<>();
         final Map<Inflected, Counts> inflected = new HashMap<>();
+        final Map<Capitalized, Counts> capitalized = new HashMap<>();
         final Set<Path> seen = new HashSet<>();
         final Path outPath = args.length > 1 ? Path.of(args[1])
             : configPath.resolveSibling(config.name + "-" + field + "-terms.tsv");
         final String stem = outPath.getFileName().toString().replaceFirst("\\.tsv$", "");
         final Path formsPath = outPath.resolveSibling(stem + "-forms.tsv");
         final Path inflectedPath = outPath.resolveSibling(stem + "-inflected.tsv");
+        final Path capitalizedPath = outPath.resolveSibling(stem + "-capitalized.tsv");
 
         try (FrenchAnalyzer analyzer = FrenchAnalyzer.build(config, report)) {
             report.info(config.toString());
@@ -140,10 +148,18 @@ public final class CorpusTerms
                         // Shared token control flags, including lexical rejection.
                         final FlagsAttribute flagsAtt = tokens.addAttribute(FlagsAttribute.class);
                         tokens.reset();
+                        boolean sentenceStart = true;
                         while (tokens.incrementToken()) {
                             final Upos pos = Upos.get(posAtt.getPos());
                             if (pos == null) {
                                 throw new IllegalStateException("Invalid upstream POS: " + posAtt.getPos());
+                            }
+                            // Track sentence position before exclusions: a discarded word
+                            // still consumes the initial position. Opening punctuation does not.
+                            if (isSentenceBoundary(pos)) sentenceStart = true;
+                            final boolean initial = sentenceStart;
+                            if (pos != Upos.XML && !pos.isA(Upos.PUNCT) && term.length() != 0) {
+                                sentenceStart = false;
                             }
                             // Global exclusions: change here to include rejected tokens in all exports.
                             if (pos == Upos.XML || (flagsAtt.getFlags() & NONWORD) != 0) continue;
@@ -155,6 +171,12 @@ public final class CorpusTerms
                             // Count canonical terms with and without grammatical distinctions.
                             frequencies.computeIfAbsent(new TermPos(canonical, pos), k -> new Counts()).add(file);
                             forms.computeIfAbsent(canonical, k -> new Counts()).add(file);
+                            // Independent diagnostic: retain case and sentence position.
+                            if (isCapitalizedLexical(term, pos)) {
+                                final Inflected entry = new Inflected(term.toString(), canonical, pos);
+                                capitalized.computeIfAbsent(new Capitalized(entry, initial),
+                                    k -> new Counts()).add(file);
+                            }
                             // Inflected export only: exclude non-lexical categories.
                             // Keep identity pairs and unresolved forms for vocabulary diagnostics.
                             // Fold case for frequency aggregation only; preserve proper names.
@@ -209,14 +231,27 @@ public final class CorpusTerms
                         .thenComparing(e -> e.getKey().pos().name()))
                     .toList()) {
                 final Inflected key = entry.getKey();
-                out.write(escapeTsv(key.form()));
-                out.write('\t');
-                out.write(escapeTsv(key.term()));
-                out.write('\t');
-                out.write(key.pos().name());
+                writeInflectedKey(out, key);
                 entry.getValue().write(out);
             }
         }
+        try (BufferedWriter out = Files.newBufferedWriter(capitalizedPath, StandardCharsets.UTF_8)) {
+            out.write("form\tlemma\tupos\tinitial\toccs\tfiles\n");
+            for (Map.Entry<Capitalized, Counts> entry : capitalized.entrySet().stream()
+                    .sorted(Comparator.<Map.Entry<Capitalized, Counts>>comparingLong(e -> e.getValue().occs).reversed()
+                        .thenComparing(e -> e.getKey().entry().form())
+                        .thenComparing(e -> e.getKey().entry().term())
+                        .thenComparing(e -> e.getKey().entry().pos().name())
+                        .thenComparing(e -> e.getKey().initial()))
+                    .toList()) {
+                final Capitalized key = entry.getKey();
+                writeInflectedKey(out, key.entry());
+                out.write('\t');
+                out.write(Boolean.toString(key.initial()));
+                entry.getValue().write(out);
+            }
+        }
+        report.info(capitalizedPath + ": " + capitalized.size() + " capitalized analyses written");
         report.info(inflectedPath + ": " + inflected.size() + " form/term/UPOS triples written");
         report.info(outPath + ": " + frequencies.size() + " term/UPOS pairs written");
         report.info(formsPath + ": " + forms.size() + " canonical forms written");
@@ -285,6 +320,31 @@ public final class CorpusTerms
     }
 
     /**
+     * Tests for a capital-initial lexical form, including unresolved words.
+     * @param term analyzed surface spelling
+     * @param pos resolved grammatical category
+     * @return true for a capital-initial form outside non-lexical categories
+     */
+    private static boolean isCapitalizedLexical(final CharSequence term, final Upos pos)
+    {
+        if (term.length() == 0 || pos.isA(Upos.PUNCT) || pos.isA(Upos.SYM)
+                || pos.isA(Upos.NUM)) return false;
+        final int first = Character.codePointAt(term, 0);
+        return Character.isUpperCase(first) || Character.isTitleCase(first);
+    }
+
+    /**
+     * Tests the sentence boundaries used by the POS tagging filter.
+     * @param pos observed grammatical category
+     * @return true at a sentence or structural boundary
+     */
+    private static boolean isSentenceBoundary(final Upos pos)
+    {
+        return pos == Upos.PUNCTsent || pos == Upos.PUNCTpara
+            || pos == Upos.PUNCTsection || pos == Upos.PUNCTstruct;
+    }
+
+    /**
      * Compiles the optional corpus stylesheet once.
      * @param config loaded corpus configuration
      * @return compiled stylesheet, or null if none is configured
@@ -342,6 +402,22 @@ public final class CorpusTerms
             year = 10 * year + c - '0';
         }
         return year >= 1800 && year <= 2099;
+    }
+
+    /**
+     * Writes the common spelling, canonical term and UPOS columns.
+     * @param out TSV writer
+     * @param key analyzed form
+     * @throws IOException if writing fails
+     */
+    private static void writeInflectedKey(final BufferedWriter out, final Inflected key)
+        throws IOException
+    {
+        out.write(escapeTsv(key.form()));
+        out.write('\t');
+        out.write(escapeTsv(key.term()));
+        out.write('\t');
+        out.write(key.pos().name());
     }
 
 }
