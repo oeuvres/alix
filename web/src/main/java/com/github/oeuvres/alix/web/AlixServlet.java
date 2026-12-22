@@ -621,6 +621,7 @@ public class AlixServlet extends HttpServlet
         ops.put("snippets", new OpSnippets());
         ops.put("suggest", new OpSuggest());
         ops.put("terms", new OpTerms());
+        ops.put("toc", new OpToc());
     }
 
 

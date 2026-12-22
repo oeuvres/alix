@@ -20,10 +20,30 @@
   <!-- keep xml indent or toc will be… compact -->
   <xsl:output xmlns:h="http://www.w3.org/1999/xhtml" indent="yes" encoding="UTF-8" method="xml" omit-xml-declaration="yes"
     suppress-indentation="
-    h:p h:span h:a h:abbr h:em h:i h:b h:strong
-    h:small h:data h:code h:sub h:sup
-    h:h1 h:h2 h:h3 h:h4 h:h5 h:h6
-    h:td h:th h:dt h:dd
+      h:a
+      h:abbr
+      h:b
+      h:code
+      h:data
+      h:dd
+      h:dt
+      h:em
+      h:h1
+      h:h2
+      h:h3
+      h:h4
+      h:h5
+      h:h6
+      h:i
+      h:li
+      h:p
+      h:small
+      h:span
+      h:strong
+      h:sub
+      h:sup
+      h:td
+      h:th
     "
   />
   <!-- chapter split policy -->
