@@ -83,7 +83,7 @@ public final class OpChroneighbors extends Op
             final SeriesData data = flucYear.seriesData();
             data.distribute(flucText.termStats(), filter);
             result = HistoNeighbors.find(index.reader(), query, flucText.termStats(),
-                    data, filter, limit);
+                    data, filter, limit, false, false);
         }
 
         try (JsonWriter json = GsonUtil.GSON.newJsonWriter(response.getWriter())) {

@@ -22,8 +22,13 @@ import com.github.oeuvres.alix.lucene.terms.KeynessScorer.SimpleMaths;
 /**
  * Ranks terms by Jensen–Shannon similarity of their chronological keyness
  * profiles. Each populated bin is a Simple Maths focus against the remaining
- * dated reference population. Positive log ratios are L1-normalized to obtain
- * probability distributions; underrepresentation has zero mass.
+ * dated reference population. Underrepresentation has zero mass. Two
+ * independent options control logarithmic compression of positive ratios
+ * and L1 normalization of the profiles. Both are enabled by default.
+ * With L1 normalization the score is the standard Jensen–Shannon similarity;
+ * without it, the score is the reciprocal of one plus the generalized
+ * Jensen–Shannon divergence between nonnegative profiles. Disjoint supports
+ * are excluded in both cases.
  *
  * <p>Query pivots are pooled before scoring, counting each indexed occurrence
  * once and each matching document once. The dated vocabulary is traversed
@@ -34,8 +39,11 @@ import com.github.oeuvres.alix.lucene.terms.KeynessScorer.SimpleMaths;
  */
 public final class HistoNeighbors
 {
-    /** Converts the overlapping entropy sum to similarity in [0, 1]. */
-    private static final double INV_TWO_LOG_2 = 1d / (2d * Math.log(2d));
+    /** Natural logarithm of two. */
+    private static final double LN2 = Math.log(2d);
+
+    /** Converts the normalized overlapping entropy sum to similarity in [0, 1]. */
+    private static final double INV_TWO_LOG_2 = 1d / (2d * LN2);
 
     /**
      * Dated population and its single chronological ranking.
@@ -72,7 +80,8 @@ public final class HistoNeighbors
     private HistoNeighbors() {}
 
     /**
-     * Collects a single lexical focus and ranks its chronological neighbors.
+     * Collects a single lexical focus and ranks its chronological neighbors
+     * using logarithmic compression and L1 normalization.
      * The reference data must already have been distributed with the supplied
      * filter and must not contain previously collected series.
      *
@@ -89,6 +98,31 @@ public final class HistoNeighbors
     public static Result find(final IndexReader reader, final LexicalQuery query,
             final TermStats stats, final SeriesData data, final FixedBitSet filter,
             final int limit) throws IOException
+    {
+        return find(reader, query, stats, data, filter, limit, true, true);
+    }
+
+    /**
+     * Collects a single lexical focus and ranks its chronological neighbors
+     * with independently configurable logarithmic compression and L1
+     * normalization. The reference data must already have been distributed
+     * with the supplied filter and must not contain previously collected series.
+     *
+     * @param reader frozen index reader
+     * @param query resolved lexical expression with exactly one top-level focus
+     * @param stats statistics of the same text field and reader
+     * @param data distributed reference population on the integer axis
+     * @param filter eligible global document ids, or null
+     * @param limit maximum number of ranked terms
+     * @param ln true to use ln(ratio), false to use ratio minus one
+     * @param l1 true to normalize each profile by its total positive mass
+     * @return dated vocabulary counts and one ranked list
+     * @throws IOException if postings cannot be read
+     * @throws IllegalArgumentException if the arguments or fields are incompatible
+     */
+    public static Result find(final IndexReader reader, final LexicalQuery query,
+            final TermStats stats, final SeriesData data, final FixedBitSet filter,
+            final int limit, final boolean ln, final boolean l1) throws IOException
     {
         if (limit < 1 || !data.series().isEmpty() || query.root().children().size() != 1
                 || !query.field().equals(stats.field()) || stats.maxDoc() != reader.maxDoc()) {
@@ -109,9 +143,9 @@ public final class HistoNeighbors
         int focusYears = 0;
         for (final long count : focusCounts) if (count > 0) focusYears++;
         final double[] focusVector = new double[population.length];
-        final double focusMass = profile(focusCounts, focusFreq, focusDocs, population, corpusTokens, scorers, focusVector);
+        final double focusMass = profile(focusCounts, focusFreq, focusDocs, population, corpusTokens, scorers, focusVector, ln);
         final boolean eligible = focusMass > 0d;
-        final Similarity similarity = eligible ? new Similarity(focusVector, focusMass) : null;
+        final Similarity similarity = eligible ? new Similarity(focusVector, focusMass, l1) : null;
 
         final TopTerms dated = new TopTerms(stats, lexicon);
         final TopTerms.Population datedCounts = dated.beginPopulation();
@@ -156,7 +190,7 @@ public final class HistoNeighbors
             coverage[termId] = years;
             if (!eligible || freq == 0 || pivots.get(termId)) continue;
 
-            final double mass = profile(counts, freq, docs, population, corpusTokens, scorers, vector);
+            final double mass = profile(counts, freq, docs, population, corpusTokens, scorers, vector, ln);
             if (!(mass > 0d)) continue;
             final double score = similarity.score(vector, mass);
             if (!(score > 0d)) continue;
@@ -181,8 +215,10 @@ public final class HistoNeighbors
     }
 
     /**
-     * Builds the unnormalized positive log Simple Maths profile. Every bin is
-     * overwritten so the destination can be reused between candidates.
+     * Builds the unnormalized positive Simple Maths profile. Positive ratios
+     * are either compressed by the natural logarithm or shifted by subtracting
+     * one, so statistical independence has zero mass in both cases. Every bin
+     * is overwritten so the destination can be reused between candidates.
      *
      * @param counts lexical occurrences per bin
      * @param freq lexical occurrences in the dated reference population
@@ -190,12 +226,13 @@ public final class HistoNeighbors
      * @param population dated reference tokens per bin
      * @param corpusTokens total dated reference tokens
      * @param scorers configured scorer by bin, null for degenerate comparisons
-     * @param vector destination for nonnegative log ratios
+     * @param vector destination for nonnegative keyness values
+     * @param ln true to use ln(ratio), false to use ratio minus one
      * @return total positive keyness mass, zero for an undefined profile
      */
     private static double profile(final long[] counts, final long freq, final int docs,
             final long[] population, final long corpusTokens,
-            final SimpleMaths[] scorers, final double[] vector)
+            final SimpleMaths[] scorers, final double[] vector, final boolean ln)
     {
         double mass = 0d;
         for (int i = 0; i < vector.length; i++) {
@@ -205,7 +242,7 @@ public final class HistoNeighbors
             if (counts[i] > 0 && scorers[i] != null
                     && counts[i] * (double) corpusTokens > freq * (double) population[i]) {
                 final double ratio = scorers[i].score(counts[i], freq, docs);
-                if (ratio > 1d && Double.isFinite(ratio)) value = Math.log(ratio);
+                if (ratio > 1d && Double.isFinite(ratio)) value = ln ? Math.log(ratio) : ratio - 1d;
             }
             vector[i] = value;
             mass += value;
@@ -238,23 +275,30 @@ public final class HistoNeighbors
     }
 
     /**
-     * Prepared focus for exact Jensen–Shannon similarity, using only
-     * dimensions with positive mass in both profiles.
+     * Prepared focus for standard or generalized Jensen–Shannon comparison,
+     * using only dimensions with positive mass in both profiles. The entire
+     * masses are retained so unshared dimensions contribute to the divergence.
      */
     private static final class Similarity
     {
         private final int[] indices;
         private final double[] p;
         private final double[] pLogP;
+        private final double focusMass;
+        private final boolean l1;
 
         /**
-         * Normalizes the focus and caches its positive coordinates and entropy
-         * contributions.
+         * Optionally normalizes the focus and caches its positive coordinates
+         * and entropy contributions.
          * @param vector nonnegative, unnormalized focus
          * @param mass positive sum of the focus values
+         * @param l1 true to normalize profiles by their positive mass
          */
-        private Similarity(final double[] vector, final double mass)
+        private Similarity(final double[] vector, final double mass, final boolean l1)
         {
+            this.l1 = l1;
+            this.focusMass = mass;
+            final double divisor = l1 ? mass : 1d;
             int size = 0;
             for (final double value : vector) if (value > 0d) size++;
             indices = new int[size];
@@ -263,7 +307,7 @@ public final class HistoNeighbors
             int pos = 0;
             for (int i = 0; i < vector.length; i++) {
                 if (vector[i] <= 0d) continue;
-                final double value = vector[i] / mass;
+                final double value = vector[i] / divisor;
                 indices[pos] = i;
                 p[pos] = value;
                 pLogP[pos] = value * Math.log(value);
@@ -272,24 +316,32 @@ public final class HistoNeighbors
         }
 
         /**
-         * Computes one minus Jensen–Shannon divergence divided by ln(2).
-         * Candidate values are normalized on demand only at shared positive
-         * coordinates; the denominator includes their entire positive profile.
+         * Computes similarity from the overlapping entropy sum. With L1,
+         * returns one minus Jensen–Shannon divergence divided by ln(2).
+         * Without L1, returns one divided by one plus the generalized
+         * Jensen–Shannon divergence, preserving its ascending distance order
+         * without changing the descending similarity ranking.
+         * Disjoint supports return zero in both modes; scores from different
+         * modes are not directly comparable.
          * @param vector unnormalized candidate
          * @param mass positive sum of all candidate values
          * @return similarity in [0, 1], zero for disjoint supports
          */
         private double score(final double[] vector, final double mass)
         {
+            final double divisor = l1 ? mass : 1d;
             double sum = 0d;
             for (int i = 0; i < indices.length; i++) {
                 final double value = vector[indices[i]];
                 if (value <= 0d) continue;
-                final double q = value / mass;
+                final double q = value / divisor;
                 final double pq = p[i] + q;
                 sum += pq * Math.log(pq) - pLogP[i] - q * Math.log(q);
             }
-            return Math.max(0d, Math.min(1d, sum * INV_TWO_LOG_2));
+            if (l1) return Math.max(0d, Math.min(1d, sum * INV_TWO_LOG_2));
+            if (!(sum > 0d)) return 0d;
+            final double divergence = Math.max(0d, 0.5d * ((focusMass + mass) * LN2 - sum));
+            return 1d / (1d + divergence);
         }
     }
 }
