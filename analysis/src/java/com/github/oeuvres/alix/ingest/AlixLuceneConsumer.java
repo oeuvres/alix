@@ -1,11 +1,13 @@
 package com.github.oeuvres.alix.ingest;
 
 import java.io.IOException;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Properties;
 
 import javax.xml.XMLConstants;
 
@@ -20,8 +22,11 @@ import org.apache.lucene.util.BytesRef;
 
 import net.sf.saxon.s9api.Axis;
 import net.sf.saxon.s9api.QName;
+import net.sf.saxon.s9api.SaxonApiException;
+import net.sf.saxon.s9api.Serializer;
 import net.sf.saxon.s9api.XdmNode;
 import net.sf.saxon.s9api.XdmNodeKind;
+import net.sf.saxon.s9api.XdmValue;
 
 import com.github.oeuvres.alix.lucene.analysis.ParaBoundsFilter;
 import com.github.oeuvres.alix.util.Report;
@@ -53,8 +58,8 @@ import static com.github.oeuvres.alix.common.Names.*;
  * - derived: {@code <alix:field name type="text" source/>}, no inline content, indexed with the
  * text of the base TEXT field named {@code source} in the same document;
  * - content: {@code <alix:field name type>mixed content</alix:field>}, the children written as
- * XML text: element names as produced by the XSLT (namespace declarations dropped), text and
- * attributes escaped, empty elements as {@code <x />}, comments and processing instructions dropped.
+ * fragments using Saxon's serializer with the output properties of the stylesheet
+ * that produced the tree.
  *
  * Synthetic fields: ALIX_ID, ALIX_FILESTEM and ALIX_TYPE on every document, ALIX_BOOKID and ALIX_ORD
  * on chapters.
@@ -114,24 +119,27 @@ public final class AlixLuceneConsumer
 
     private final IndexWriter writer;
     private final Report report;
+    /** Output properties of the stylesheet producing the Alix tree. */
+    private final Properties outputProperties;
     /** Base TEXT values of the current document by field name, for derived fields. */
     private final HashMap<String, String> baseTexts = new HashMap<>();
     /** Names of text fields already added to the current document. */
     private final HashSet<String> textNames = new HashSet<>();
     /** Field names already given single-valued doc values (category, int) in the current document. */
     private final HashSet<String> singleValued = new HashSet<>();
-    /** Reusable buffer for content fields. */
-    private final StringBuilder xml = new StringBuilder();
 
     /**
      * Creates a consumer for one index writer.
      * @param writer destination index writer
      * @param report diagnostics reporter, or null
+     * @param outputProperties serialization properties from the compiled Alix stylesheet
+     * @throws NullPointerException if writer or outputProperties is null
      */
-    public AlixLuceneConsumer(IndexWriter writer, Report report)
+    public AlixLuceneConsumer(IndexWriter writer, Report report, Properties outputProperties)
     {
         this.writer = Objects.requireNonNull(writer, "writer");
         this.report = (report != null) ? report : ReportNull.INSTANCE;
+        this.outputProperties = Objects.requireNonNull(outputProperties, "outputProperties");
     }
 
     /**
@@ -240,7 +248,7 @@ public final class AlixLuceneConsumer
                 throw new IllegalArgumentException(fieldLabel(name) + ": cannot have both @value and @source");
             }
             if (value == null && source == null) {
-                add(doc, docId, name, fieldType, content(field));
+                add(doc, docId, name, fieldType, content(field, name));
                 continue;
             }
             for (XdmNode child : field.children()) {
@@ -393,14 +401,33 @@ public final class AlixLuceneConsumer
         return node.getNodeName().getLocalName();
     }
 
-    /** Returns the children of an alix:field written as XML text. */
-    private String content(XdmNode field)
+    /**
+     * Serializes the children of an Alix field as an XML fragment, not the field wrapper.
+     * The serialization policy is defined entirely by the source stylesheet.
+     *
+     * @param field field containing mixed content
+     * @param name field name
+     * @return serialized XML fragment
+     * @throws IllegalArgumentException on nested Alix elements or serialization failure
+     */
+    private String content(XdmNode field, String name)
     {
-        xml.setLength(0);
-        for (XdmNode child : field.children()) {
-            write(child);
+        var descendants = field.axisIterator(Axis.DESCENDANT);
+        while (descendants.hasNext()) {
+            XdmNode node = descendants.next();
+            if (!alixName(node).isEmpty()) {
+                throw new IllegalArgumentException("Alix element " + node.getNodeName() + " inside alix:field content");
+            }
         }
-        return xml.toString();
+        final StringWriter out = new StringWriter();
+        try {
+            final Serializer serializer = field.getProcessor().newSerializer(out);
+            serializer.setOutputProperties(outputProperties);
+            serializer.serializeXdmValue(new XdmValue(field.children()));
+            return out.toString();
+        } catch (SaxonApiException e) {
+            throw new IllegalArgumentException(fieldLabel(name) + ": cannot serialize content", e);
+        }
     }
 
     /** Element children; text, comments and processing instructions between structural elements are ignored. */
@@ -412,21 +439,6 @@ public final class AlixLuceneConsumer
                 list.add(child);
         }
         return list;
-    }
-
-    /** Appends {@code s} to {@link #xml}, escaping {@code & < >} in text, {@code & < "} in attribute values. */
-    private void escape(String s, boolean attribute)
-    {
-        for (int i = 0; i < s.length(); i++) {
-            final char c = s.charAt(i);
-            switch (c) {
-                case '&' -> xml.append("&amp;");
-                case '<' -> xml.append("&lt;");
-                case '>' -> xml.append(attribute ? ">" : "&gt;");
-                case '"' -> xml.append(attribute ? "&quot;" : "\"");
-                default -> xml.append(c);
-            }
-        }
     }
 
     /**
@@ -496,45 +508,6 @@ public final class AlixLuceneConsumer
         return new IllegalArgumentException("Unexpected element " + element.getNodeName() + " in " + where);
     }
 
-    /** Writes one content node into {@link #xml}. */
-    private void write(XdmNode node)
-    {
-        switch (node.getNodeKind()) {
-            case TEXT -> escape(node.getStringValue(), false);
-            case ELEMENT -> {
-                if (ALIX_NS.equals(node.getNodeName().getNamespace())) {
-                    throw new IllegalArgumentException("Alix element " + node.getNodeName() + " inside alix:field content");
-                }
-                final String name = node.getNodeName().toString();
-                xml.append('<').append(name);
-                node.axisIterator(Axis.ATTRIBUTE).forEachRemaining(att -> {
-                    xml.append(' ').append(att.getNodeName().toString()).append("=\"");
-                    escape(att.getStringValue(), true);
-                    xml.append('"');
-                });
-                boolean empty = true;
-                for (XdmNode child : node.children()) {
-                    final XdmNodeKind kind = child.getNodeKind();
-                    if (kind == XdmNodeKind.ELEMENT || kind == XdmNodeKind.TEXT) {
-                        empty = false;
-                        break;
-                    }
-                }
-                if (empty) {
-                    xml.append(" />");
-                    return;
-                }
-                xml.append('>');
-                for (XdmNode child : node.children()) {
-                    write(child);
-                }
-                xml.append("</").append(name).append('>');
-            }
-            default -> {
-                /* comments, processing instructions: dropped */ }
-        }
-    }
-
     /** {@code xml:id}, or plain {@code id}, or null. */
     private static String xmlId(XdmNode element)
     {
@@ -542,3 +515,4 @@ public final class AlixLuceneConsumer
         return (v != null) ? v : element.getAttributeValue(ID);
     }
 }
+
