@@ -154,7 +154,7 @@ public final class TeiIngester
                 IndexWriter writer = new IndexWriter(dir, iwc))
         {
             
-            AlixLuceneConsumer indexer = new AlixLuceneConsumer(writer, rep);
+            AlixLuceneConsumer indexer = new AlixLuceneConsumer(writer, rep, this.alixTpl.getOutputProperties());
             
             for (Path tei : config.teiFiles) {
                 try {

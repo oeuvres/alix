@@ -37,9 +37,7 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
   <xsl:template name="toc">
     <xsl:param name="class">tree</xsl:param>
     <xsl:variable name="html">
-      <xsl:apply-templates select="/*/tei:text/*[
-        self::tei:front or self::tei:body or self::tei:group or self::tei:back
-      ]" mode="li"/>
+      <xsl:apply-templates select="/*/tei:text" mode="li"/>
     </xsl:variable>
     <xsl:if test="$html != ''">
       <ol>
@@ -51,23 +49,15 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
     </xsl:if>
   </xsl:template>
 
-  <!-- Generate a local tree around the current section. Compute its file once. -->
+  <!-- Generate a local tree around the current page. -->
   <xsl:template name="toclocal">
-    <xsl:variable name="local-filename">
-      <xsl:call-template name="filename"/>
-    </xsl:variable>
     <xsl:variable name="html">
-      <xsl:apply-templates select="/*/tei:text/*[
-        self::tei:front or self::tei:body or self::tei:group or self::tei:back
-      ]/*" mode="toclocal">
-        <xsl:with-param name="localid" select="generate-id()"/>
-        <xsl:with-param name="local-filename" select="$local-filename"/>
+      <xsl:apply-templates select="/*/tei:text" mode="toclocal">
+        <xsl:with-param name="local" select="."/>
       </xsl:apply-templates>
     </xsl:variable>
     <xsl:if test="$html != ''">
-      <ol>
-        <xsl:copy-of select="$html"/>
-      </ol>
+      <ol><xsl:copy-of select="$html"/></ol>
     </xsl:if>
   </xsl:template>
 
@@ -81,11 +71,11 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
   <!-- Render a split section as a link or a collapsible branch. -->
   <xsl:template match="tei:div" mode="tocsplit">
     <xsl:choose>
-      <xsl:when test="descendant::*[key('split', generate-id())]">
+      <xsl:when test="descendant::*[count(. | $split) = count($split)]">
         <details>
           <summary>
             <xsl:choose>
-              <xsl:when test="key('split', generate-id())">
+              <xsl:when test="count(. | $split) = count($split)">
                 <xsl:attribute name="class">link</xsl:attribute>
                 <xsl:call-template name="a"/>
               </xsl:when>
@@ -100,7 +90,7 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
       <xsl:otherwise>
         <div>
           <xsl:choose>
-            <xsl:when test="key('split', generate-id())">
+            <xsl:when test="count(. | $split) = count($split)">
               <xsl:call-template name="a"/>
             </xsl:when>
             <xsl:otherwise>
@@ -112,61 +102,35 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
     </xsl:choose>
   </xsl:template>
   
-  <!-- Resolve the file containing a section; the extension is included. -->
-  <xsl:template name="filename">
-    <xsl:choose>
-      <!-- A split section or a container of split sections. -->
-      <xsl:when test="descendant-or-self::*[key('split', generate-id())]">
-        <xsl:call-template name="id"/>
-        <xsl:value-of select="$_ext"/>
-      </xsl:when>
-      <!-- A descendant shares the nearest split ancestor’s file. -->
-      <xsl:when test="ancestor::*[key('split', generate-id())]">
-        <xsl:for-each select="ancestor::*[key('split', generate-id())][1]">
-          <xsl:call-template name="id"/>
-          <xsl:value-of select="$_ext"/>
-        </xsl:for-each>
-      </xsl:when>
-      <xsl:otherwise/>
-    </xsl:choose>
-  </xsl:template>
-
   <!-- Stop traversal outside recognized structural elements. -->
   <xsl:template match="node()" mode="toclocal"/>
 
   <!-- Traverse containers without adding another navigation level. -->
-  <xsl:template match="tei:front | tei:body | tei:back | tei:group" mode="toclocal">
-    <xsl:param name="localid"/>
-    <xsl:param name="local-filename"/>
-    <xsl:apply-templates select="*" mode="toclocal">
-      <xsl:with-param name="localid" select="$localid"/>
-      <xsl:with-param name="local-filename" select="$local-filename"/>
-    </xsl:apply-templates>
+  <xsl:template match="tei:text[parent::tei:TEI] | tei:front | tei:body | tei:back | tei:group" mode="toclocal">
+    <xsl:param name="local" select="/.."/>
+    <xsl:choose>
+      <xsl:when test="count(. | $split) = count($split)">
+        <xsl:call-template name="toclocal-entry"><xsl:with-param name="local" select="$local"/></xsl:call-template>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:apply-templates select="*" mode="toclocal">
+          <xsl:with-param name="local" select="$local"/>
+        </xsl:apply-templates>
+      </xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
 
   <!-- Render a local entry and expand only the current branch or split sections. -->
   <xsl:template match="tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3
     | tei:div4 | tei:div5 | tei:div6 | tei:div7
-    | tei:group/tei:text | tei:castList | tei:titlePage[@xml:id]" mode="toclocal">
-    <xsl:param name="localid"/>
-    <xsl:param name="local-filename">
-      <xsl:for-each select="//*[generate-id() = $localid]">
-        <xsl:call-template name="filename"/>
-      </xsl:for-each>
-    </xsl:param>
-    <xsl:variable name="current" select="generate-id() = $localid"/>
-    <xsl:variable name="filename">
-      <xsl:call-template name="filename"/>
-    </xsl:variable>
-    <xsl:variable name="slug">
-      <xsl:choose>
-        <xsl:when test="tei:head">
-          <xsl:apply-templates select="tei:head[1]" mode="id"/>
-        </xsl:when>
-        <xsl:otherwise>
-          <xsl:call-template name="id"/>
-        </xsl:otherwise>
-      </xsl:choose>
+    | tei:group/tei:text | tei:castList | tei:titlePage[@xml:id]" mode="toclocal" name="toclocal-entry">
+    <xsl:param name="local" select="/.."/>
+    <xsl:variable name="current" select="generate-id() = generate-id($local)"/>
+    <xsl:variable name="page" select="ancestor-or-self::*[count(. | $split) = count($split)][1]"/>
+    <xsl:variable name="href">
+      <xsl:call-template name="href">
+        <xsl:with-param name="from" select="$local"/>
+      </xsl:call-template>
     </xsl:variable>
     <xsl:variable name="children" select="tei:castList | tei:titlePage[@xml:id]
       | tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3
@@ -177,44 +141,33 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
         <xsl:text>toc-item </xsl:text>
         <xsl:choose>
           <xsl:when test="$current">current</xsl:when>
-          <xsl:when test="ancestor::*[generate-id() = $localid]">descendant</xsl:when>
-          <xsl:when test="descendant::*[generate-id() = $localid]">ancestor</xsl:when>
+          <xsl:when test="ancestor::*[generate-id() = generate-id($local)]">descendant</xsl:when>
+          <xsl:when test="descendant::*[generate-id() = generate-id($local)]">ancestor</xsl:when>
           <xsl:otherwise>sibling</xsl:otherwise>
         </xsl:choose>
       </xsl:attribute>
       <xsl:choose>
-        <!-- A structural container without its own content may be a label only. -->
-        <xsl:when test="not(ancestor-or-self::*[key('split', generate-id())]) and not(tei:p | tei:list | tei:epigraph)">
-          <div>
-            <xsl:call-template name="title"/>
-          </div>
+        <xsl:when test="$href = ''">
+          <span><xsl:call-template name="title"/></span>
         </xsl:when>
         <xsl:otherwise>
-          <a>
+          <a href="{$href}">
             <xsl:if test="$current">
               <xsl:attribute name="aria-current">page</xsl:attribute>
             </xsl:if>
-            <xsl:attribute name="href">
-              <!-- entry not in the same file -->
-              <xsl:if test="($localid != '') and ($filename != $local-filename)">
-                <xsl:value-of select="$filename"/>
-              </xsl:if>
-              <xsl:text>#</xsl:text>
-              <xsl:value-of select="$slug"/>
-            </xsl:attribute>
             <xsl:call-template name="title"/>
           </a>
         </xsl:otherwise>
       </xsl:choose>
 
       <xsl:if test="$children and (
-        descendant::*[key('split', generate-id())]
-        or ancestor-or-self::*[generate-id() = $localid]
+        descendant::*[count(. | $split) = count($split)]
+        or ($page and generate-id($page) = generate-id($local))
+        or (not($split-book) and ancestor-or-self::*[generate-id() = generate-id($local)])
       )">
         <xsl:variable name="entries">
           <xsl:apply-templates select="$children" mode="toclocal">
-            <xsl:with-param name="localid" select="$localid"/>
-            <xsl:with-param name="local-filename" select="$local-filename"/>
+            <xsl:with-param name="local" select="$local"/>
           </xsl:apply-templates>
         </xsl:variable>
         <xsl:if test="$entries != ''">
@@ -295,10 +248,15 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
     <xsl:param name="title">
       <xsl:call-template name="title"/>
     </xsl:param>
-    <a>
-      <xsl:attribute name="href">
-        <xsl:call-template name="href"/>
-      </xsl:attribute>
+    <xsl:variable name="href"><xsl:call-template name="href"/></xsl:variable>
+    <xsl:variable name="tag">
+      <xsl:choose>
+        <xsl:when test="$href != ''">a</xsl:when>
+        <xsl:otherwise>span</xsl:otherwise>
+      </xsl:choose>
+    </xsl:variable>
+    <xsl:element name="{$tag}" namespace="http://www.w3.org/1999/xhtml">
+      <xsl:if test="$href != ''"><xsl:attribute name="href"><xsl:value-of select="$href"/></xsl:attribute></xsl:if>
       <xsl:if test="$class != ''">
         <xsl:attribute name="class">
           <xsl:value-of select="$class"/>
@@ -314,7 +272,7 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
           <xsl:text>)</xsl:text>
         </small>
       </xsl:if>
-    </a>
+    </xsl:element>
   </xsl:template>
   <!-- Link an identified contributor using the short identifier. -->
   <xsl:template match="tei:principal" mode="a">
@@ -363,6 +321,16 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
     </li>
   </xsl:template>
 
+  <!-- The main text itself is a page in a book with no declared chapters. -->
+  <xsl:template match="tei:TEI/tei:text" mode="li">
+    <xsl:choose>
+      <xsl:when test="count(. | $split) = count($split)"><xsl:call-template name="toc-entry"/></xsl:when>
+      <xsl:otherwise>
+        <xsl:apply-templates select="tei:front | tei:body | tei:group | tei:back" mode="li"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
   <!-- Flatten front, body and back containers while retaining their section trees. -->
   <xsl:template match="tei:back | tei:body | tei:front" mode="li">
     <xsl:param name="class">tree</xsl:param>
@@ -371,6 +339,9 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
     <xsl:variable name="children" select="tei:group | tei:text | tei:div
       | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6 | tei:div7"/>
     <xsl:choose>
+      <xsl:when test="count(. | $split) = count($split)">
+        <xsl:call-template name="toc-entry"/>
+      </xsl:when>
       <!-- A single leaf can inherit the container's title. Do not flatten a branch. -->
       <xsl:when test="count($children) = 1
         and not($children[
@@ -431,7 +402,7 @@ BSD-3-Clause https://opensource.org/licenses/BSD-3-Clause
   <!-- Render a section and its children. Depth controls the expansion class,
        not the inclusion of descendants. Retain less for existing callers. -->
   <xsl:template match="tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3
-    | tei:div4 | tei:div5 | tei:div6 | tei:div7 | tei:group" mode="li">
+    | tei:div4 | tei:div5 | tei:div6 | tei:div7 | tei:group" mode="li" name="toc-entry">
     <xsl:param name="class"/>
     <xsl:param name="less" select="0"/>
     <xsl:param name="depth"/>

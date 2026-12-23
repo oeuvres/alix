@@ -99,15 +99,16 @@
     </xsl:param>
     <xsl:variable name="target" select="substring-before(concat(normalize-space($path), ' '), ' ')"/>
     <xsl:variable name="local" select="key('id', $target) | key('id', substring($target, 2))[starts-with($target, '#')]"/>
-    <xsl:if test="$target != ''">
-      <xsl:attribute name="href">
-        <xsl:choose>
-          <xsl:when test="$local">
-            <xsl:for-each select="$local[1]"><xsl:call-template name="href"/></xsl:for-each>
-          </xsl:when>
-          <xsl:otherwise><xsl:value-of select="$target"/></xsl:otherwise>
-        </xsl:choose>
-      </xsl:attribute>
+    <xsl:variable name="href">
+      <xsl:choose>
+        <xsl:when test="$local">
+          <xsl:for-each select="$local[1]"><xsl:call-template name="href"/></xsl:for-each>
+        </xsl:when>
+        <xsl:otherwise><xsl:value-of select="$target"/></xsl:otherwise>
+      </xsl:choose>
+    </xsl:variable>
+    <xsl:if test="$href != ''">
+      <xsl:attribute name="href"><xsl:value-of select="$href"/></xsl:attribute>
     </xsl:if>
   </xsl:template>
 

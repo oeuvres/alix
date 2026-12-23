@@ -27,7 +27,6 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
   <xsl:include href="tei_atts_html.xsl"/>
   <!-- What kind of root element to output ? html, div, article -->
   <xsl:param name="root" select="$html"/>
-  <xsl:key match="/" name="split" use="'root'"/>
   <!-- test if there are code examples to js prettyprint -->
   <xsl:key match="eg:egXML|tei:tag" name="prettify" use="1"/>
   <!-- mainly in verse -->
@@ -85,8 +84,16 @@ XSLT 1.0 is compatible browser, PHP, Python, Java…
 
     <xsl:param name="level" select="count(ancestor::*) - 2"/>
     <section>
-      <!-- do not identify section, but titles -->
+      <!-- Heading slugs are preferred; otherwise the section needs an anchor. -->
       <xsl:call-template name="atts">
+        <xsl:with-param name="id">
+          <xsl:choose>
+            <xsl:when test="@xml:id"><xsl:value-of select="@xml:id"/></xsl:when>
+            <xsl:when test="parent::tei:text or @ana or not(tei:head[normalize-space(.) != ''][not(@type = 'kicker' and following-sibling::tei:head)])">
+              <xsl:call-template name="id"/>
+            </xsl:when>
+          </xsl:choose>
+        </xsl:with-param>
         <xsl:with-param name="rend">
           <xsl:value-of select="@rend"/>
           level<xsl:value-of select="$level + 1"/>

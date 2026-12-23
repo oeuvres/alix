@@ -14,6 +14,7 @@
   xmlns:saxon="http://saxon.sf.net/"
   extension-element-prefixes="exslt saxon"
   >
+  <xsl:include href="tei_split.xsl"/>
   <xsl:include href="tei_html/tei_flow_html.xsl"/>
   <xsl:include href="tei_html/tei_toc_html.xsl"/>
   <xsl:include href="tei_html/tei_notes_html.xsl"/>
@@ -35,7 +36,6 @@
       h:h5
       h:h6
       h:i
-      h:li
       h:p
       h:small
       h:span
@@ -46,20 +46,6 @@
       h:th
     "
   />
-  <!-- chapter split policy -->
-  <xsl:key name="split" match="
-    tei:*[self::tei:div or self::tei:div1 or self::tei:div2][normalize-space(.) != ''][@type][
-    contains(@type, 'article')
-    or contains(@type, 'chapter')
-    or contains(@subtype, 'split')
-    or contains(@type, 'act')
-    or contains(@type, 'poem')
-    or contains(@type, 'letter')
-    ]
-    | tei:group/tei:text
-    " use="generate-id(.)"/>
-  <!-- For links in TOC -->
-  <xsl:variable name="split" select=".//tei:div[key('split', generate-id())]"/>
   <xsl:variable name="idHigh"
     select="/*/tei:teiHeader/tei:encodingDesc/tei:refsDecl/tei:citeStructure/@use = '@xml:id'"/>
   <!-- Name of file, provided by caller -->
@@ -212,10 +198,15 @@
   <!-- Root: preserve the historical Alix document/book distinction. -->
   <xsl:template match="/*">
     <xsl:choose>
-      <xsl:when test="@type = 'article' or @type = 'document'">
+      <xsl:when test="not($split-book)">
         <alix:document xmlns="http://www.w3.org/1999/xhtml">
           <xsl:call-template name="alix:root">
-            <xsl:with-param name="doctype" select="@type"/>
+            <xsl:with-param name="doctype">
+              <xsl:choose>
+                <xsl:when test="@type = 'document'">document</xsl:when>
+                <xsl:otherwise>article</xsl:otherwise>
+              </xsl:choose>
+            </xsl:with-param>
           </xsl:call-template>
         </alix:document>
       </xsl:when>
@@ -231,20 +222,7 @@
 
   <xsl:template name="alix:root">
     <xsl:param name="doctype"/>
-    <xsl:attribute name="xml:id">
-      <xsl:choose>
-        <xsl:when test="/*/@xml:id and /*/@xml:id != ''">
-          <xsl:value-of select="@xml:id"/>
-        </xsl:when>
-        <xsl:when test="$filename != ''">
-          <xsl:value-of select="$filename"/>
-        </xsl:when>
-        <xsl:otherwise>
-          <xsl:message terminate="no">NO id for this document, will be hard to retrieve. Set
-            xsl:param $filename on call, or set /tei:TEI/@xml:id in your sourcefile</xsl:message>
-        </xsl:otherwise>
-      </xsl:choose>
-    </xsl:attribute>
+    <xsl:attribute name="xml:id"><xsl:call-template name="book-id"/></xsl:attribute>
     <xsl:if test="/*/@cert">
       <alix:field name="cert" type="category" value="{normalize-space(/*/@cert)}"/>
     </xsl:if>
@@ -291,7 +269,10 @@
       <xsl:when test="$doctype = 'book'">
         <!-- No tags for a book -->
         <!-- process chapters -->
-        <xsl:apply-templates mode="alix" select="*"/>
+        <xsl:call-template name="split-check"/>
+        <xsl:for-each select="$split">
+          <xsl:call-template name="chapter"/>
+        </xsl:for-each>
       </xsl:when>
       <xsl:otherwise>
         <!-- Do not copy tags for book field cover -->
@@ -307,14 +288,6 @@
     </xsl:choose>
   </xsl:template>
 
-  <!-- Default mode alix -->
-  <xsl:template match="tei:teiHeader" mode="alix"/>
-  <xsl:template match="/tei:TEI/tei:text/tei:front" mode="alix"/>
-  <xsl:template match="/tei:TEI/tei:text/tei:back" mode="alix"/>
-  <xsl:template match="*" mode="alix">
-    <xsl:apply-templates select="*" mode="alix"/>
-  </xsl:template>
-
   <!-- Do not output pages -->
   <xsl:template match="tei:pb" priority="2">
     <xsl:text>&#10;</xsl:text>
@@ -322,90 +295,12 @@
   <!-- no output -->
   <xsl:template match="tei:trailer" priority="1"/>
 
-  <xsl:template mode="alix" match="
-    tei:text | tei:group | tei:body |
-    tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6 | tei:div7
-    ">
-    <xsl:choose>
-      <!-- part with sections to split (as piaget-site.xsl): a chapter for its own content
-      before its first section, if substantial, then the sections -->
-      <xsl:when test="descendant::*[key('split', generate-id())]">
-        <xsl:variable name="before" select="(
-            tei:back | tei:body | tei:front | tei:group
-          | tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6
-          )[1]"/>
-        <xsl:variable name="blocks" select="$before/preceding-sibling::tei:*"/>
-        <xsl:if test="$blocks[not(self::tei:head)][not(self::tei:pb)][not(self::tei:index)][not(self::tei:note[@type = 'bibl'])]">
-          <xsl:call-template name="chapter"/>
-        </xsl:if>
-        <xsl:apply-templates select="*" mode="alix"/>
-      </xsl:when>
-      <!-- declared section -->
-      <xsl:when test="
-           contains(@type, 'article')
-        or contains(@type, 'chapter')
-        or contains(@subtype, 'split')
-        or contains(@type, 'act')
-        or contains(@type, 'poem')
-        or contains(@type, 'letter')
-        ">
-        <xsl:call-template name="chapter"/>
-      </xsl:when>
-      <!-- section container -->
-      <xsl:when test="
-      descendant::*[
-        contains(@type, 'article')
-        or contains(@type, 'chapter')
-        or contains(@subtype, 'split')
-        or contains(@type, 'act')
-        or contains(@type, 'poem')
-        or contains(@type, 'letter')
-       ]">
-        <xsl:apply-templates select="*" mode="alix"/>
-      </xsl:when>
-      <!-- blocks of text, open a chapter -->
-      <xsl:when test="tei:argument | tei:l | tei:list | tei:p | tei:s | tei:table">
-        <xsl:call-template name="chapter"/>
-      </xsl:when>
-      <xsl:when test="self::tei:body">
-        <xsl:apply-templates select="*" mode="alix"/>
-      </xsl:when>
-      <!-- maybe not best grain -->
-      <xsl:otherwise>
-        <xsl:call-template name="chapter"/>
-      </xsl:otherwise>
-    </xsl:choose>
-  </xsl:template>
-
   <xsl:template name="next">
-    <xsl:choose>
-      <xsl:when test="following-sibling::*[1]">
-        <xsl:apply-templates select="following-sibling::*[1]" mode="analytic"/>
-      </xsl:when>
-      <xsl:when test="following::*[1]">
-        <xsl:variable name="next"
-          select="following::*[1]/descendant::*[contains(' article chapter act poem letter ', @type) or @subtype = 'split'][1]"/>
-        <xsl:choose>
-          <xsl:when test="$next">
-            <xsl:apply-templates select="$next" mode="analytic"/>
-          </xsl:when>
-          <xsl:otherwise>
-            <xsl:apply-templates select="following::*[1]" mode="analytic"/>
-          </xsl:otherwise>
-        </xsl:choose>
-      </xsl:when>
-    </xsl:choose>
+    <xsl:apply-templates select="(descendant::* | following::*)[count(. | $split) = count($split)][1]" mode="analytic"/>
   </xsl:template>
 
   <xsl:template name="prev">
-    <xsl:choose>
-      <xsl:when test="preceding-sibling::*[1]">
-        <xsl:apply-templates select="preceding-sibling::*[1]" mode="analytic"/>
-      </xsl:when>
-      <xsl:when test="preceding::*[1][not(ancestor-or-self::tei:teiHeader)]">
-        <xsl:apply-templates select="preceding::*[1]" mode="analytic"/>
-      </xsl:when>
-    </xsl:choose>
+    <xsl:apply-templates select="(preceding::* | ancestor::*)[count(. | $split) = count($split)][last()]" mode="analytic"/>
   </xsl:template>
 
   <xsl:template match="*" mode="analytic">
@@ -439,12 +334,7 @@
   <xsl:template name="chapter">
     <xsl:variable name="bibl" select="(tei:note[@type = 'bibl']/tei:biblStruct)[1]"/>
     <alix:chapter>
-      <!-- id is here supposed to be unique ; maybe dangerous… -->
-      <xsl:if test="@xml:id">
-        <xsl:attribute name="xml:id">
-          <xsl:value-of select="@xml:id"/>
-        </xsl:attribute>
-      </xsl:if>
+      <xsl:attribute name="xml:id"><xsl:call-template name="page-id"/></xsl:attribute>
       <xsl:choose>
         <xsl:when test="@cert and normalize-space(@cert) != ''">
           <alix:field name="cert" type="category" value="{normalize-space(@cert)}"/>
@@ -549,10 +439,7 @@
       <alix:field name="toclocal" type="store">
         <xsl:call-template name="toclocal"/>
       </alix:field>
-      <xsl:variable name="first-div" select="(
-        tei:back | tei:body | tei:front | tei:group
-        | tei:div | tei:div0 | tei:div1 | tei:div2 | tei:div3 | tei:div4 | tei:div5 | tei:div6
-        )[1][../descendant::*[key('split', generate-id())]]"/>
+      <xsl:variable name="first-div" select="*[count(. | $split-boundaries) = count($split-boundaries)]"/>
       <xsl:call-template name="alix:content">
         <xsl:with-param name="doctype" select="'chapter'"/>
         <xsl:with-param name="byline" select="$byline"/>
@@ -571,14 +458,16 @@
     <xsl:param name="year"/>
     <xsl:param name="stop" select="/.."/>
     <xsl:param name="footnote-scope" select="."/>
-    <xsl:variable name="first" select="($container/tei:*[
+    <xsl:variable name="nodes" select="$container/node()[not($stop) or following-sibling::*[generate-id() = generate-id($stop)]]"/>
+    <xsl:variable name="first" select="($nodes[self::tei:*][
       not(self::tei:argument or self::tei:byline or self::tei:cb or self::tei:dateline
         or self::tei:docAuthor or self::tei:docDate or self::tei:epigraph or self::tei:head
         or self::tei:index or self::tei:opener or self::tei:pb or self::tei:salute
         or self::tei:signed or self::tei:note[@type = 'bibl'])
-      ][not($stop) or following-sibling::*[generate-id() = generate-id($stop)]])[1]"/>
+      ])[1]"/>
     <alix:field name="content" type="text">
-      <div class="{$doctype}-flow{$hourglass}" data-slug="{@xml:id}">
+      <div class="{$doctype}-flow{$hourglass}">
+        <xsl:attribute name="data-slug"><xsl:call-template name="page-id"/></xsl:attribute>
         <xsl:if test="normalize-space($byline) != ''">
           <xsl:attribute name="data-byline"><xsl:value-of select="normalize-space($byline)"/></xsl:attribute>
         </xsl:if>
@@ -586,7 +475,7 @@
           <xsl:attribute name="data-year"><xsl:value-of select="normalize-space($year)"/></xsl:attribute>
         </xsl:if>
         <header class="{$doctype}-header">
-          <xsl:apply-templates select="$first/preceding-sibling::node()">
+          <xsl:apply-templates select="$nodes[not($first) or following-sibling::*[generate-id() = generate-id($first)]]">
             <xsl:with-param name="level" select="1"/>
           </xsl:apply-templates>
         </header>

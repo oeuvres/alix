@@ -262,7 +262,10 @@ Gobal TEI parameters and variables are divided in different categories
   <!-- A dest folder for graphics (used by epub) -->
   <xsl:param name="images"/>
   <!-- For link resolution in href template, split mode with different dest file -->
-  <xsl:variable name="split"/>
+  <xsl:variable name="split" select="/.."/>
+  <xsl:variable name="split-book" select="false()"/>
+  <xsl:variable name="split-boundaries" select="/.."/>
+  <xsl:variable name="single-content" select="/*"/>
   <!-- Elements normally unique in a TEI document (identifier generation). -->
   <xsl:variable name="els-unique"> editorialDecl licence projectDesc revisionDesc samplingDecl sourceDesc TEI teiHeader </xsl:variable>
   <!-- A bar of non breaking spaces, used for indentation -->
@@ -1168,72 +1171,86 @@ Gobal TEI parameters and variables are divided in different categories
     This template will choose if link should stay an anchor or will be rewritten according to the split
     policy.
   -->
-  <!-- Resolve a link to the document root using its document identifier. -->
-  <xsl:template match="/" mode="href">
-    <xsl:call-template name="href">
-      <xsl:with-param name="id">
-        <xsl:choose>
-          <xsl:when test="$docid">
-            <xsl:value-of select="$docid"/>
-          </xsl:when>
-          <xsl:when test="/*/@xml:id">
-            <xsl:value-of select="/*/@xml:id"/>
-          </xsl:when>
-        </xsl:choose>
-      </xsl:with-param>
-    </xsl:call-template>
+  <!-- Root document identifier, shared by the output and relative links. -->
+  <xsl:template name="book-id">
+    <xsl:choose>
+      <xsl:when test="/*/@xml:id != ''"><xsl:value-of select="/*/@xml:id"/></xsl:when>
+      <xsl:otherwise><xsl:value-of select="$docid"/></xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
-  <!-- Resolve a link to the current node through the shared href template. -->
+
+  <!-- Identifier of an independently generated chapter (not an anchor). -->
+  <xsl:template name="page-id">
+    <xsl:choose>
+      <xsl:when test="self::tei:TEI or not(parent::node())">
+        <xsl:call-template name="book-id"/>
+      </xsl:when>
+      <xsl:when test="@xml:id != ''"><xsl:value-of select="@xml:id"/></xsl:when>
+      <xsl:otherwise>
+        <xsl:call-template name="book-id"/>
+        <xsl:text>-</xsl:text>
+        <xsl:call-template name="id"/>
+      </xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
+  <!-- Prefer a heading that is actually rendered by the HTML flow. -->
+  <xsl:template name="anchor">
+    <xsl:param name="id"><xsl:call-template name="id"/></xsl:param>
+    <xsl:choose>
+      <xsl:when test="tei:head[normalize-space(.) != ''][not(@type = 'kicker' and following-sibling::tei:head)]">
+        <xsl:apply-templates select="tei:head[normalize-space(.) != ''][not(@type = 'kicker' and following-sibling::tei:head)][1]" mode="id"/>
+      </xsl:when>
+      <xsl:otherwise><xsl:value-of select="$id"/></xsl:otherwise>
+    </xsl:choose>
+  </xsl:template>
+
   <xsl:template match="node()" mode="href">
     <xsl:call-template name="href"/>
   </xsl:template>
-  <!-- Resolve the target URL according to the single-page or split-document policy. -->
+
+  <!-- Resolve a target against the actual partition.
+       from: current page (optional); omit the file for a local anchor.
+       An empty result means that the target is not in the published text. -->
   <xsl:template name="href">
     <xsl:param name="base" select="$base"/>
     <xsl:param name="class"/>
-    <!-- possible override id -->
-    <xsl:param name="id">
-      <xsl:call-template name="id"/>
-    </xsl:param>
-    <xsl:param name="anchor">
-      <xsl:choose>
-        <!-- if tei:div, get a slug -->
-        <xsl:when test="tei:head">
-          <xsl:apply-templates select="tei:head[1]" mode="id"/>
-        </xsl:when>
-        <xsl:otherwise>
-          <xsl:call-template name="id"/>
-        </xsl:otherwise>
-      </xsl:choose>
-    </xsl:param>
+    <xsl:param name="id"><xsl:call-template name="id"/></xsl:param>
+    <xsl:param name="anchor"><xsl:call-template name="anchor"><xsl:with-param name="id" select="$id"/></xsl:call-template></xsl:param>
+    <xsl:param name="from" select="/.."/>
+    <xsl:variable name="page" select="ancestor-or-self::*[count(. | $split) = count($split)][1]"/>
+    <xsl:variable name="stop" select="$page/*[count(. | $split-boundaries) = count($split-boundaries)]"/>
+    <xsl:variable name="leading" select="$stop/preceding-sibling::node()"/>
     <xsl:choose>
-      <!-- When transform is called from monopage  -->
-      <xsl:when test="not($split)">
-        <xsl:text>#</xsl:text>
-        <xsl:value-of select="$anchor"/>
-      </xsl:when>
-      <!-- is a splitted section -->
-      <xsl:when test="self::*[key('split', generate-id())] | descendant::*[key('split', generate-id())]">
+      <!-- Link to the root presentation. -->
+      <xsl:when test="self::tei:TEI or not(parent::node())">
         <xsl:value-of select="$base"/>
-        <xsl:value-of select="$id"/>
+        <xsl:call-template name="book-id"/>
         <xsl:value-of select="$_ext"/>
       </xsl:when>
-      <!-- parent of a split section -->
-      <!-- Child of a split section -->
-      <xsl:when test="ancestor::*[key('split', generate-id())]">
-        <xsl:value-of select="$base"/>
-        <xsl:for-each select="ancestor::*[key('split', generate-id())][1]">
-          <xsl:call-template name="id"/>
-          <xsl:value-of select="$_ext"/>
-        </xsl:for-each>
-        <xsl:text>#</xsl:text>
-        <xsl:value-of select="$anchor"/>
+      <!-- Single-page rendering. -->
+      <xsl:when test="not($split-book)">
+        <xsl:if test="ancestor-or-self::*[count(. | $single-content) = count($single-content)] and string($anchor) != ''">
+          <xsl:text>#</xsl:text><xsl:value-of select="$anchor"/>
+        </xsl:if>
       </xsl:when>
-      <!-- No split, just anchor -->
-      <xsl:otherwise>
-        <xsl:text>#</xsl:text>
-        <xsl:value-of select="$anchor"/>
-      </xsl:otherwise>
+      <!-- A document root is a page, whether or not it has child pages. -->
+      <xsl:when test="$page and generate-id() = generate-id($page)">
+        <xsl:value-of select="$base"/>
+        <xsl:call-template name="page-id"/>
+        <xsl:value-of select="$_ext"/>
+      </xsl:when>
+      <!-- A descendant belongs to the nearest page, provided it is inside
+           that page's rendered range. A pure structural branch has no URL. -->
+      <xsl:when test="$page and string($anchor) != '' and
+        (not($stop) or ancestor-or-self::node()[count(. | $leading) = count($leading)])">
+        <xsl:if test="not($from) or generate-id($from) != generate-id($page)">
+          <xsl:value-of select="$base"/>
+          <xsl:for-each select="$page"><xsl:call-template name="page-id"/></xsl:for-each>
+          <xsl:value-of select="$_ext"/>
+        </xsl:if>
+        <xsl:text>#</xsl:text><xsl:value-of select="$anchor"/>
+      </xsl:when>
     </xsl:choose>
   </xsl:template>
   <!-- Determine whether the current paragraph should suppress indentation. -->
