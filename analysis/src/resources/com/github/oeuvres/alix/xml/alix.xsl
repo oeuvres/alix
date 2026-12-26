@@ -387,7 +387,7 @@
       <xsl:if test="$year != ''">
         <alix:field name="year" type="int" value="{$year}"/>
       </xsl:if>
-      <xsl:if test="/*/@type and normalize-space(/*/@xml:id) != ''">
+      <xsl:if test="normalize-space(/*/@xml:id) != ''">
         <alix:field name="bookid" type="category" value="{normalize-space(/*/@xml:id)}"/>
       </xsl:if>
       <xsl:variable name="booktitle">

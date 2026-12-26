@@ -47,10 +47,22 @@ public class OpToc extends Op
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
-        final Document doc = index.reader().storedFields().document(
-                docId, Set.of(ALIX_TYPE, "toc", "toclocal"));
-        final String field = CHAPTER.equals(doc.get(ALIX_TYPE)) ? "toclocal" : "toc";
-        final String toc = doc.get(field);
+        final Document docFields = index.reader().storedFields().document(docId, Set.of(ALIX_TYPE, "bookid", "toc"));
+        // chapter, get to toc from parent book
+        String toc = null;
+        if (CHAPTER.equals(docFields.get(ALIX_TYPE))) {
+            String bookName = docFields.get("bookid");
+            final int bookId = AlixServlet.docIdByName(index, bookName);
+            if (bookId < 0) {
+                response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
+            final Document bookFields = index.reader().storedFields().document(bookId, Set.of("toc"));
+            toc = bookFields.get("toc");
+        }
+        else {
+            toc = docFields.get("toc");
+        }
         if (toc != null && !toc.isBlank()) {
             response.getWriter().write(toc);
         }

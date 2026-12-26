@@ -638,64 +638,17 @@ Gobal TEI parameters and variables are divided in different categories
   </xsl:template>
   <!-- Generate a heading anchor from its rendered title. -->
   <xsl:template match="tei:head" mode="id">
-    <xsl:call-template name="slugify">
-      <xsl:with-param name="text">
-        <xsl:apply-templates select="." mode="title"/>
-      </xsl:with-param>
-    </xsl:call-template>
+    <xsl:choose>
+      <xsl:when test="@xml:id">
+        <xsl:value-of select="@xml:id"/>
+      </xsl:when>
+      <xsl:otherwise>
+        <xsl:text>h</xsl:text>
+        <xsl:number level="any" count="tei:head"/>
+      </xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
-  <!-- 
-  Generate a slug from the content of an heading.
-  If the string provided exceed 50 chars, the slug is truncated at the end of the last word containing the 50st char.
-  
-  Ex input: § 9. La surestimation du petit côté et la sous-estimation du grand côté du trapèze.
-    output: #_9-la-surestimation-du-petit-cote-et-la-sous-estimation
-  -->
-  <!-- Generate a URL-friendly slug from a title, truncated at a word boundary. -->
-  <xsl:template name="slugify">
-    <xsl:param name="text"/>
-    <xsl:variable name="max-length" select="50"/>
-    <xsl:variable name="slugfrom">ABCDEFGHIJKLMNOPQRSTUVWXYZÀÂÄÇÉÈÊÏÎÔÖÛÜàâäçéèêëïîöôüû_-#'’, ;:.?!«»““"§</xsl:variable>
-    <xsl:variable name="slugto">abcdefghijklmnopqrstuvwxyzaaaceeeiioouuaaaceeeeiioouu                 </xsl:variable>
-    <!-- Lowercase, remove accents, replace delimiters with spaces, in one translate() -->
-    <xsl:variable name="lc" select="normalize-space(translate($text, $slugfrom, $slugto))"/>
-    <!-- Truncate string before the expensive template of next step -->
-    <xsl:variable name="truncate">
-      <xsl:value-of select="substring($lc, 1, $max-length)"/>
-      <!-- avoid word broken by max-length, take letters before the first delimiter after max-length -->
-      <xsl:value-of select="substring-before(concat(substring($lc, $max-length + 1), ' '), ' ')"/>
-    </xsl:variable>
-    <!-- Strip non slug chars -->
-    <xsl:variable name="strip">
-      <xsl:call-template name="strip-non-alphanum">
-        <xsl:with-param name="text" select="$truncate"/>
-      </xsl:call-template>
-    </xsl:variable>
-    <!-- Last collapse whitespace  -->
-    <xsl:variable name="norm" select="normalize-space($strip)"/>
-    <!-- Hyphenate spaces -->
-    <xsl:variable name="hyphens" select="translate($norm, ' ', '-')"/>
-    <!-- Avoid id starting by a number -->
-    <xsl:if test="contains('0123456789-', substring($hyphens, 1, 1))">_</xsl:if>
-    <xsl:value-of select="$hyphens"/>
-  </xsl:template>
-  <!-- Retain lowercase ASCII letters, digits, hyphens and spaces; expand supported ligatures. -->
-  <xsl:template name="strip-non-alphanum">
-    <xsl:param name="text"/>
-    <xsl:if test="string-length($text) != 0">
-      <xsl:variable name="c" select="substring($text, 1, 1)"/>
-      <xsl:choose>
-        <xsl:when test="$c = 'æ' or $c = 'Æ'">ae</xsl:when>
-        <xsl:when test="$c = 'œ' or $c = 'Œ'">oe</xsl:when>
-        <xsl:when test="contains('abcdefghijklmnopqrstuvwxyz1234567890- ', $c)">
-          <xsl:value-of select="$c"/>
-        </xsl:when>
-      </xsl:choose>
-      <xsl:call-template name="strip-non-alphanum">
-        <xsl:with-param name="text" select="substring($text, 2)"/>
-      </xsl:call-template>
-    </xsl:if>
-  </xsl:template>
+
   <!-- Generate a note identifier with the block-note or footnote prefix. -->
   <xsl:template match="tei:note" mode="id">
     <xsl:choose>
